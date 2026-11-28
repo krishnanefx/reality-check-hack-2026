@@ -36,11 +36,11 @@ tools/image_dryrun/run.sh ~/data/sample > docs/image_dryrun/checks_cpu.json
 [`tools/image_dryrun/run.sh`](../tools/image_dryrun/run.sh) runs
 [`tools/image_dryrun/checks.py`](../tools/image_dryrun/checks.py) in the image with `--network none`, the repo
 and the sample mounted read-only. Inside, `huggingface.co` did not resolve (`gaierror`), so the run was offline.
-The whole run took 15.5 s wall. Extra args go to `docker run` (e.g. `--gpus all` on a GPU machine).
+The whole run took 14.0 s wall. Extra args go to `docker run` (e.g. `--gpus all` on a GPU machine).
 
 ## 1. `mujoco` loads `arm/arm.mjb`: yes
 
-`mujoco 4.0.1`, `MjModel.from_binary_path("arm/arm.mjb")` in 0.058 s: 23 bodies, 14 joints, 1 camera
+`mujoco 4.0.1`, `MjModel.from_binary_path("arm/arm.mjb")` in 0.053 s: 23 bodies, 14 joints, 1 camera
 (`wrist`).
 
 ## 2. Offscreen rendering: EGL and OSMesa both work
@@ -51,8 +51,8 @@ renders then 50 timed (`update_scene` + `render`). Each backend in its own proce
 
 | backend | GL renderer | context | render median | min | max |
 |---|---|---|---|---|---|
-| EGL | Mesa / llvmpipe (LLVM 20.1.2) | 0.21 s | 12.9 ms | 12.5 ms | 16.2 ms |
-| OSMesa | Mesa / llvmpipe (LLVM 20.1.2) | 0.21 s | 13.1 ms | 12.7 ms | 13.6 ms |
+| EGL | Mesa / llvmpipe (LLVM 20.1.2) | 0.20 s | 12.2 ms | 11.9 ms | 12.9 ms |
+| OSMesa | Mesa / llvmpipe (LLVM 20.1.2) | 0.20 s | 12.2 ms | 11.8 ms | 12.9 ms |
 
 - Without a GPU, EGL falls back to Mesa's software llvmpipe, so the two backends are the same speed here.
 - The frames are 360×640×3 but nearly black: `arm.mjb` is only the arm, with no lights or table
@@ -63,30 +63,30 @@ renders then 50 timed (`update_scene` + `render`). Each backend in its own proce
 
 | module | version | import time (cold) |
 |---|---|---|
-| torchvision | 0.29.1+cu130 | 7.5 s |
+| torchvision | 0.29.1+cu130 | 6.9 s |
 | cv2 | 4.13.0 | 0.03 s |
 | scipy | 1.18.1 | 0.01 s |
-| timm | 1.0.31 | 1.5 s |
+| timm | 1.0.31 | 1.3 s |
 
 ## 4. `policy/perception.py: fit_fixture` on 10 sample `wrist.jpg`s
 
 The first 10 sample folders in sorted order; each image read with `cv2` and converted to RGB, the camera from
 `WristCameraModel(arm.mjb).at(labels["joint_pos"])`. Errors are against `labels.json`'s `fixture_pose`.
 
-**10 fits in 0.179 s total: median 17.0 ms, min 13.4 ms, max 26.0 ms per image.**
+**10 fits in 0.168 s total: median 16.0 ms, min 12.4 ms, max 24.6 ms per image.**
 
 | sample | fit ms | IoU | xy error mm | yaw error ° |
 |---|---|---|---|---|
-| `bolt_and_nut_to_fixture__eval__s0__roll117` | 16.1 | 0.458 | 42.8 | -60.1 |
-| `bolt_and_nut_to_fixture__eval__s0__roll232` | 16.4 | 0.570 | 14.5 | 2.9 |
-| `bolt_and_nut_to_fixture__eval__s1__roll134` | 17.5 | 0.522 | 51.6 | -34.9 |
-| `bolt_and_nut_to_fixture__eval__s1__roll456` | 20.7 | 0.497 | 43.1 | -57.0 |
-| `bolt_and_nut_to_fixture__eval__s2__goal` | 13.4 | 0.875 | 3.7 | 0.5 |
-| `bolt_and_nut_to_fixture__eval__s2__look2` | 17.7 | 0.989 | 1.6 | -0.1 |
-| `bolt_and_nut_to_fixture__eval__s2__roll28` | 16.4 | 0.995 | 1.4 | -0.1 |
-| `bolt_and_nut_to_fixture__eval__s2__roll35` | 26.0 | 0.996 | 1.2 | 0.5 |
-| `bolt_and_nut_to_fixture__eval__s3__goal` | 15.2 | 0.829 | 2.7 | -0.5 |
-| `bolt_and_nut_to_fixture__eval__s3__roll104` | 19.6 | 0.997 | 2.1 | 0.2 |
+| `bolt_and_nut_to_fixture__eval__s0__roll117` | 14.9 | 0.458 | 42.8 | -60.1 |
+| `bolt_and_nut_to_fixture__eval__s0__roll232` | 15.6 | 0.570 | 14.5 | 2.9 |
+| `bolt_and_nut_to_fixture__eval__s1__roll134` | 16.3 | 0.522 | 51.6 | -34.9 |
+| `bolt_and_nut_to_fixture__eval__s1__roll456` | 19.7 | 0.497 | 43.1 | -57.0 |
+| `bolt_and_nut_to_fixture__eval__s2__goal` | 12.4 | 0.875 | 3.7 | 0.5 |
+| `bolt_and_nut_to_fixture__eval__s2__look2` | 16.4 | 0.989 | 1.6 | -0.1 |
+| `bolt_and_nut_to_fixture__eval__s2__roll28` | 15.4 | 0.995 | 1.4 | -0.1 |
+| `bolt_and_nut_to_fixture__eval__s2__roll35` | 24.6 | 0.996 | 1.2 | 0.5 |
+| `bolt_and_nut_to_fixture__eval__s3__goal` | 14.0 | 0.829 | 2.7 | -0.5 |
+| `bolt_and_nut_to_fixture__eval__s3__roll104` | 18.3 | 0.997 | 2.1 | 0.2 |
 
 The 4 fits with IoU < 0.6 are 14–52 mm and up to 60° off; the 6 with IoU ≥ 0.8 are within 4 mm and 0.5°.
 So the IoU is a usable trust gate, as `fit_fixture`'s docstring says.

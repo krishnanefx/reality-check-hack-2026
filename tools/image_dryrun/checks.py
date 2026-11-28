@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 RENDER_CHILD = r"""
-import json, os, sys, time
+import json, os, statistics, sys, time
 out = {"MUJOCO_GL": os.environ.get("MUJOCO_GL")}
 try:
     import mujoco
@@ -42,7 +42,7 @@ try:
     free = r.render()
     out.update(ok=True, shape=list(px.shape), wrist_mean_pixel=float(px.mean()),
                free_cam_mean_pixel=float(free.mean()), free_cam_pixel_std=float(free.std()), n=len(times),
-               render_ms_median=1000 * times[len(times) // 2], render_ms_min=1000 * times[0],
+               render_ms_median=1000 * statistics.median(times), render_ms_min=1000 * times[0],
                render_ms_max=1000 * times[-1])
 except BaseException as e:
     out.update(ok=False, error=f"{type(e).__name__}: {e}")
