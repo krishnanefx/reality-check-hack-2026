@@ -23,6 +23,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -376,6 +377,21 @@ def audit_weights_dir(weights: Path, entry_point: str | None) -> list[CheckResul
     return results
 
 
+def _write_example_safetensors(directory: Path) -> Path:
+    """Write zero-valued weight [7, 6] + bias [7] safetensors without executing audited repo code."""
+    tensors = [("bias", [7], [0.0] * 7), ("weight", [7, 6], [0.0] * 42)]
+    header, blob = {}, b""
+    for name, shape, values in tensors:
+        data = struct.pack(f"<{len(values)}f", *values)
+        header[name] = {"dtype": "F32", "shape": shape, "data_offsets": [len(blob), len(blob) + len(data)]}
+        blob += data
+    head = json.dumps(header).encode()
+    head += b" " * (-len(head) % 8)
+    path = directory / "model.safetensors"
+    path.write_bytes(struct.pack("<Q", len(head)) + head + blob)
+    return path
+
+
 def audit_docker_offline(repo: Path, image: str, weights: Path | None, entry_point: str | None) -> list[CheckResult]:
     results: list[CheckResult] = []
     if shutil.which("docker") is None:
@@ -385,10 +401,7 @@ def audit_docker_offline(repo: Path, image: str, weights: Path | None, entry_poi
     try:
         if weights is None and entry_point == "policy.example:ExamplePolicy":
             temp_weights = Path(tempfile.mkdtemp(prefix="rc-audit-weights-"))
-            sys.path.insert(0, str(repo / "scripts"))
-            from make_example_weights import write_example_weights  # noqa: PLC0415
-
-            write_example_weights(temp_weights)
+            _write_example_safetensors(temp_weights)
             os.chmod(temp_weights, 0o755)
             for p in temp_weights.rglob("*"):
                 os.chmod(p, 0o644 if p.is_file() else 0o755)
