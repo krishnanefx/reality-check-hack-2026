@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -96,6 +97,9 @@ class TaskPlan:
     source: str = "text"  # text | image | both | text+image
     notes: list[str] = field(default_factory=list)
     ambiguous: list[tuple[str, list[str]]] = field(default_factory=list)  # (what, candidate part ids)
+    missing_parts: bool = False
+    scope_kinds: frozenset[str] = frozenset()
+    scope_scan: bool = False
 
     def key(self) -> frozenset:
         return frozenset((g.part, g.seat, g.on, g.pose) for g in self.goals)
@@ -208,6 +212,14 @@ class DestRef:
     pos: int = 0
     plural: bool = False
 
+    def sized_for(self, ref: PartRef) -> None:
+        self.match = True
+        if self.kind == "bore" and ref.kind == "bolt" and (ref.msize or ref.comp):
+            self.msize = self.msize or ref.msize
+            self.comp = ref.comp or self.comp
+        else:
+            self.ref = ref
+
 
 @dataclass
 class Unit:
@@ -318,7 +330,8 @@ class _Chunker:
                 continue
             if w in {"other", "another", "remaining", "rest", "next", "last", "final"} and (
                     i + 1 < n and (t[i + 1] in _KIND or (t[i + 1] in {"of", "one"}))
-                    or (i + 2 < n and t[i + 1] in {"two", "three"} and t[i + 2] in _KIND)):
+                    or (i + 2 < n and t[i + 2] in _KIND
+                        and (t[i + 1] in {"two", "three"} or re.fullmatch(r"m\d+", t[i + 1])))):
                 mods.append(("rest", True))
                 i += 1
                 continue
@@ -361,10 +374,18 @@ class _Chunker:
                     elif m[0] == "pose":
                         pr.pose = True
                     elif m[0] == "single":
-                        pr.plural, pr.quant, pr.count = False, "", 0
+                        pr.plural, pr.quant = False, ""
                     elif m[0] == "rest":
                         pr.rest = True
                 mods, quant, count = [], "", 0
+                if (pr.kind == "bolt" and (pr.comp or pr.msize) and i + 2 < n
+                        and t[i + 1] == "'s" and _DEST.get(t[i + 2]) == "bore"):
+                    d = DestRef("bore", pos=i + 2)
+                    d.sized_for(pr)
+                    i = self._post_dest(i + 3, d)
+                    self._on_dest(d, i)
+                    prep = ""
+                    continue
                 i += 1
                 # post-modifiers
                 i = self._post_part(i, pr)
@@ -597,10 +618,9 @@ class _Chunker:
                             pr.comp = "mid"
                         elif mm.startswith("m"):
                             pr.msize = int(mm[1:])
-                    d.ref = pr
+                    d.sized_for(pr)
                     return self._post_part(m2 + 1, pr) if False else m2 + 1
                 return k
-        # possessive: "the bolt's hole" is handled by the caller via the 's token
         return i
 
     # -- events
@@ -674,7 +694,7 @@ def _seat_xy(seats, key: str):
 
 
 class _Resolver:
-    def __init__(self, parts: list[P], seats):
+    def __init__(self, parts: list[P], seats, partial_scene: bool, expected_parts):
         self.parts = parts
         self.seats = seats
         self.kit = [p for p in parts if p.kit]
@@ -683,6 +703,12 @@ class _Resolver:
         self.ambiguous: list[tuple[str, list[str]]] = []
         self.penalty = 0.0
         self.used: set[str] = set()
+        self.missing_parts = False
+        self.partial_scene = partial_scene
+        self.expected_sizes = None if expected_parts is None else Counter((p.shape, p.size) for p in expected_parts)
+        self.live_sizes = Counter((p.shape, p.size) for p in parts)
+        self.scope_kinds: set[str] = set()
+        self.scope_scan = False
 
     def cands(self, pr: PartRef) -> list[P]:
         pool = self.kit if self.kit else self.parts
@@ -696,14 +722,22 @@ class _Resolver:
         return list(pool)
 
     def resolve(self, pr: PartRef, ctx_seat: str = "") -> list[P]:
+        multi = pr.plural or pr.quant in {"each", "all"}
+        if pr.comp or multi or pr.near or pr.side:
+            self.scope_kinds.add(pr.kind)
+        self.scope_scan |= multi and not pr.count
         c = self.cands(pr)
         if not c:
+            self.missing_parts = True
             self.penalty += 0.4
             self.notes.append(f"no part for {pr.kind}")
             return []
+        position_comparison = pr.near or pr.side
+        assigned = 0
         if pr.rest:
             left = [p for p in c if p.id not in self.used]
-            if left:
+            if left or (self.partial_scene and position_comparison):
+                assigned = sum(p.id in self.used and (not pr.msize or p.size == pr.msize) for p in c)
                 c = left
         if pr.msize:
             f = [p for p in c if p.size == pr.msize]
@@ -712,7 +746,17 @@ class _Resolver:
             else:
                 self.penalty += 0.2
                 self.notes.append(f"no M{pr.msize} {pr.kind}")
-        multi = pr.plural or pr.quant in {"each", "all"}
+                self.missing_parts = True
+        size_comparison = pr.comp and not pr.msize and (not multi or pr.count)
+        key = (pr.kind, pr.msize)
+        expected = max(self.live_sizes[key], self.expected_sizes[key]) if pr.msize and self.expected_sizes is not None else 0
+        size_count = (3 if pr.comp == "mid" else 2) if size_comparison else 0
+        position_count = max(1, (expected or 2) - assigned) if position_comparison else 0
+        if (self.partial_scene and (size_count or position_count)
+                and len(c) < max(pr.count, size_count, position_count)):
+            self.missing_parts = True
+            self.notes.append(f"too few {pr.kind} candidates for the relative reference")
+            return []
         if pr.near and pr.near[1]:
             ref = self.tray_xy if pr.near[1] == "tray" else (0.0, 0.0)
             if ref is not None and len(c) > 1:
@@ -750,6 +794,7 @@ class _Resolver:
             if pr.count and len(c) != pr.count:
                 self.notes.append(f"said {pr.count}, found {len(c)}")
                 self.penalty += 0.1
+                self.missing_parts |= len(c) < pr.count
             return sorted(c, key=lambda p: (p.shape, p.size))
         if len(c) > 1:
             if ctx_seat:  # a destination that only one candidate fits ("the nut" -> hex_m36)
@@ -799,13 +844,13 @@ class _Resolver:
 
 
 # --------------------------------------------------------------------------------------------- parse
-def parse(instruction: str, parts, seats) -> TaskPlan:
+def parse(instruction: str, parts, seats, *, partial_scene: bool = False, expected_parts=None) -> TaskPlan:
     """The instruction -> goals over concrete part ids. `parts`: detected parts; `seats`: seat id -> Seat/xy."""
     plist = [_norm_part(p) for p in parts]
     toks = tokenize(instruction)
     ch = _Chunker(toks)
     ch.run()
-    rs = _Resolver(plist, seats)
+    rs = _Resolver(plist, seats, partial_scene, None if expected_parts is None else map(_norm_part, expected_parts))
     goals: list[Goal] = []
     notes = list(ch.notes)
     unit_goals: list[list[Goal]] = []
@@ -815,6 +860,8 @@ def parse(instruction: str, parts, seats) -> TaskPlan:
 
     prev_subject: list[P] = []
     for u in ch.units:
+        previously_missing = rs.missing_parts
+        rs.missing_parts = False
         ug: list[Goal] = []
         # destination first, so a "the nut" with several candidates can use it
         subjects: list[P] = []
@@ -834,6 +881,7 @@ def parse(instruction: str, parts, seats) -> TaskPlan:
                 target_part = tc[0] if tc else None
             if target_part is None:
                 rs.penalty += 0.3
+                rs.missing_parts = True
         for s in subjects:
             if target_part is not None:
                 if s.shape == "washer" and target_part.shape == "bolt":
@@ -870,9 +918,13 @@ def parse(instruction: str, parts, seats) -> TaskPlan:
                 for g in ug:
                     if part_by_id(g.part).shape == "bolt":
                         g.pose = "standing"
-        unit_goals.append(ug)
-        rs.used |= {x.id for x in subjects}
-        prev_subject = subjects or prev_subject
+        if partial_scene and rs.missing_parts:
+            unit_goals.append([])
+        else:
+            unit_goals.append(ug)
+            rs.used |= {x.id for x in subjects}
+            prev_subject = subjects or prev_subject
+        rs.missing_parts |= previously_missing
 
     # "A after B": the units after the word 'after' (mid-sentence) go first
     ordered_units = unit_goals
@@ -922,6 +974,9 @@ def parse(instruction: str, parts, seats) -> TaskPlan:
         conf -= 0.2
     plan = TaskPlan(goals, [], ordered, max(0.0, round(conf, 3)), "text", notes + rs.notes)
     plan.ambiguous = rs.ambiguous
+    plan.missing_parts = rs.missing_parts
+    plan.scope_kinds = frozenset(rs.scope_kinds)
+    plan.scope_scan = rs.scope_scan
     plan.decoys = make_decoys(plan.goals, plist, seats)
     return plan
 
@@ -1035,8 +1090,8 @@ def infer_from_goal_scene(start_parts, goal_parts, seats) -> tuple[list[Goal], f
             goals.append(Goal(s.id, rg[1], "", ""))
         elif rg[0] == "tray":
             goals.append(Goal(s.id, "tray", "", rg[1]))
-        elif rg[0] == "on":
-            goals.append(Goal(s.id, "", gid_to_sid.get(rg[1], rg[1]), ""))
+        elif rg[0] == "on" and rg[1] in gid_to_sid:
+            goals.append(Goal(s.id, "", gid_to_sid[rg[1]], ""))
     # a bolt through a washer: the washer lies over the same hole as the bolt
     for g in goals:
         if g.seat.startswith("bore") and g.part:
@@ -1128,10 +1183,14 @@ def combine(text_plan: TaskPlan, image_goals: list[Goal], image_conf: float, par
     return plan
 
 
-def understand(instruction: str, parts, seats, start_parts=None, goal_parts=None) -> TaskPlan:
+def understand(instruction: str, parts, seats, start_parts=None, goal_parts=None, *, partial_scene: bool = False) -> TaskPlan:
     """Instruction text plus (optionally) the start and goal scenes -> one plan."""
-    t = parse(instruction, parts, seats)
-    if goal_parts is None:
+    t = parse(instruction, parts, seats, partial_scene=partial_scene, expected_parts=goal_parts)
+    if goal_parts is None or (partial_scene and t.missing_parts):
         return t
     ig, ic, inotes = infer_from_goal_scene(start_parts if start_parts is not None else parts, goal_parts, seats)
-    return combine(t, ig, ic, parts, inotes)
+    plan = combine(t, ig, ic, parts, inotes)
+    plan.missing_parts = t.missing_parts
+    plan.scope_kinds = t.scope_kinds
+    plan.scope_scan = t.scope_scan
+    return plan

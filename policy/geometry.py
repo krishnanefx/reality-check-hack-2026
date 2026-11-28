@@ -183,6 +183,8 @@ def fit_fixture(views: list, thr_px: float = 7.0, rng_seed: int = 0) -> FixtureF
         score = float(np.sum(Wt * 0 + np.exp(-(e / thr_px) ** 2)))
         if score > best:
             best, best_p = score, p
+    if best_p is None:
+        return FixtureFit(FixturePose(*NOMINAL_XY, NOMINAL_YAW), 0, 0.0, False)
     p = best_p
     for _ in range(2):
         e = reproj(p)
@@ -297,6 +299,8 @@ def _pose_from(spec: PartSpec, mode: str, p: np.ndarray) -> tuple[np.ndarray, np
     if mode == "flat":
         yaw = p[2] if spec.shape == "nut" else 0.0
         return np.array([p[0], p[1], 0.5 * t]), rz(yaw)
+    if mode == "raised_flat":
+        return p[:3].copy(), rz(p[3] if spec.shape == "nut" else 0.0)
     if spec.shape == "nut":
         return p[:3].copy(), rz(p[3]) @ RX90 @ rz(p[4])
     return p[:3].copy(), rz(p[3]) @ RX90
@@ -403,9 +407,11 @@ class PartFit:
 
 
 def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float = 0.002, mobs: list | None = None,
-             init: np.ndarray | None = None) -> PartFit | None:
+             init: np.ndarray | None = None, *, on_table: bool = True) -> PartFit | None:
     """vobs: [(Camera, {kp: (u, v, w)}, sigma)]. Robust LS over the label's pose manifold with contact priors."""
     mode = MODES[spec.shape][label]
+    if not on_table:
+        mode = "free" if spec.shape == "bolt" else "raised_flat" if label == "flat" else "edge"
     body = bolt_body_points(spec) if spec.shape == "bolt" else nut_body_points(spec)
     vobs = [(c, {k: v for k, v in kp.items() if k in body and v[2] >= MIN_KP_CONF}, s) for c, kp, s in vobs]
     vobs = [v for v in vobs if v[1]]
@@ -415,32 +421,38 @@ def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float 
     cv = contact_vertices(spec)
     comps = part_components(spec) if mobs else None
     flat_c = _flat_candidates(spec.across_flats) if spec.shape == "nut" else None
+    face_body = np.array([body["face_a"], body["face_b"]]) if spec.shape != "bolt" else None
+    prepared = []
+    for cam, kp, sig in vobs:
+        names = [k for k in kp if k != "flat" and (face_body is None or k not in ("face_a", "face_b"))]
+        main = (np.array([body[k] for k in names]), np.array([kp[k][:2] for k in names]),
+                np.array([math.sqrt(kp[k][2]) for k in names]) / sig) if names else None
+        fk = [k for k in ("face_a", "face_b") if k in kp] if face_body is not None else []
+        faces = (np.array([0 if k == "face_a" else 1 for k in fk]), np.array([kp[k][:2] for k in fk]),
+                 np.array([math.sqrt(kp[k][2]) for k in fk]) / sig) if fk else None
+        flat = (np.array(kp["flat"][:2]), math.sqrt(kp["flat"][2]), sig) if "flat" in kp else None
+        prepared.append((cam, main, faces, flat))
 
     def res(p):
         pos, R = _pose_from(spec, mode, p)
         out = []
-        for cam, kp, sig in vobs:
-            names = [k for k in kp if k != "flat" and not (spec.shape != "bolt" and k in ("face_a", "face_b"))]
-            if names:
-                pts = pos + np.array([body[k] for k in names]) @ R.T
-                uv = np.array([kp[k][:2] for k in names])
-                w = np.array([math.sqrt(kp[k][2]) for k in names]) / sig
+        for cam, main, faces, flat in prepared:
+            if main is not None:
+                local, uv, w = main
+                pts = pos + local @ R.T
                 out.append(((cam.project(pts) - uv) * w[:, None]).ravel())
-            if spec.shape != "bolt":
-                fk = [k for k in ("face_a", "face_b") if k in kp]
-                if fk:  # the nut/washer faces are symmetric: take the better of the two assignments
-                    pa = cam.project(pos + np.array([body["face_a"], body["face_b"]]) @ R.T)
-                    uvf = np.array([kp[k][:2] for k in fk])
-                    wf = np.array([math.sqrt(kp[k][2]) for k in fk]) / sig
-                    r1 = (pa[[0 if k == "face_a" else 1 for k in fk]] - uvf) * wf[:, None]
-                    r2 = (pa[[1 if k == "face_a" else 0 for k in fk]] - uvf) * wf[:, None]
-                    out.append((r1 if (r1 ** 2).sum() <= (r2 ** 2).sum() else r2).ravel())
-            if "flat" in kp:
+            if faces is not None:
+                i, uvf, wf = faces
+                pa = cam.project(pos + face_body @ R.T)
+                r1 = (pa[i] - uvf) * wf[:, None]
+                r2 = (pa[1 - i] - uvf) * wf[:, None]
+                out.append((r1 if (r1 ** 2).sum() <= (r2 ** 2).sum() else r2).ravel())
+            if flat is not None:
+                uvk, sqrt_conf, sig = flat
                 cand = cam.project(pos + flat_c @ R.T)
-                uvk = np.array(kp["flat"][:2])
                 j = int(np.argmin(np.sum((cand - uvk) ** 2, 1)))
-                out.append((cand[j] - uvk) * math.sqrt(kp["flat"][2]) / sig)
-        if mode in ("free", "edge"):
+                out.append((cand[j] - uvk) * sqrt_conf / sig)
+        if on_table and mode in ("free", "edge"):
             if spec.shape == "bolt":
                 zh = (pos + cv["head"] @ R.T)[:, 2].min()
                 zs = (pos + cv["shank"] @ R.T)[:, 2].min()
@@ -455,6 +467,8 @@ def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float 
         if mobs:
             for cam, mo in mobs:
                 out.append(mask_residual(cam, mo, pos, R, comps))
+        if not on_table and init is not None:
+            out.append((p[:3] - init[:3]) / 0.08)
         return np.concatenate(out)
 
     inits = [init] if init is not None else _inits(spec, mode, label, vobs, body)
@@ -497,6 +511,28 @@ def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float 
 
 def _plane_pt(cam: Camera, uv, z: float) -> np.ndarray:
     return cam.to_plane(np.array([uv], float), z)[0]
+
+
+def update_part(part: PartState, seed: tuple[np.ndarray, np.ndarray], views: list) -> PartFit | None:
+    """Refit a tracked part without forcing contact with the table when the arm lifts it."""
+    if len(views) < 2:
+        return None
+    pos, R = seed
+    spec = part.spec
+    vobs = [(cam, d.kps, sig) for cam, d, sig in views]
+    if spec.shape == "bolt":
+        a = R[:, 0]
+        init = np.r_[pos, math.atan2(a[1], a[0]), math.asin(float(np.clip(a[2], -1, 1)))]
+        options = [("lying", init)]
+    else:
+        options = [("flat", np.r_[pos, math.atan2(R[1, 0], R[0, 0])])]
+        if any(d.pose_label == "on_edge" for _, d, _ in views):
+            edge_yaw = math.atan2(R[0, 2], -R[1, 2])
+            options.extend(("on_edge", np.r_[pos, yaw, 0.]) for yaw in (edge_yaw, edge_yaw + math.pi / 2))
+    fits = [fit_part(spec, label, vobs, init=init, on_table=False) for label, init in options]
+    valid = [f for f in fits if f is not None and f.rms_px < 6. and f.cost / f.n_obs < 9.
+             and -.01 <= f.pos[2] <= .7 and np.linalg.norm(f.pos - pos) < .16]
+    return min(valid, key=lambda f: f.cost) if valid else None
 
 
 def _inits(spec: PartSpec, mode: str, label: str, vobs: list, body: dict) -> list:
@@ -613,6 +649,7 @@ class Estimate:
     parts: list
     cams: dict  # view index -> Camera used
     side_info: dict
+    wrist_fixture_ok: bool = False
 
 
 class Estimator:
@@ -648,13 +685,33 @@ class Estimator:
             if not v.exact:
                 v.cam = v.base_cam
         fx = fit_fixture(exact if exact else views)
+        wrist_ok = fx.ok and any(v.name == "wrist" for v in exact)
+        if not fx.ok:
+            sides = [v for v in views if not v.exact]
+            if len(sides) >= 2:
+                side_fit = fit_fixture(sides)
+                if side_fit.ok and all(self._supports_fixture(v, side_fit.pose) for v in sides):
+                    fx = side_fit
         side_info = {}
         self._calibrate_sides(fx, side_info)
         parts = self._parts(fx)
         if self.refine_with_parts and parts:
             self._calibrate_sides(fx, side_info, anchors=parts)
             parts = self._parts(fx)
-        return Estimate(fx.pose, fx.ok, fx.n_inliers, parts, {i: v.cam for i, v in enumerate(views)}, side_info)
+        return Estimate(fx.pose, fx.ok, fx.n_inliers, parts, {i: v.cam for i, v in enumerate(views)}, side_info, wrist_ok)
+
+    @staticmethod
+    def _supports_fixture(view: View, pose: FixturePose) -> bool:
+        detections = [d for d in view.dets if d.cls == "fixture"]
+        if not detections:
+            return False
+        d = max(detections, key=lambda d: d.conf)
+        keys = [k for k, kp in d.kps.items() if k in FIXTURE_LOCAL and kp[2] >= MIN_KP_CONF]
+        if len(keys) < 3:
+            return False
+        xyz = _fx_world([pose.x, pose.y, pose.yaw], np.array([FIXTURE_LOCAL[k] for k in keys]))
+        errors = np.linalg.norm(view.cam.project(xyz) - np.array([d.kps[k][:2] for k in keys]), axis=1)
+        return np.count_nonzero(errors < 7.) >= 3
 
     def _calibrate_sides(self, fx: FixtureFit, info: dict, anchors: list | None = None) -> None:
         for name in ("left", "right"):
@@ -875,5 +932,6 @@ class Estimator:
                     "labels": {p.name: p.label for p in est.parts if p.conf >= min_conf},
                     "xy_std_mm": {p.name: p.xy_std_mm for p in est.parts if p.conf >= min_conf},
                     "yaw_std_deg": {p.name: p.yaw_std_deg for p in est.parts if p.conf >= min_conf},
-                    "fixture_ok": est.fixture_ok, "fixture_inliers": est.fixture_inliers, "side": est.side_info}
+                    "fixture_ok": est.fixture_ok, "fixture_inliers": est.fixture_inliers,
+                    "wrist_fixture_ok": est.wrist_fixture_ok, "side": est.side_info}
         return sc

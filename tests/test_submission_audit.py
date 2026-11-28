@@ -21,16 +21,20 @@ def test_current_repo_passes_non_strict():
     assert all(r.status != "FAIL" for r in res), [r for r in res if r.status == "FAIL"]
     assert by["manifest.contract"].status == "PASS"
     assert by["manifest.schema_version"].status == "PASS"
-    assert by["manifest.starter_entry_point"].status == "WARN"
+    assert "manifest.starter_entry_point" not in by
     assert by["static.forbidden_imports"].status == "PASS"
     assert by["static.third_party_imports"].status == "PASS"
     assert by["static.bundled_assets"].status == "PASS"
 
 
-def test_strict_entry_flags_starter_policy():
-    res = audit.run_audit(ROOT, docker=False, strict_entry=True)
-    by = _by_name(res)
-    assert by["manifest.starter_entry_point"].status == "FAIL"
+def test_strict_entry_flags_starter_policy(tmp_path: Path):
+    manifest = json.loads((ROOT / "manifest.json").read_text())
+    manifest["entry_point"] = "policy.example:ExamplePolicy"
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    relaxed, _ = audit.audit_manifest(tmp_path)
+    strict, _ = audit.audit_manifest(tmp_path, strict_entry=True)
+    assert _by_name(relaxed)["manifest.starter_entry_point"].status == "WARN"
+    assert _by_name(strict)["manifest.starter_entry_point"].status == "FAIL"
 
 
 def test_manifest_rejects_bad_schema_and_shadowing(tmp_path: Path):
