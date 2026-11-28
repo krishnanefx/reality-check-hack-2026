@@ -17,8 +17,12 @@ def test_safe_step_reserves_flange_speed_margin_on_fixture_reorientation():
     dq = np.array([-0.038778, 0.010583, -0.001416, -0.038778, 0.038778, 0.038778])
     flange = kin.flange_pos(q)
     assert np.linalg.norm(kin.flange_pos(q + dq) - flange) / CONTROL_DT > 0.44
-    limited = kin.safe_step(q, dq)
+    limited = kin.safe_step(q, dq, q)
     assert 0.36 < np.linalg.norm(kin.flange_pos(q + limited) - flange) / CONTROL_DT <= 0.38
+    measured = np.array([-2.649896, -2.701236, -1.685487, -3.244412, 1.310538, 4.670678])
+    lag_limited = kin.safe_step(q, dq, measured)
+    assert 0.06 < np.linalg.norm(kin.flange_pos(q + lag_limited) - flange) / CONTROL_DT <= 0.08
+    np.testing.assert_allclose(kin.safe_step(q, -dq, measured), kin.safe_step(q, -dq, q))
 
 
 def test_move_stops_when_joint_target_cannot_converge():
@@ -30,9 +34,9 @@ def test_move_stops_when_joint_target_cannot_converge():
 
     expert = Expert.__new__(Expert)
     expert.params = DEFAULT_PARAMS
-    expert.w = SimpleNamespace(target=np.zeros(NJ), step=step)
+    expert.w = SimpleNamespace(target=np.zeros(NJ), q=np.zeros(NJ), step=step)
     expert.kin = SimpleNamespace(ik=lambda q, pos, R: np.ones(NJ),
-                                 safe_step=lambda q, dq: np.zeros(NJ))
+                                 safe_step=lambda q, dq, measured: np.zeros(NJ))
     expert.cmd, expert.R = np.zeros(3), np.eye(3)
     expert.held = None
     with pytest.raises(Stuck):
@@ -60,7 +64,7 @@ def test_blocked_waypoint_recovers_from_reachable_pose_before_retrying():
     def fk(q):
         return np.array([q[0], 0., q[1]]), np.eye(3)
 
-    def safe_step(q, dq):
+    def safe_step(q, dq, measured):
         return np.clip(dq, [0., -.05, -.05, -.05, -.05, -.05], [0., .05, .05, .05, .05, .05])
 
     def pick(goal, kinds):
@@ -71,7 +75,7 @@ def test_blocked_waypoint_recovers_from_reachable_pose_before_retrying():
             np.testing.assert_allclose(fk(target)[0], [0., 0., .3], atol=.01)
         return True
 
-    expert.w = SimpleNamespace(target=target, step=step)
+    expert.w = SimpleNamespace(target=target, q=target, step=step)
     expert.kin = SimpleNamespace(ik=ik, fk=fk, safe_step=safe_step)
     expert.cmd, expert.R = fk(target)
     expert.pick_and_place = pick

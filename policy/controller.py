@@ -30,6 +30,7 @@ STEP_CLAMP = 0.05            # rad per 50 ms step, the engine's clamp
 # the flange (tool0) at most 0.6 m/s, J1 within HOME +-90 deg, J3 within [-160, -30] deg. We keep margins:
 # the engine's servo lags the commanded target, so the measured flange speed can briefly exceed ours.
 FLANGE_SPEED_LIMIT = 0.38    # m/s, commanded flange speed (stop at 0.6 measured)
+JOINT_TRACKING_MARGIN = 0.05 # rad, derate motion that drives farther ahead of measured joints
 CONTROL_DT = 0.05            # s per control step
 JOINT_MARGIN = math.radians(0.5)  # the joint target never overshoots; far, low reaches need J3 near -30 deg
 # Safety box on every UR joint origin, base frame (SAFETY.md): (axis, bound, +1 lower / -1 upper), shrunk by BOX_MARGIN.
@@ -169,7 +170,7 @@ class Kinematics:
         pts = self.d.xpos[self.box_bodies] - self.base_pos
         return min(float((sign * (pts[:, a] - bound)).min()) for a, bound, sign in SAFETY_PLANES) - BOX_MARGIN
 
-    def safe_step(self, q_target: np.ndarray, dq: np.ndarray) -> np.ndarray:
+    def safe_step(self, q_target: np.ndarray, dq: np.ndarray, q_measured: np.ndarray) -> np.ndarray:
         """`dq` clamped to the engine's per-step limit, kept inside the J1/J3 safety ranges, and scaled down so
         the flange moves at most FLANGE_SPEED_LIMIT (the real arm protective-stops at 0.6 m/s)."""
         q_target = np.asarray(q_target, float)
@@ -179,6 +180,9 @@ class Kinematics:
             return dq
         p0 = self.flange_pos(q_target)
         limit = FLANGE_SPEED_LIMIT * CONTROL_DT
+        lag = float(np.max(np.sign(dq) * (q_target - q_measured)))
+        if lag > JOINT_TRACKING_MARGIN:
+            limit *= (JOINT_TRACKING_MARGIN / lag) ** 2
         for _ in range(3):  # FK is nonlinear: rescale until the predicted flange step is within the limit
             d = float(np.linalg.norm(self.flange_pos(q_target + dq) - p0))
             if d <= limit:
@@ -584,7 +588,7 @@ class Expert:
             self.cmd = target.copy() if dist <= vmax else self.cmd + delta / dist * vmax
             self.R, rest = rot_step(self.R, R_goal, rot_rate)
             q_des = self.kin.ik(w.target, self.cmd, self.R)
-            dq = self.kin.safe_step(w.target, q_des - w.target)
+            dq = self.kin.safe_step(w.target, q_des - w.target, w.q)
             at_waypoint = dist <= vmax and rest == 0.0
             if at_waypoint and np.abs(dq).max() < 1e-6 and np.abs(q_des - w.target).max() >= 0.01:
                 raise Stuck
