@@ -134,7 +134,8 @@ def compare(ref, seed_arg, noise):
             files.extractall(old)
         env = os.environ.copy()
         # The child resolves policy and expert from the archive and this benchmark from the current tree.
-        env["PYTHONPATH"] = os.pathsep.join([old, str(repo), env.get("PYTHONPATH", "")])
+        paths = env["PYTHONPATH"].split(os.pathsep) if "PYTHONPATH" in env else []
+        env["PYTHONPATH"] = os.pathsep.join([old, str(repo), *(os.path.abspath(path) for path in paths)])
         cmd = [sys.executable, "-m", "tools.eval_nut_yaw", "--seeds", seed_arg, "--noise-median", str(noise),
                "--metrics-json"]
         before = json.loads(subprocess.check_output(cmd, cwd=old, env=env, text=True))
