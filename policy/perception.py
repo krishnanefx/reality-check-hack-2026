@@ -92,17 +92,43 @@ class WristCameraModel:
 
 def fit_flat_nut_yaw(img: np.ndarray, cam: Camera, centre: np.ndarray, part: PartSpec) -> float | None:
     """Match the projected straight sides of a flat nut in a close-up RGB image."""
+    z = centre[2] + part.thickness * np.array([0.2, 0.35, 0.5])
+    yaw = np.arange(60)
+    scores = _nut_rim_scores(img, cam, centre[:2], part, z, np.radians(yaw))
+    if scores is None:
+        return None
+    scores = scores.max(axis=0)
+    best = int(scores.argmax())
+    distant = np.minimum(abs(yaw - best), 60 - abs(yaw - best)) >= 7
+    if scores[best] < 0.60 or scores[best] - scores[distant].max() < 0.025:
+        return None
+    return float(np.radians(yaw[best]))
+
+
+def observe_nut_bottom(img: np.ndarray, cam: Camera, xy, part: PartSpec,
+                       floor: float, rim: float) -> float | None:
+    """Estimate a flat nut's bottom from the visible upper hex rim; reject ambiguous or occluded rims."""
+    bottom = np.linspace(floor, rim + 0.006, math.ceil((rim + 0.006 - floor) / 0.001) + 1)
+    scores = _nut_rim_scores(img, cam, xy, part, bottom + part.thickness, np.radians(np.arange(0, 60, 3)))
+    if scores is None:
+        return None
+    scores = scores.max(axis=1)
+    best = int(scores.argmax())
+    distant = abs(bottom - bottom[best]) >= 0.002
+    if scores[best] < 0.75 or scores[best] - scores[distant].max() < 0.05:
+        return None
+    return float(bottom[best])
+
+
+def _nut_rim_scores(img, cam, centre_xy, part, z, yaw) -> np.ndarray | None:
     radius = part.across_flats / math.sqrt(3)
-    yaw = np.radians(np.arange(60))
     corner = np.radians(np.arange(30, 360, 60))
     theta = yaw[:, None] + corner
     unit = np.stack([np.cos(theta), np.sin(theta)], axis=-1)
     t = np.linspace(0.22, 0.78, 9)[None, None, :, None]
     edge_points = unit[:, :, None] * (1 - t) + np.roll(unit, -1, axis=1)[:, :, None] * t
-    # The straight rim is below the bevel on a steel nut, or at the top of a printed hex.
-    z = centre[2] + part.thickness * np.array([0.2, 0.35, 0.5])
     dx, dy = np.meshgrid([-0.002, 0, 0.002], [-0.002, 0, 0.002])
-    xy = centre[:2] + np.stack([dx.ravel(), dy.ravel()], axis=-1)
+    xy = np.asarray(centre_xy) + np.stack([dx.ravel(), dy.ravel()], axis=-1)
     world = np.empty((len(z), len(xy), len(yaw), 6, t.shape[2], 3))
     world[..., :2] = xy[None, :, None, None, None] + radius * edge_points
     world[..., 2] = z[:, None, None, None, None]
@@ -122,12 +148,7 @@ def fit_flat_nut_yaw(img: np.ndarray, cam: Camera, centre: np.ndarray, part: Par
     u, v = np.rint(uv - lo - 0.5).astype(int).T
     # A hex must have support on several sides, not just one coincident table or gripper edge.
     support = np.exp(-0.5 * (distance[v, u].reshape(world.shape[:-1]) / 0.9) ** 2).mean(axis=-1)
-    scores = np.sort(support, axis=-1)[..., 1:].mean(axis=-1).max(axis=(0, 1))
-    best = int(scores.argmax())
-    distant = np.minimum(abs(np.arange(60) - best), 60 - abs(np.arange(60) - best)) >= 7
-    if scores[best] < 0.60 or scores[best] - scores[distant].max() < 0.025:
-        return None
-    return float(yaw[best])
+    return np.sort(support, axis=-1)[..., 1:].mean(axis=-1).max(axis=1)
 
 
 # ---------------------------------------------------------------------------------------------- fixture

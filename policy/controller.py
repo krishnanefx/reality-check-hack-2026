@@ -435,18 +435,30 @@ class Expert:
             raise EpisodeOver
 
     def look_at_nut(self, pos: np.ndarray, R: np.ndarray, hold_g: float) -> float | None:
-        wrist_rgb = getattr(self.w, "wrist_rgb", None)
-        if wrist_rgb is None:
+        if not hasattr(self.w, "wrist_rgb"):
             return None
-        from .perception import WristCameraModel, fit_flat_nut_yaw
+        from .perception import fit_flat_nut_yaw
+
+        self._go(pos + [0, 0, 0.18], R, hold_g, hold=3)
+        view = self.wrist_view()
+        return fit_flat_nut_yaw(*view, pos, self.sc.spec(self.name)) if view is not None else None
+
+    def wrist_view(self):
+        wrist_rgb = getattr(self.w, "wrist_rgb", None)
+        img = wrist_rgb() if wrist_rgb is not None else None
+        if img is None:
+            return None
+        from .perception import WristCameraModel
 
         if self._wrist_camera is None:
             self._wrist_camera = WristCameraModel(self.w.model)
-        self._go(pos + [0, 0, 0.18], R, hold_g, hold=3)
-        img = wrist_rgb()
-        if img is None:
-            return None
-        return fit_flat_nut_yaw(img, self._wrist_camera.at(self.w.q), pos, self.sc.spec(self.name))
+        return img, self._wrist_camera.at(self.w.q)
+
+    def pocket_nut_bottom(self, seat, part) -> float | None:
+        from .perception import observe_nut_bottom
+
+        view = self.wrist_view()
+        return observe_nut_bottom(*view, seat.xy, part, seat.floor_z, seat.top_z) if view is not None else None
 
     def pick_and_place(self, goal, kinds: list[str]) -> bool:
         name = self.name
@@ -539,12 +551,11 @@ class Expert:
                 start = above + (R - candidate) @ local_offset
                 self._go(start, candidate, hold_g, hold=2, rot_rate=ROT_RATE_HELD)
                 self._go(start - [0, 0, 0.004 + depth], candidate, hold_g, hold=4)
-                measured, measured_R = self.kin.fk(self.w.q)
-                bottom = (measured + measured_R @ local_offset)[2] - 0.5 * part.thickness
-                if bottom <= seat.floor_z + 0.002:
+                bottom = self.pocket_nut_bottom(seat, part)
+                if bottom is not None and bottom <= seat.floor_z + 0.002:
                     R = candidate
                     break
-                if bottom < best_bottom:
+                if bottom is not None and bottom < best_bottom:
                     best_bottom, best_start, best_R = bottom, start, candidate
                 self._go(start, candidate, hold_g)
             else:

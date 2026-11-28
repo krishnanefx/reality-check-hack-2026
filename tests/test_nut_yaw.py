@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 
 from policy import controller
-from policy.perception import KIT, Camera, fit_flat_nut_yaw
+from policy.perception import KIT, Camera, fit_flat_nut_yaw, observe_nut_bottom
 from policy.scene import PartState, SceneState, Seat
 
 
@@ -38,6 +38,10 @@ class PocketProbe(controller.Expert):
         self.blocked_depths = blocked_depths or {}
         self.probes = []
         self.release = None
+        self.observed_bottom = None
+
+    def pocket_nut_bottom(self, seat, part):
+        return self.observed_bottom
 
     def _go(self, pos, R, grip, **kw):
         bottom = pos[2] - 0.5 * self.sc.spec("nut").thickness
@@ -46,8 +50,9 @@ class PocketProbe(controller.Expert):
         self.measured = pos.copy()
         if grip == controller.CLOSED and bottom < 0.115:
             self.probes.append(yaw)
+            self.observed_bottom = bottom
             if yaw != self.valid_angle:
-                self.measured[2] += max(0, 0.115 - self.blocked_depths.get(yaw, 0) - bottom)
+                self.observed_bottom = max(bottom, 0.115 - self.blocked_depths.get(yaw, 0))
         if grip == controller.OPEN and self.release is None:
             self.release = (yaw, bottom)
         self.sc.parts["nut"].pos = self.measured
@@ -81,3 +86,17 @@ def test_chamfer_contact_does_not_stop_pocket_search():
     assert blocked.probes == [0, 8, -8, 16, -16]
     assert blocked.release[0] == 8
     assert blocked.release[1] > seat.top_z
+
+
+def test_wrist_observes_nut_stopped_above_the_floor():
+    cam = Camera(np.array([0.0, 0.0, 0.24]), np.eye(3), 55)
+    nut = KIT["nut_m30"]
+    bottom = 0.112
+    corners = np.radians(np.arange(30, 360, 60))
+    r = nut.across_flats / math.sqrt(3)
+    hexagon = np.column_stack([r * np.cos(corners), r * np.sin(corners), np.full(6, bottom + nut.thickness)])
+    img = np.zeros((360, 640, 3), np.uint8)
+    cv2.fillConvexPoly(img, np.rint(cam.project(hexagon) - 0.5).astype(np.int32), (200, 200, 200))
+    got = observe_nut_bottom(img, cam, (0.0, 0.0), nut, 0.102, 0.115)
+    assert got is not None and abs(got - bottom) <= 0.001
+    assert observe_nut_bottom(np.zeros_like(img), cam, (0.0, 0.0), nut, 0.102, 0.115) is None
