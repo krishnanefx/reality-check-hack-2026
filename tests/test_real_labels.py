@@ -15,15 +15,19 @@ def test_real_label_overlays():
     for frame in dataset["frames"]:
         assert frame["frame_index"] == 0
         assert set(frame["images"]) == {"wrist", "left"}
-        for record in frame["images"].values():
+        for camera, record in frame["images"].items():
             width, height = record["image_size"]
             assert (width, height) == (640, 360)
             blank = Image.new("RGB", (width, height))
             overlay = draw_labels(blank, record)
             fixture = record["fixture"]
-            assert set(fixture["block_top_corners"]) == {f"block_top{i}" for i in range(4)}
+            corners = fixture["block_top_corners"]
+            assert set(corners) == {f"block_top{i}" for i in range(4)}
+            axis = 0 if camera == "left" else 1
+            assert corners["block_top0"][axis] > corners["block_top1"][axis]
+            assert corners["block_top2"][axis] > corners["block_top3"][axis]
             assert fixture["unsure"] == bool(fixture.get("note"))
-            for x, y in fixture["block_top_corners"].values():
+            for x, y in corners.values():
                 assert 0 <= x < width and 0 <= y < height
                 assert overlay.getpixel((x, y)) == ((255, 188, 84) if fixture["unsure"] else (98, 238, 255))
             for part in record["parts"]:

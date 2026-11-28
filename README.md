@@ -20,6 +20,8 @@ _To be written once we pick an idea._
 **Test set only: never use these images or labels for training or tuning.** The JSON documents the image
 keys and coordinate conventions. An empty parts list means no part is visible in that camera; notes flag
 uncertain sizes, cropped parts, or estimated fixture corners.
+Corner IDs match the simulator's `fixture_keypoints` convention: 0 and 1 are on the tray side,
+2 and 3 are on the far side, and each pair goes from negative to positive fixture-local y.
 
 From the repository root, extract the pinned dataset and draw the labels (omit `--episode` to render all):
 

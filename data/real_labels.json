@@ -9,7 +9,7 @@
   "selection": "40 distinct frame-0 triplets: 16 bolt_to_tray, 13 nut_to_fixture, 11 bolt_to_fixture. Within each task, sorted episode IDs were divided into equal-width bins and sampled at their midpoints.",
   "coordinates": "Absolute image pixels, origin top left, x right and y down. image_size is [width, height]. bbox is inclusive [xmin, ymin, xmax, ymax] of visible pixels clipped to image bounds; center is its [x, y] midpoint, not a 3D center.",
   "image_key": "Path relative to the extracted frame directory (data/real by default).",
-  "fixture_corners": "Named as in tools/gen_dataset.py fixture_keypoints. block_top0 = tray side/+y; block_top1 = tray side/-y; block_top2 = far side/+y; block_top3 = far side/-y in fixture-local axes. These are upper block corners, not tray corners.",
+  "fixture_corners": "Matches tools/gen_dataset.py fixture_keypoints. In fixture-local coordinates, block_top0 = tray side/-y, block_top1 = tray side/+y, block_top2 = far side/-y, and block_top3 = far side/+y. These are upper block corners, not tray corners.",
   "visibility": "A camera has an empty parts list if no part is visible in that image. The right view is not annotated. Robot, fixture, and background items are excluded from part annotations.",
   "part_classes": ["bolt_m16x50", "bolt_m24x70", "bolt_m30x100", "nut_m24", "nut_m30", "nut_m36", "washer_m33", "clutter"],
   "frames": [
@@ -26,10 +26,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [275, 171],
-              "block_top2": [361, 33],
-              "block_top3": [357, 171]
+              "block_top0": [275, 171],
+              "block_top1": [266, 34],
+              "block_top2": [357, 171],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -49,10 +49,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [278, 208],
-              "block_top1": [369, 191],
-              "block_top2": [200, 198],
-              "block_top3": [308, 182]
+              "block_top0": [369, 191],
+              "block_top1": [278, 208],
+              "block_top2": [308, 182],
+              "block_top3": [200, 198]
             },
             "unsure": false
           }
@@ -80,10 +80,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [274, 171],
-              "block_top2": [361, 33],
-              "block_top3": [357, 171]
+              "block_top0": [274, 171],
+              "block_top1": [266, 34],
+              "block_top2": [357, 171],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -103,10 +103,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [283, 208],
-              "block_top1": [370, 191],
-              "block_top2": [201, 198],
-              "block_top3": [309, 182]
+              "block_top0": [370, 191],
+              "block_top1": [283, 208],
+              "block_top2": [309, 182],
+              "block_top3": [201, 198]
             },
             "unsure": false
           }
@@ -126,10 +126,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [274, 170],
-              "block_top2": [361, 33],
-              "block_top3": [357, 170]
+              "block_top0": [274, 170],
+              "block_top1": [266, 34],
+              "block_top2": [357, 170],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -149,10 +149,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [278, 208],
-              "block_top1": [369, 191],
-              "block_top2": [201, 198],
-              "block_top3": [310, 182]
+              "block_top0": [369, 191],
+              "block_top1": [278, 208],
+              "block_top2": [310, 182],
+              "block_top3": [201, 198]
             },
             "unsure": false
           }
@@ -179,10 +179,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [275, 172],
-              "block_top2": [361, 33],
-              "block_top3": [357, 172]
+              "block_top0": [275, 172],
+              "block_top1": [266, 34],
+              "block_top2": [357, 172],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -202,10 +202,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [279, 208],
-              "block_top1": [370, 191],
-              "block_top2": [202, 197],
-              "block_top3": [312, 182]
+              "block_top0": [370, 191],
+              "block_top1": [279, 208],
+              "block_top2": [312, 182],
+              "block_top3": [202, 197]
             },
             "unsure": false
           }
@@ -225,10 +225,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [274, 171],
-              "block_top2": [361, 33],
-              "block_top3": [357, 171]
+              "block_top0": [274, 171],
+              "block_top1": [266, 34],
+              "block_top2": [357, 171],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -248,10 +248,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [283, 208],
-              "block_top1": [370, 190],
-              "block_top2": [201, 198],
-              "block_top3": [312, 182]
+              "block_top0": [370, 190],
+              "block_top1": [283, 208],
+              "block_top2": [312, 182],
+              "block_top3": [201, 198]
             },
             "unsure": false
           }
@@ -271,10 +271,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [275, 173],
-              "block_top2": [361, 33],
-              "block_top3": [357, 173]
+              "block_top0": [275, 173],
+              "block_top1": [266, 34],
+              "block_top2": [357, 173],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -294,10 +294,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [279, 208],
-              "block_top1": [369, 190],
-              "block_top2": [202, 198],
-              "block_top3": [306, 182]
+              "block_top0": [369, 190],
+              "block_top1": [279, 208],
+              "block_top2": [306, 182],
+              "block_top3": [202, 198]
             },
             "unsure": false
           }
@@ -325,10 +325,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [275, 170],
-              "block_top2": [361, 33],
-              "block_top3": [357, 170]
+              "block_top0": [275, 170],
+              "block_top1": [266, 34],
+              "block_top2": [357, 170],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -348,10 +348,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [283, 208],
-              "block_top1": [370, 192],
-              "block_top2": [201, 197],
-              "block_top3": [312, 182]
+              "block_top0": [370, 192],
+              "block_top1": [283, 208],
+              "block_top2": [312, 182],
+              "block_top3": [201, 197]
             },
             "unsure": false
           }
@@ -371,10 +371,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [273, 170],
-              "block_top2": [361, 33],
-              "block_top3": [357, 170]
+              "block_top0": [273, 170],
+              "block_top1": [266, 34],
+              "block_top2": [357, 170],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -394,10 +394,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [279, 208],
-              "block_top1": [370, 191],
-              "block_top2": [201, 197],
-              "block_top3": [312, 182]
+              "block_top0": [370, 191],
+              "block_top1": [279, 208],
+              "block_top2": [312, 182],
+              "block_top3": [201, 197]
             },
             "unsure": false
           }
@@ -417,10 +417,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [275, 171],
-              "block_top2": [361, 33],
-              "block_top3": [357, 171]
+              "block_top0": [275, 171],
+              "block_top1": [266, 34],
+              "block_top2": [357, 171],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -432,10 +432,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [283, 208],
-              "block_top1": [370, 191],
-              "block_top2": [201, 198],
-              "block_top3": [312, 182]
+              "block_top0": [370, 191],
+              "block_top1": [283, 208],
+              "block_top2": [312, 182],
+              "block_top3": [201, 198]
             },
             "unsure": false
           }
@@ -462,10 +462,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [275, 171],
-              "block_top2": [361, 33],
-              "block_top3": [357, 171]
+              "block_top0": [275, 171],
+              "block_top1": [266, 34],
+              "block_top2": [357, 171],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -485,10 +485,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [283, 208],
-              "block_top1": [370, 191],
-              "block_top2": [202, 198],
-              "block_top3": [312, 182]
+              "block_top0": [370, 191],
+              "block_top1": [283, 208],
+              "block_top2": [312, 182],
+              "block_top3": [202, 198]
             },
             "unsure": false
           }
@@ -508,10 +508,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [274, 170],
-              "block_top2": [361, 33],
-              "block_top3": [357, 170]
+              "block_top0": [274, 170],
+              "block_top1": [266, 34],
+              "block_top2": [357, 170],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -531,10 +531,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [280, 208],
-              "block_top1": [370, 191],
-              "block_top2": [201, 198],
-              "block_top3": [312, 182]
+              "block_top0": [370, 191],
+              "block_top1": [280, 208],
+              "block_top2": [312, 182],
+              "block_top3": [201, 198]
             },
             "unsure": false
           }
@@ -554,10 +554,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [274, 171],
-              "block_top2": [361, 33],
-              "block_top3": [357, 171]
+              "block_top0": [274, 171],
+              "block_top1": [266, 34],
+              "block_top2": [357, 171],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -577,10 +577,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [280, 208],
-              "block_top1": [370, 191],
-              "block_top2": [201, 198],
-              "block_top3": [309, 182]
+              "block_top0": [370, 191],
+              "block_top1": [280, 208],
+              "block_top2": [309, 182],
+              "block_top3": [201, 198]
             },
             "unsure": false
           }
@@ -600,10 +600,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [275, 171],
-              "block_top2": [361, 33],
-              "block_top3": [357, 171]
+              "block_top0": [275, 171],
+              "block_top1": [266, 34],
+              "block_top2": [357, 171],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -623,10 +623,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [278, 208],
-              "block_top1": [370, 191],
-              "block_top2": [202, 198],
-              "block_top3": [304, 182]
+              "block_top0": [370, 191],
+              "block_top1": [278, 208],
+              "block_top2": [304, 182],
+              "block_top3": [202, 198]
             },
             "unsure": false
           }
@@ -646,10 +646,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [274, 171],
-              "block_top2": [361, 33],
-              "block_top3": [357, 171]
+              "block_top0": [274, 171],
+              "block_top1": [266, 34],
+              "block_top2": [357, 171],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -668,10 +668,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [283, 208],
-              "block_top1": [370, 191],
-              "block_top2": [201, 197],
-              "block_top3": [312, 182]
+              "block_top0": [370, 191],
+              "block_top1": [283, 208],
+              "block_top2": [312, 182],
+              "block_top3": [201, 197]
             },
             "unsure": false
           }
@@ -698,10 +698,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [274, 170],
-              "block_top2": [361, 33],
-              "block_top3": [357, 170]
+              "block_top0": [274, 170],
+              "block_top1": [266, 34],
+              "block_top2": [357, 170],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -721,10 +721,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [280, 208],
-              "block_top1": [370, 191],
-              "block_top2": [201, 198],
-              "block_top3": [312, 182]
+              "block_top0": [370, 191],
+              "block_top1": [280, 208],
+              "block_top2": [312, 182],
+              "block_top3": [201, 198]
             },
             "unsure": false
           }
@@ -744,10 +744,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [274, 171],
-              "block_top2": [361, 33],
-              "block_top3": [357, 171]
+              "block_top0": [274, 171],
+              "block_top1": [266, 34],
+              "block_top2": [357, 171],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -759,10 +759,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [283, 208],
-              "block_top1": [369, 191],
-              "block_top2": [201, 198],
-              "block_top3": [312, 182]
+              "block_top0": [369, 191],
+              "block_top1": [283, 208],
+              "block_top2": [312, 182],
+              "block_top3": [201, 198]
             },
             "unsure": false
           }
@@ -782,10 +782,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [274, 171],
-              "block_top2": [361, 33],
-              "block_top3": [357, 171]
+              "block_top0": [274, 171],
+              "block_top1": [266, 34],
+              "block_top2": [357, 171],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -805,10 +805,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [279, 208],
-              "block_top1": [370, 190],
-              "block_top2": [201, 198],
-              "block_top3": [312, 182]
+              "block_top0": [370, 190],
+              "block_top1": [279, 208],
+              "block_top2": [312, 182],
+              "block_top3": [201, 198]
             },
             "unsure": false
           }
@@ -828,10 +828,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [275, 173],
-              "block_top2": [361, 33],
-              "block_top3": [357, 173]
+              "block_top0": [275, 173],
+              "block_top1": [266, 34],
+              "block_top2": [357, 173],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -851,10 +851,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [280, 208],
-              "block_top1": [370, 191],
-              "block_top2": [202, 198],
-              "block_top3": [311, 182]
+              "block_top0": [370, 191],
+              "block_top1": [280, 208],
+              "block_top2": [311, 182],
+              "block_top3": [202, 198]
             },
             "unsure": false
           }
@@ -874,10 +874,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [275, 171],
-              "block_top2": [361, 33],
-              "block_top3": [357, 171]
+              "block_top0": [275, 171],
+              "block_top1": [266, 34],
+              "block_top2": [357, 171],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -897,10 +897,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [279, 208],
-              "block_top1": [370, 191],
-              "block_top2": [201, 198],
-              "block_top3": [308, 182]
+              "block_top0": [370, 191],
+              "block_top1": [279, 208],
+              "block_top2": [308, 182],
+              "block_top3": [201, 198]
             },
             "unsure": false
           }
@@ -920,10 +920,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [275, 172],
-              "block_top2": [361, 33],
-              "block_top3": [357, 172]
+              "block_top0": [275, 172],
+              "block_top1": [266, 34],
+              "block_top2": [357, 172],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -943,10 +943,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [282, 208],
-              "block_top1": [369, 191],
-              "block_top2": [201, 198],
-              "block_top3": [310, 182]
+              "block_top0": [369, 191],
+              "block_top1": [282, 208],
+              "block_top2": [310, 182],
+              "block_top3": [201, 198]
             },
             "unsure": false
           }
@@ -966,10 +966,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [275, 170],
-              "block_top2": [361, 33],
-              "block_top3": [357, 170]
+              "block_top0": [275, 170],
+              "block_top1": [266, 34],
+              "block_top2": [357, 170],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -989,10 +989,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [279, 208],
-              "block_top1": [370, 191],
-              "block_top2": [202, 198],
-              "block_top3": [312, 182]
+              "block_top0": [370, 191],
+              "block_top1": [279, 208],
+              "block_top2": [312, 182],
+              "block_top3": [202, 198]
             },
             "unsure": false
           }
@@ -1012,10 +1012,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [275, 170],
-              "block_top2": [361, 33],
-              "block_top3": [357, 170]
+              "block_top0": [275, 170],
+              "block_top1": [266, 34],
+              "block_top2": [357, 170],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -1034,10 +1034,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [279, 208],
-              "block_top1": [370, 191],
-              "block_top2": [202, 198],
-              "block_top3": [311, 182]
+              "block_top0": [370, 191],
+              "block_top1": [279, 208],
+              "block_top2": [311, 182],
+              "block_top3": [202, 198]
             },
             "unsure": false
           }
@@ -1057,10 +1057,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [273, 171],
-              "block_top2": [361, 33],
-              "block_top3": [357, 171]
+              "block_top0": [273, 171],
+              "block_top1": [266, 34],
+              "block_top2": [357, 171],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -1080,10 +1080,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [279, 208],
-              "block_top1": [370, 191],
-              "block_top2": [202, 198],
-              "block_top3": [305, 182]
+              "block_top0": [370, 191],
+              "block_top1": [279, 208],
+              "block_top2": [305, 182],
+              "block_top3": [202, 198]
             },
             "unsure": false
           }
@@ -1103,10 +1103,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [270, 34],
-              "block_top1": [276, 170],
-              "block_top2": [365, 33],
-              "block_top3": [361, 170]
+              "block_top0": [276, 170],
+              "block_top1": [270, 34],
+              "block_top2": [361, 170],
+              "block_top3": [365, 33]
             },
             "unsure": false
           }
@@ -1126,10 +1126,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [270, 208],
-              "block_top1": [362, 191],
-              "block_top2": [193, 198],
-              "block_top3": [298, 182]
+              "block_top0": [362, 191],
+              "block_top1": [270, 208],
+              "block_top2": [298, 182],
+              "block_top3": [193, 198]
             },
             "unsure": false
           }
@@ -1149,10 +1149,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [269, 34],
-              "block_top1": [277, 170],
-              "block_top2": [365, 33],
-              "block_top3": [361, 170]
+              "block_top0": [277, 170],
+              "block_top1": [269, 34],
+              "block_top2": [361, 170],
+              "block_top3": [365, 33]
             },
             "unsure": false
           }
@@ -1171,10 +1171,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [270, 208],
-              "block_top1": [362, 191],
-              "block_top2": [193, 198],
-              "block_top3": [298, 182]
+              "block_top0": [362, 191],
+              "block_top1": [270, 208],
+              "block_top2": [298, 182],
+              "block_top3": [193, 198]
             },
             "unsure": false
           }
@@ -1194,10 +1194,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [268, 34],
-              "block_top1": [277, 170],
-              "block_top2": [365, 33],
-              "block_top3": [361, 170]
+              "block_top0": [277, 170],
+              "block_top1": [268, 34],
+              "block_top2": [361, 170],
+              "block_top3": [365, 33]
             },
             "unsure": false
           }
@@ -1209,10 +1209,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [269, 208],
-              "block_top1": [360, 191],
-              "block_top2": [192, 198],
-              "block_top3": [297, 182]
+              "block_top0": [360, 191],
+              "block_top1": [269, 208],
+              "block_top2": [297, 182],
+              "block_top3": [192, 198]
             },
             "unsure": false
           }
@@ -1232,10 +1232,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [269, 34],
-              "block_top1": [280, 170],
-              "block_top2": [365, 33],
-              "block_top3": [361, 170]
+              "block_top0": [280, 170],
+              "block_top1": [269, 34],
+              "block_top2": [361, 170],
+              "block_top3": [365, 33]
             },
             "unsure": false
           }
@@ -1247,10 +1247,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [273, 208],
-              "block_top1": [361, 190],
-              "block_top2": [192, 199],
-              "block_top3": [296, 182]
+              "block_top0": [361, 190],
+              "block_top1": [273, 208],
+              "block_top2": [296, 182],
+              "block_top3": [192, 199]
             },
             "unsure": false
           }
@@ -1278,13 +1278,13 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [264, 72],
-              "block_top1": [299, 201],
-              "block_top2": [357, 58],
-              "block_top3": [379, 187]
+              "block_top0": [299, 201],
+              "block_top1": [264, 72],
+              "block_top2": [379, 187],
+              "block_top3": [357, 58]
             },
             "unsure": true,
-            "note": "block_top0 is estimated at the shallow step where the block meets the tray."
+            "note": "block_top1 is estimated at the shallow step where the block meets the tray."
           }
         },
         "left": {
@@ -1302,10 +1302,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [278, 210],
-              "block_top1": [368, 191],
-              "block_top2": [201, 198],
-              "block_top3": [305, 182]
+              "block_top0": [368, 191],
+              "block_top1": [278, 210],
+              "block_top2": [305, 182],
+              "block_top3": [201, 198]
             },
             "unsure": false
           }
@@ -1333,10 +1333,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [274, 172],
-              "block_top2": [361, 33],
-              "block_top3": [357, 172]
+              "block_top0": [274, 172],
+              "block_top1": [266, 34],
+              "block_top2": [357, 172],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -1356,10 +1356,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [283, 210],
-              "block_top1": [369, 191],
-              "block_top2": [201, 198],
-              "block_top3": [307, 182]
+              "block_top0": [369, 191],
+              "block_top1": [283, 210],
+              "block_top2": [307, 182],
+              "block_top3": [201, 198]
             },
             "unsure": false
           }
@@ -1379,10 +1379,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [273, 172],
-              "block_top2": [361, 33],
-              "block_top3": [357, 172]
+              "block_top0": [273, 172],
+              "block_top1": [266, 34],
+              "block_top2": [357, 172],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -1402,10 +1402,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [283, 210],
-              "block_top1": [369, 190],
-              "block_top2": [201, 198],
-              "block_top3": [312, 182]
+              "block_top0": [369, 190],
+              "block_top1": [283, 210],
+              "block_top2": [312, 182],
+              "block_top3": [201, 198]
             },
             "unsure": false
           }
@@ -1433,10 +1433,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [274, 172],
-              "block_top2": [361, 33],
-              "block_top3": [357, 172]
+              "block_top0": [274, 172],
+              "block_top1": [266, 34],
+              "block_top2": [357, 172],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -1448,10 +1448,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [283, 210],
-              "block_top1": [369, 190],
-              "block_top2": [202, 198],
-              "block_top3": [313, 182]
+              "block_top0": [369, 190],
+              "block_top1": [283, 210],
+              "block_top2": [313, 182],
+              "block_top3": [202, 198]
             },
             "unsure": false
           }
@@ -1479,13 +1479,13 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [192, 131],
-              "block_top1": [183, 274],
-              "block_top2": [297, 150],
-              "block_top3": [273, 278]
+              "block_top0": [183, 274],
+              "block_top1": [192, 131],
+              "block_top2": [273, 278],
+              "block_top3": [297, 150]
             },
             "unsure": true,
-            "note": "block_top0 is estimated along the faint top/side edge; the gripper overlaps the nearby block face."
+            "note": "block_top1 is estimated along the faint top/side edge; the gripper overlaps the nearby block face."
           }
         },
         "left": {
@@ -1503,10 +1503,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [283, 210],
-              "block_top1": [369, 191],
-              "block_top2": [202, 198],
-              "block_top3": [313, 182]
+              "block_top0": [369, 191],
+              "block_top1": [283, 210],
+              "block_top2": [313, 182],
+              "block_top3": [202, 198]
             },
             "unsure": false
           }
@@ -1526,10 +1526,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [267, 39],
-              "block_top1": [276, 178],
-              "block_top2": [363, 39],
-              "block_top3": [359, 178]
+              "block_top0": [276, 178],
+              "block_top1": [267, 39],
+              "block_top2": [359, 178],
+              "block_top3": [363, 39]
             },
             "unsure": false
           }
@@ -1549,10 +1549,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [283, 210],
-              "block_top1": [370, 190],
-              "block_top2": [202, 198],
-              "block_top3": [313, 182]
+              "block_top0": [370, 190],
+              "block_top1": [283, 210],
+              "block_top2": [313, 182],
+              "block_top3": [202, 198]
             },
             "unsure": false
           }
@@ -1572,10 +1572,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [274, 172],
-              "block_top2": [361, 33],
-              "block_top3": [357, 172]
+              "block_top0": [274, 172],
+              "block_top1": [266, 34],
+              "block_top2": [357, 172],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -1595,10 +1595,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [283, 210],
-              "block_top1": [369, 190],
-              "block_top2": [202, 198],
-              "block_top3": [313, 182]
+              "block_top0": [369, 190],
+              "block_top1": [283, 210],
+              "block_top2": [313, 182],
+              "block_top3": [202, 198]
             },
             "unsure": false
           }
@@ -1625,13 +1625,13 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [377, 174],
-              "block_top1": [446, 322],
-              "block_top2": [519, 139],
-              "block_top3": [553, 290]
+              "block_top0": [446, 322],
+              "block_top1": [377, 174],
+              "block_top2": [553, 290],
+              "block_top3": [519, 139]
             },
             "unsure": true,
-            "note": "block_top1 is estimated where the gripper occludes the tray-side edge; block_top0 is estimated at the faint top/side join."
+            "note": "block_top0 is estimated where the gripper occludes the tray-side edge; block_top1 is estimated at the faint top/side join."
           }
         },
         "left": {
@@ -1649,10 +1649,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [283, 210],
-              "block_top1": [369, 190],
-              "block_top2": [201, 198],
-              "block_top3": [312, 183]
+              "block_top0": [369, 190],
+              "block_top1": [283, 210],
+              "block_top2": [312, 183],
+              "block_top3": [201, 198]
             },
             "unsure": false
           }
@@ -1680,10 +1680,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [288, 50],
-              "block_top1": [291, 192],
-              "block_top2": [386, 53],
-              "block_top3": [375, 193]
+              "block_top0": [291, 192],
+              "block_top1": [288, 50],
+              "block_top2": [375, 193],
+              "block_top3": [386, 53]
             },
             "unsure": false
           }
@@ -1695,10 +1695,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [283, 210],
-              "block_top1": [369, 191],
-              "block_top2": [201, 198],
-              "block_top3": [313, 182]
+              "block_top0": [369, 191],
+              "block_top1": [283, 210],
+              "block_top2": [313, 182],
+              "block_top3": [201, 198]
             },
             "unsure": false
           }
@@ -1718,10 +1718,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [274, 172],
-              "block_top2": [361, 33],
-              "block_top3": [357, 172]
+              "block_top0": [274, 172],
+              "block_top1": [266, 34],
+              "block_top2": [357, 172],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -1741,10 +1741,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [279, 210],
-              "block_top1": [369, 190],
-              "block_top2": [201, 198],
-              "block_top3": [313, 182]
+              "block_top0": [369, 190],
+              "block_top1": [279, 210],
+              "block_top2": [313, 182],
+              "block_top3": [201, 198]
             },
             "unsure": false
           }
@@ -1764,10 +1764,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [274, 173],
-              "block_top2": [361, 33],
-              "block_top3": [357, 173]
+              "block_top0": [274, 173],
+              "block_top1": [266, 34],
+              "block_top2": [357, 173],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -1787,10 +1787,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [283, 210],
-              "block_top1": [369, 190],
-              "block_top2": [201, 198],
-              "block_top3": [313, 182]
+              "block_top0": [369, 190],
+              "block_top1": [283, 210],
+              "block_top2": [313, 182],
+              "block_top3": [201, 198]
             },
             "unsure": false
           }
@@ -1817,13 +1817,13 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [378, 193],
-              "block_top1": [353, 328],
-              "block_top2": [490, 207],
-              "block_top3": [449, 342]
+              "block_top0": [353, 328],
+              "block_top1": [378, 193],
+              "block_top2": [449, 342],
+              "block_top3": [490, 207]
             },
             "unsure": true,
-            "note": "block_top0 is estimated at the faint top/side join; the gripper overlaps the nearby block face."
+            "note": "block_top1 is estimated at the faint top/side join; the gripper overlaps the nearby block face."
           }
         },
         "left": {
@@ -1841,10 +1841,10 @@
           ],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [279, 210],
-              "block_top1": [369, 190],
-              "block_top2": [202, 198],
-              "block_top3": [304, 183]
+              "block_top0": [369, 190],
+              "block_top1": [279, 210],
+              "block_top2": [304, 183],
+              "block_top3": [202, 198]
             },
             "unsure": false
           }
@@ -1864,10 +1864,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [266, 34],
-              "block_top1": [276, 171],
-              "block_top2": [361, 33],
-              "block_top3": [357, 171]
+              "block_top0": [276, 171],
+              "block_top1": [266, 34],
+              "block_top2": [357, 171],
+              "block_top3": [361, 33]
             },
             "unsure": false
           }
@@ -1879,10 +1879,10 @@
           "parts": [],
           "fixture": {
             "block_top_corners": {
-              "block_top0": [273, 208],
-              "block_top1": [361, 190],
-              "block_top2": [191, 198],
-              "block_top3": [300, 182]
+              "block_top0": [361, 190],
+              "block_top1": [273, 208],
+              "block_top2": [300, 182],
+              "block_top3": [191, 198]
             },
             "unsure": false
           }
