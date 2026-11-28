@@ -1,0 +1,48 @@
+{
+ "task_id": "hx_m24_bolt_hole",
+ "kind": "tabletop",
+ "visibility": "hidden",
+ "wire_id": "2",
+ "instructions": [
+  "Insert the bolt into the hole that matches its size."
+ ],
+ "clutter": [
+  {
+   "part": "washer_m12"
+  },
+  {
+   "part": "washer_m16"
+  }
+ ],
+ "description": "Our hidden-style practice task.",
+ "parts": [
+  {
+   "id": "bolt",
+   "part": "bolt_m24x70",
+   "spawn": {
+    "xy": [
+     0.72,
+     -0.22
+    ],
+    "jitter": [
+     0.06,
+     0.05
+    ],
+    "yaw_deg": 0,
+    "yaw_jitter_deg": 180,
+    "pose": {
+     "lying": 2,
+     "leaning": 1,
+     "standing": 1
+    }
+   }
+  }
+ ],
+ "goals": [
+  {
+   "part": "bolt",
+   "seat": "bore_m24"
+  }
+ ],
+ "ordered": false
+}
