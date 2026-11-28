@@ -40,6 +40,7 @@ def test_withdrawal_starts_with_short_vertical_steps(washer_controller):
     assert upward[-1] == pytest.approx(0.095)
     assert np.all(upward[:-1] <= 0.0071)
     assert sum(upward[:-1]) == pytest.approx(0.025)
+    assert [hold for pos, _, hold in moves[release:] if pos[2] > heights[0]] == [3, 3, 3, 0, 0, 0, 0]
 
 
 @pytest.mark.parametrize("recovers", [False, True])

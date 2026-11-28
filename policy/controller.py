@@ -608,7 +608,7 @@ class Expert:
         release = self.cmd.copy()
         # Clear the inner rim with the closed fingers before lifting at transit speed.
         for lift in (0.003, 0.006, 0.009, 0.012, 0.018, 0.025):
-            self._go(release + [0, 0, lift], R, self.free_g, hold=3)
+            self._go(release + [0, 0, lift], R, self.free_g, hold=3 if lift <= 0.009 else 0)
         self._go(release + [0, 0, 0.12], R, self.free_g)
 
     def settle_washer(self, name: str, rest_z: float) -> None:
