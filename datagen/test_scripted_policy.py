@@ -169,6 +169,20 @@ def test_wrist_survey_corrects_a_nut_when_pose_estimates_differ():
     assert picked[0] == [("short", "bore_m16"), ("nut", "hex_m36"), ("long", "tray"), ("washer", "tray")]
 
 
+def test_wrist_survey_keeps_both_nuts_named_by_relative_size():
+    part = _survey_part
+    initial = [part("nut", "nut_m30", (0.75, 0.4)), part("bolt", "bolt_m24x70", (0.86, -0.47)),
+               part("washer", "washer_m33", (0.87, 0.04))]
+    wrist = [[part("", "nut_m36", (0.79, 0.4), ("wrist",), confidence=0.95)], []]
+    p, obs, seen, picked = _survey_policy(initial, wrist)
+    obs["instruction"] = "Seat the smaller nut and the larger nut in their matching pockets. Put the bolt and washer in the tray."
+    for i in range(3):
+        p.act({**obs, "step": i * 2, "images": {"wrist": [[i]]}})
+    assert seen == [1, 2]
+    assert picked[0] == [("nut", "hex_m30"), ("wrist3_nut_m36", "hex_m36"),
+                         ("bolt", "tray"), ("washer", "tray")]
+
+
 def test_complete_relative_size_plan_does_not_survey():
     part = _survey_part
     initial = [part("short", "bolt_m16x50", (0.65, -0.43)), part("long", "bolt_m24x70", (0.86, -0.47)),

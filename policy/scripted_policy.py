@@ -247,8 +247,10 @@ class RCScriptedPolicy(Policy):
         return False
 
     @staticmethod
-    def _requested_sizes(selectors: set[str], catalogue: tuple[int, ...]) -> set[int]:
-        relative = {"min": catalogue[0], "max": catalogue[-1], "mid": catalogue[len(catalogue) // 2]}
+    def _requested_sizes(selectors: set[str], catalogue: tuple[int, ...], visible: list[int]) -> set[int]:
+        sizes = sorted(visible)
+        middle = catalogue[len(catalogue) // 2]
+        relative = {"min": sizes[0], "max": sizes[-1], "mid": middle if middle in visible else sizes[len(sizes) // 2]}
         return {int(s[1:]) if s.startswith("m") and s[1:].isdigit() else relative[s]
                 for s in selectors if s in relative or (s.startswith("m") and s[1:].isdigit())}
 
@@ -289,7 +291,11 @@ class RCScriptedPolicy(Policy):
             kind = old_id.split("_")[0]
             if kind not in named or part_size(old_id) in MAIN_SIZES[kind]:
                 return
-            requested = self._requested_sizes(named[kind], MAIN_SIZES[kind])
+            visible = [part_size(pid) for pid in part_ids.values()
+                       if pid.startswith(kind + "_") and part_size(pid) in MAIN_SIZES[kind]]
+            if not visible:
+                return
+            requested = self._requested_sizes(named[kind], MAIN_SIZES[kind], visible)
             replacement = next((candidate for candidate in sorted(replacements)
                                 if part_ids[candidate].startswith(kind + "_")
                                 and part_size(part_ids[candidate]) in requested), None)
@@ -321,7 +327,9 @@ class RCScriptedPolicy(Policy):
                 old = parts[index]
                 close = distances[index] < 0.02
                 old_size = part_size(old.part_id)
-                requested = RCScriptedPolicy._requested_sizes(named[p.kind], main_sizes[p.kind])
+                visible = [part_size(parts[i].part_id) for i in peers
+                           if part_size(parts[i].part_id) in main_sizes[p.kind]] + [p.size]
+                requested = RCScriptedPolicy._requested_sizes(named[p.kind], main_sizes[p.kind], visible)
                 if ((close or (p.kind == "nut" and old_size in main_sizes[p.kind]))
                         and p.size in requested and old_size not in requested
                         and not any(parts[i].part_id == p.part_id for i in peers)):
