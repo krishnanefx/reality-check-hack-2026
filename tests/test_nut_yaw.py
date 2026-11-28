@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import cv2
 import numpy as np
+import pytest
 
 from policy import controller
 from policy.perception import KIT, Camera, fit_flat_nut_yaw, observe_nut_bottom
@@ -39,6 +40,7 @@ class PocketProbe(controller.Expert):
         self.probes = []
         self.release = None
         self.observed_bottom = None
+        self._action_step = 0
 
     def pocket_nut_bottom(self, seat, part):
         return self.observed_bottom
@@ -100,3 +102,33 @@ def test_wrist_observes_nut_stopped_above_the_floor():
     got = observe_nut_bottom(img, cam, (0.0, 0.0), nut, 0.102, 0.115)
     assert got is not None and abs(got - bottom) <= 0.001
     assert observe_nut_bottom(np.zeros_like(img), cam, (0.0, 0.0), nut, 0.102, 0.115) is None
+
+
+def test_clipped_motion_stops_after_its_action_budget():
+    ex = PocketProbe(valid_angle=None)
+    ex.w.target = np.zeros(controller.NJ)
+    ex.kin.ik = lambda *_: np.ones(controller.NJ)
+    actions = []
+    ex.w.step = lambda dq, grip: actions.append(dq) or True
+    with pytest.raises(controller.MotionLimit):
+        ex.move(ex.cmd, ex.R, controller.CLOSED, deadline=3)
+    assert len(actions) == 3
+
+
+def test_pocket_probe_reserves_actions_for_fallback():
+    seat = Seat("hex_m30", "hex_pocket", (0.6, 0.0), 0.102, 0.115, chamfer=0.004)
+    expert = PocketProbe(valid_angle=None)
+    expert.sc.step = 1159
+    go = expert._go
+
+    def capped_go(*args, deadline=None, **kw):
+        if deadline is not None:
+            if expert._action_step >= deadline:
+                raise controller.MotionLimit
+            expert._action_step += 1
+        return go(*args, **kw)
+
+    expert._go = capped_go
+    assert expert.place_in_pocket(None, seat, controller.CLOSED)
+    assert expert.probes == []
+    assert expert.release[1] > seat.top_z

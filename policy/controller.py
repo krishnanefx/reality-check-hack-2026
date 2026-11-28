@@ -138,12 +138,20 @@ class Stuck(Exception):
     """A move that never converged (joint limit, contact): give the part up and re-plan the goal."""
 
 
+class MotionLimit(Exception):
+    pass
+
+
 class Expert:
     """Pick-and-place from Cartesian waypoints for the pinch point, re-planned from the scene when a grasp
     misses."""
 
     LIFT_Z = 0.22
     MAX_ATTEMPTS = 5
+    NUT_LOOK_STEPS = 60
+    NUT_PROBE_STEPS = 110
+    NUT_RECOVERY_STEPS = 40
+    EPISODE_STEPS = 1200
 
     def __init__(self, world, freeze_inhand: bool = False) -> None:
         """`freeze_inhand`: after a grasp, the held part's pose is taken from the hand (its pose in the fingers
@@ -159,6 +167,7 @@ class Expert:
         self.free_g = OPEN
         self.name = ""
         self._wrist_camera = None
+        self._action_step = 0
 
     @property
     def sc(self) -> SceneState:
@@ -394,19 +403,22 @@ class Expert:
 
     # ---------------------------------------------------------------- motion
     def move(self, target: np.ndarray, R_goal: np.ndarray, grip: float, hold: int = 0,
-             rot_rate: float = 0.08) -> bool:
+             rot_rate: float = 0.08, deadline: int | None = None) -> bool:
         """Drive the pinch point to `target` and the gripper to `R_goal`; False when the episode ended."""
         w = self.w
         n_iter = 0
         if self.held and grip == self.free_g:
             self.held = None  # fingers open (or, for the inside grip, close): the part is free
         while True:
+            if deadline is not None and self._action_step >= deadline:
+                raise MotionLimit
             delta = target - self.cmd
             dist = float(np.linalg.norm(delta))
             self.cmd = target.copy() if dist <= VMAX else self.cmd + delta / dist * VMAX
             self.R, rest = rot_step(self.R, R_goal, rot_rate)
             q_des = self.kin.ik(w.target, self.cmd, self.R)
             dq = np.clip(q_des - w.target, -STEP_CLAMP, STEP_CLAMP)
+            self._action_step += 1
             if not w.step(dq, grip):
                 return False
             n_iter += 1
@@ -415,6 +427,9 @@ class Expert:
             if dist <= VMAX and rest == 0.0 and np.abs(q_des - w.target).max() < 0.01:
                 break
         for _ in range(hold):
+            if deadline is not None and self._action_step >= deadline:
+                raise MotionLimit
+            self._action_step += 1
             if not w.step(np.zeros(NJ), grip):
                 return False
         if self.verbose:
@@ -439,7 +454,12 @@ class Expert:
             return None
         from .perception import fit_flat_nut_yaw
 
-        self._go(pos + [0, 0, 0.18], R, hold_g, hold=3)
+        look_steps = min(self.NUT_LOOK_STEPS, max(0, self.EPISODE_STEPS - self.sc.step - self.NUT_RECOVERY_STEPS))
+        try:
+            self._go(pos + [0, 0, 0.18], R, hold_g, hold=3, deadline=self._action_step + look_steps)
+        except MotionLimit:
+            self.cmd, self.R = self.kin.fk(self.w.q)
+            return None
         view = self.wrist_view()
         return fit_flat_nut_yaw(*view, pos, self.sc.spec(self.name)) if view is not None else None
 
@@ -545,22 +565,35 @@ class Expert:
         depth = seat.top_z - seat.floor_z - 0.001
         if depth > 0:
             best_bottom, best_start, best_R = math.inf, above, R
-            for delta in (0, 8, -8, 16, -16):
-                candidate = rot_down(yaw + math.radians(delta))
-                # Rotate clear of the rim, keeping the orbit of the nut centre out of the probe.
-                start = above + (R - candidate) @ local_offset
-                self._go(start, candidate, hold_g, hold=2, rot_rate=ROT_RATE_HELD)
-                self._go(start - [0, 0, 0.004 + depth], candidate, hold_g, hold=4)
-                bottom = self.pocket_nut_bottom(seat, part)
-                if bottom is not None and bottom <= seat.floor_z + 0.002:
-                    R = candidate
-                    break
-                if bottom is not None and bottom < best_bottom:
-                    best_bottom, best_start, best_R = bottom, start, candidate
-                self._go(start, candidate, hold_g)
-            else:
+            available = max(0, self.EPISODE_STEPS - self.sc.step - self.NUT_RECOVERY_STEPS)
+            deadline = self._action_step + min(self.NUT_PROBE_STEPS, available)
+            inserted = False
+            try:
+                for delta in (0, 8, -8, 16, -16):
+                    candidate = rot_down(yaw + math.radians(delta))
+                    # Rotate clear of the rim, keeping the orbit of the nut centre out of the probe.
+                    start = above + (R - candidate) @ local_offset
+                    self._go(start, candidate, hold_g, hold=2, rot_rate=ROT_RATE_HELD, deadline=deadline)
+                    self._go(start - [0, 0, 0.004 + depth], candidate, hold_g, hold=4, deadline=deadline)
+                    bottom = self.pocket_nut_bottom(seat, part)
+                    if bottom is not None and bottom <= seat.floor_z + 0.002:
+                        R, inserted = candidate, True
+                        break
+                    if bottom is not None and bottom < best_bottom:
+                        best_bottom, best_start, best_R = bottom, start, candidate
+                    self._go(start, candidate, hold_g, deadline=deadline)
+            except MotionLimit:
+                self.cmd, self.R = self.kin.fk(self.w.q)
+            if not inserted:
                 R = best_R
-                self._go(best_start, R, hold_g, rot_rate=ROT_RATE_HELD)
+                recovery = self._action_step + self.NUT_RECOVERY_STEPS
+                try:
+                    if self.cmd[2] < above[2]:
+                        self._go(np.array([*self.cmd[:2], above[2]]), self.R, hold_g, deadline=recovery)
+                    self._go(best_start, R, hold_g, rot_rate=ROT_RATE_HELD, deadline=recovery)
+                except MotionLimit:
+                    self.free_g = hold_g
+                    return False
         self._go(self.cmd, R, self.free_g, hold=10)
         self._go(self.cmd + [0, 0, 0.10], R, self.free_g)
         return True
