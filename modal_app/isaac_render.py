@@ -78,7 +78,7 @@ def posed_shards(run: str) -> list:
 
 
 @app.local_entrypoint()
-def main(test_npz: str = "", max_frames: int = 40, run: str = "", limit: int = 0, seed: int = 0):
+def main(test_npz: str = "", max_frames: int = 40, run: str = "", limit: int = 0, seed: int = 0, only: str = ""):
     if test_npz:
         res = render_test.remote(Path(test_npz).read_bytes(), max_frames)
         print(res["log"])
@@ -86,7 +86,7 @@ def main(test_npz: str = "", max_frames: int = 40, run: str = "", limit: int = 0
         dst.write_bytes(res["zip"])
         print(f"wrote {dst}")
         return
-    shards = posed_shards.remote(run)
+    shards = [x for x in posed_shards.remote(run) if not only or x in only.split(",")]
     shards = shards[:limit] if limit else shards
     print(f"{len(shards)} shards with poses", flush=True)
     for res in render_shard.starmap([(run, s, seed) for s in shards], return_exceptions=True, order_outputs=False):

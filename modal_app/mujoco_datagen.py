@@ -96,6 +96,28 @@ def prepare_real(name: str = "real_v1", washer_source: str = "annotations") -> d
     return {k: info[k] for k in ("total_episodes", "total_frames")}
 
 
+@app.function(image=image, cpu=4.0, memory=16384, timeout=2 * 3600, volumes={"/data": volume})
+def assemble_isaac(run: str, name: str) -> dict:
+    """Isaac-rendered copy of shard `name` (frames from /data/isaac/<run>/<name>) as /data/shards/<run>-isaac/<name>."""
+    import shutil
+
+    from datagen.isaac_assemble import assemble
+
+    dest = Path("/data/shards") / f"{run}-isaac" / name
+    if (dest / "meta" / "info.json").exists():
+        return {"shard": name, "skipped": "exists"}
+    local = Path("/tmp/isaac") / name
+    shutil.rmtree(local, ignore_errors=True)
+    local.parent.mkdir(parents=True, exist_ok=True)
+    res = assemble(Path("/data/shards") / run / name, Path("/data/isaac") / run / name, local,
+                   repo_id=f"local/{name}-isaac", log=lambda m: print(m, flush=True))
+    if res["episodes"]:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(local, dest)
+        volume.commit()
+    return res
+
+
 @app.function(image=image, cpu=1.0, volumes={"/data": volume})
 def list_shards(run: str) -> list:
     root = Path("/data/shards") / run
@@ -135,12 +157,18 @@ def plan(kind: str) -> list[tuple]:
 
 
 @app.local_entrypoint()
-def main(plan_name: str = "smoke", run: str = "smoke1", poses: bool = False, real: bool = False):
+def main(plan_name: str = "smoke", run: str = "smoke1", poses: bool = False, real: bool = False,
+         assemble: bool = False, only: str = ""):
     if real:  # modal run modal_app/mujoco_datagen.py --real
         print(json.dumps(prepare_real.remote()), flush=True)
         return
-    if poses:  # dump Isaac re-render poses for every finished shard of `run`
-        names = list_shards.remote(run)
+    if assemble:  # LeRobot shards from Isaac renders: modal run ... --assemble --run v1 [--only a,b]
+        names = only.split(",") if only else list_shards.remote(run)
+        for res in assemble_isaac.starmap([(run, n) for n in names], return_exceptions=True, order_outputs=False):
+            print(json.dumps(res if not isinstance(res, Exception) else {"error": repr(res)[:300]}), flush=True)
+        return
+    if poses:  # dump Isaac re-render poses for the finished shards of `run` (or --only a,b)
+        names = only.split(",") if only else list_shards.remote(run)
         print(f"{len(names)} shards", flush=True)
         for res in dump_poses.starmap([(run, n) for n in names], return_exceptions=True, order_outputs=False):
             print(json.dumps(res if not isinstance(res, Exception) else {"error": repr(res)[:300]}), flush=True)
