@@ -400,13 +400,13 @@ class Expert:
             while True:
                 scene = self.sc
                 while scene.step < scene.extra.get("retry_until", 0):
-                    if not self.w.step(np.zeros(NJ), self.w.gripper):
+                    if not self.w.step(np.zeros(NJ), self.free_g):
                         return kinds
                     scene = self.sc
                 goals = available_goals(scene)
                 while scene.extra.get("plan_pending") and not goals:
                     for _ in range(5):
-                        if not self.w.step(np.zeros(NJ), self.w.gripper):
+                        if not self.w.step(np.zeros(NJ), self.free_g):
                             return kinds
                     scene = self.sc
                     goals = available_goals(scene)

@@ -218,8 +218,11 @@ def test_incomplete_plan_keeps_relooking_beyond_opening_deadline():
 
     class World:
         target = np.zeros(NJ)
-        gripper = OPEN
         step_no = 0
+
+        @property
+        def gripper(self):
+            return .99 - .003 * self.step_no
 
         @property
         def scene(self):
@@ -230,6 +233,7 @@ def test_incomplete_plan_keeps_relooking_beyond_opening_deadline():
 
         def step(self, dq, grip):
             np.testing.assert_array_equal(dq, np.zeros(NJ))
+            assert grip == OPEN
             self.step_no += 1
             return True
 
@@ -237,7 +241,7 @@ def test_incomplete_plan_keeps_relooking_beyond_opening_deadline():
     expert = Expert.__new__(Expert)
     expert.w = World()
     expert.kin = SimpleNamespace(fk=lambda _: (np.zeros(3), np.eye(3)))
-    expert.freeze = False
+    expert.freeze, expert.free_g = False, OPEN
 
     def execute(goals, kinds):
         assert goals == [goal]
