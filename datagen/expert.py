@@ -376,6 +376,16 @@ class Expert:
                 yield self._cmd(prev + (q - prev) * k / sub)
             prev, f_prev = q, f
 
+    def _retime_transit(self, qs: list[np.ndarray]) -> list[np.ndarray]:
+        path = np.asarray([self.q, *qs])
+        flange = np.asarray([self.ik.flange(q) for q in path])
+        joint_steps = np.max(np.abs(np.diff(path, axis=0)), axis=1) / STEP_LIMIT
+        flange_steps = np.linalg.norm(np.diff(flange, axis=0), axis=1) / (0.46 * DT)
+        weights = np.maximum(1.0, np.maximum(joint_steps, flange_steps))
+        times = np.r_[0.0, np.cumsum(weights)]
+        ticks = np.linspace(0.0, times[-1], 1 + math.ceil(times[-1]))[1:]
+        return list(np.column_stack([np.interp(ticks, times, q) for q in path.T]))
+
     def _home_equivalent(self, home) -> np.ndarray:
         """HOME, with wrist 3 at whichever full turn of its HOME angle is nearest the current one (a full
         turn looks identical, wrist camera included) instead of unwinding it all the way."""
@@ -408,7 +418,8 @@ class Expert:
     def _v(self, slow: float, fast: float) -> float:
         return fast if self.fast else slow
 
-    def _transit(self, pos: np.ndarray, R: np.ndarray, z: float = TRANSIT_Z) -> Iterator[JointDelta]:
+    def _transit(self, pos: np.ndarray, R: np.ndarray, z: float = TRANSIT_Z, *,
+                 retime: bool = False) -> Iterator[JointDelta]:
         """Up to transit height, across, down to `pos`."""
         p0, R0 = self.tcp()
         z_from = max(z, p0[2])  # start no lower than transit height
@@ -423,7 +434,7 @@ class Expert:
             except ExpertFail:
                 qs = None
             if qs is not None:
-                yield from self._stream(qs)
+                yield from self._stream(self._retime_transit(qs) if retime else qs)
                 return
         if p0[2] < z - 0.01:
             yield from self._move(np.array([p0[0], p0[1], z]), R0, speed=self._v(0.25, 0.45))
@@ -542,7 +553,7 @@ class Expert:
               depth: float = 0.016, approach: float = 0.07, floor: float = TABLE_CLEAR,
               carry: float = 1.0, lift: float = 0.10, close_gap: float | None = None,
               ramp: int = 0, attempts: int = 1, retry_offset: np.ndarray | None = None,
-              quick: bool | None = None) -> Iterator[JointDelta]:
+              quick: bool | None = None, retime_transit: bool = False) -> Iterator[JointDelta]:
         gap = min(0.125, width + 0.035)
         if not self._grasp_reachable(R, centre, width, depth, floor, approach):
             # Near the edge of reach a straight-down grasp puts the wrist past the safety box: lean the
@@ -564,7 +575,7 @@ class Expert:
             yield from self._transit(pre + self._hover_noise(), R)
             yield from self._move(pre, R, speed=0.10, fine=True)
         else:
-            yield from self._transit(pre, R)
+            yield from self._transit(pre, R, retime=retime_transit)
         refine = getattr(self.env, "refine_part", None)
         opening = getattr(self.env, "grip_opening", None)  # measured opening (policy-side world only)
         # Heavier parts (M24/M30 bolts, M24+ nuts) are not knocked by a quicker descent/close/lift; the 9 g
@@ -627,7 +638,7 @@ class Expert:
     def _place(self, name: str, p_part: np.ndarray, R_part: np.ndarray, above: float = 0.06,
                release_gap: float | None = None, retreat: float = 0.08,
                face_outward: bool = False, on_fixture: bool = True,
-               allow_flip: bool = True) -> Iterator[JointDelta]:
+               allow_flip: bool = True, retime_transit: bool = False) -> Iterator[JointDelta]:
         """Move so the held part reaches (p_part, R_part), release, back off along the approach."""
         p_tcp, R_tcp = self.tcp()
         pp, Rp = self.pose(name)
@@ -670,7 +681,7 @@ class Expert:
             yield from self._transit(hover + self._hover_noise(), R_t)
             yield from self._move(hover, R_t, speed=0.10, fine=True)
         else:
-            yield from self._transit(hover, R_t)
+            yield from self._transit(hover, R_t, retime=retime_transit)
         refine = getattr(self.env, "refine_fixture", None)
         if refine is not None and on_fixture:  # look at the seat from just above, correct the target
             yield from self._hold(3)
@@ -998,6 +1009,10 @@ class Expert:
 
     def _nut_to_pocket(self, name, seat):
         part = self.part(name)
+        seats = self.env.seats
+        goals = self.env.task.goals
+        retime = 1 <= len(goals) <= 2 and all(
+            g.seat in seats and seats[g.seat].kind == "hex_pocket" for g in goals)
         pos, rot = self.pose(name)
         finger = self.finger_choice(unit(np.array([rot[0, 0], rot[1, 0], 0.0])), at=pos)
         R = topdown(finger)
@@ -1008,7 +1023,7 @@ class Expert:
         p = self.grasp_tcp(pos, R, part.across_flats)
         p[2] = max(p[2], pad_tip_z + tip_for_gap(part.across_flats))
         centre_depth = tip_for_gap(part.across_flats) - (p[2] - pos[2])
-        yield from self._pick(name, R, pos, part.across_flats, depth=centre_depth)
+        yield from self._pick(name, R, pos, part.across_flats, depth=centre_depth, retime_transit=retime)
         _, Rp = self.pose(name)
         # Seated: flats on the pocket's (60° symmetry), centred, bottom just above the floor.
         _, q_seat = self.env.seated_pose(_Goal(name, seat.seat_id))
@@ -1018,7 +1033,7 @@ class Expert:
         R_part = rot_axis(UP, yaw) @ Rp
         R_part = rot_axis(*_align(R_part[:, 2] * np.sign(R_part[2, 2]), UP)) @ R_part
         z = seat.floor_z + 0.5 * part.thickness + 0.003
-        yield from self._place(name, np.array([seat.xy[0], seat.xy[1], z]), R_part, above=0.05)
+        yield from self._place(name, np.array([seat.xy[0], seat.xy[1], z]), R_part, above=0.05, retime_transit=retime)
 
     def _washer_to_hole(self, name, seat):
         part = self.part(name)
