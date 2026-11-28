@@ -1,0 +1,1893 @@
+{
+  "schema_version": 1,
+  "usage": "Test set only. Never train or tune on these images or labels.",
+  "source": {
+    "repo_id": "w3joe/reality-check-dataset",
+    "version": "v3.0",
+    "revision": "39a058fa0a71ab0ae60dbdc14a83bab9e4964551"
+  },
+  "selection": "40 distinct frame-0 triplets: 16 bolt_to_tray, 13 nut_to_fixture, 11 bolt_to_fixture. Within each task, sorted episode IDs were divided into equal-width bins and sampled at their midpoints.",
+  "coordinates": "Absolute image pixels, origin top left, x right and y down. image_size is [width, height]. bbox is inclusive [xmin, ymin, xmax, ymax] of visible pixels clipped to image bounds; center is its [x, y] midpoint, not a 3D center.",
+  "image_key": "Path relative to the extracted frame directory (data/real by default).",
+  "fixture_corners": "Named as in tools/gen_dataset.py fixture_keypoints. block_top0 = tray side/+y; block_top1 = tray side/-y; block_top2 = far side/+y; block_top3 = far side/-y in fixture-local axes. These are upper block corners, not tray corners.",
+  "visibility": "A camera has an empty parts list if no part is visible in that image. The right view is not annotated. Robot, fixture, and background items are excluded from part annotations.",
+  "part_classes": ["bolt_m16x50", "bolt_m24x70", "bolt_m30x100", "nut_m24", "nut_m30", "nut_m36", "washer_m33", "clutter"],
+  "frames": [
+    {
+      "episode_index": 1,
+      "frame_index": 0,
+      "task_id": "bolt_to_tray",
+      "task": "Move the object from the table into the tray.",
+      "images": {
+        "wrist": {
+          "image_key": "001_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [275, 171],
+              "block_top2": [361, 33],
+              "block_top3": [357, 171]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "001_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m30x100",
+              "bbox": [194, 330, 358, 359],
+              "center": [276.0, 344.5],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion. Closest apparent kit size; the adjacent size cannot be ruled out."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [278, 208],
+              "block_top1": [369, 191],
+              "block_top2": [200, 198],
+              "block_top3": [308, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 4,
+      "frame_index": 0,
+      "task_id": "bolt_to_tray",
+      "task": "Move the object from the table into the tray.",
+      "images": {
+        "wrist": {
+          "image_key": "004_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m30x100",
+              "bbox": [155, 0, 177, 35],
+              "center": [166.0, 17.5],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion. Closest apparent kit size; the adjacent size cannot be ruled out."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [274, 171],
+              "block_top2": [361, 33],
+              "block_top3": [357, 171]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "004_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m30x100",
+              "bbox": [335, 338, 470, 359],
+              "center": [402.5, 348.5],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion. Closest apparent kit size; the adjacent size cannot be ruled out."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [283, 208],
+              "block_top1": [370, 191],
+              "block_top2": [201, 198],
+              "block_top3": [309, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 7,
+      "frame_index": 0,
+      "task_id": "bolt_to_tray",
+      "task": "Move the object from the table into the tray.",
+      "images": {
+        "wrist": {
+          "image_key": "007_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [274, 170],
+              "block_top2": [361, 33],
+              "block_top3": [357, 170]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "007_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m30x100",
+              "bbox": [177, 325, 320, 359],
+              "center": [248.5, 342.0],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion. Closest apparent kit size; the adjacent size cannot be ruled out."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [278, 208],
+              "block_top1": [369, 191],
+              "block_top2": [201, 198],
+              "block_top3": [310, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 10,
+      "frame_index": 0,
+      "task_id": "bolt_to_tray",
+      "task": "Move the object from the table into the tray.",
+      "images": {
+        "wrist": {
+          "image_key": "010_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m30x100",
+              "bbox": [138, 54, 164, 119],
+              "center": [151.0, 86.5],
+              "unsure": false
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [275, 172],
+              "block_top2": [361, 33],
+              "block_top3": [357, 172]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "010_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m30x100",
+              "bbox": [495, 272, 570, 359],
+              "center": [532.5, 315.5],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [279, 208],
+              "block_top1": [370, 191],
+              "block_top2": [202, 197],
+              "block_top3": [312, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 13,
+      "frame_index": 0,
+      "task_id": "bolt_to_tray",
+      "task": "Move the object from the table into the tray.",
+      "images": {
+        "wrist": {
+          "image_key": "013_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [274, 171],
+              "block_top2": [361, 33],
+              "block_top3": [357, 171]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "013_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m30x100",
+              "bbox": [102, 310, 242, 359],
+              "center": [172.0, 334.5],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion. Closest apparent kit size; the adjacent size cannot be ruled out."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [283, 208],
+              "block_top1": [370, 190],
+              "block_top2": [201, 198],
+              "block_top3": [312, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 16,
+      "frame_index": 0,
+      "task_id": "bolt_to_tray",
+      "task": "Move the object from the table into the tray.",
+      "images": {
+        "wrist": {
+          "image_key": "016_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [275, 173],
+              "block_top2": [361, 33],
+              "block_top3": [357, 173]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "016_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m30x100",
+              "bbox": [186, 311, 283, 359],
+              "center": [234.5, 335.0],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [279, 208],
+              "block_top1": [369, 190],
+              "block_top2": [202, 198],
+              "block_top3": [306, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 19,
+      "frame_index": 0,
+      "task_id": "bolt_to_tray",
+      "task": "Move the object from the table into the tray.",
+      "images": {
+        "wrist": {
+          "image_key": "019_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m30x100",
+              "bbox": [127, 48, 168, 111],
+              "center": [147.5, 79.5],
+              "unsure": true,
+              "note": "Closest apparent kit size; the adjacent size cannot be ruled out."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [275, 170],
+              "block_top2": [361, 33],
+              "block_top3": [357, 170]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "019_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m30x100",
+              "bbox": [474, 299, 597, 355],
+              "center": [535.5, 327.0],
+              "unsure": true,
+              "note": "Closest apparent kit size; the adjacent size cannot be ruled out."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [283, 208],
+              "block_top1": [370, 192],
+              "block_top2": [201, 197],
+              "block_top3": [312, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 22,
+      "frame_index": 0,
+      "task_id": "bolt_to_tray",
+      "task": "Move the object from the table into the tray.",
+      "images": {
+        "wrist": {
+          "image_key": "022_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [273, 170],
+              "block_top2": [361, 33],
+              "block_top3": [357, 170]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "022_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "washer_m33",
+              "bbox": [196, 358, 224, 359],
+              "center": [210.0, 358.5],
+              "unsure": true,
+              "note": "Only a thin sliver of the washer is visible at the bottom edge; extent is approximate."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [279, 208],
+              "block_top1": [370, 191],
+              "block_top2": [201, 197],
+              "block_top3": [312, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 24,
+      "frame_index": 0,
+      "task_id": "bolt_to_tray",
+      "task": "Move the object from the table into the tray.",
+      "images": {
+        "wrist": {
+          "image_key": "024_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [275, 171],
+              "block_top2": [361, 33],
+              "block_top3": [357, 171]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "024_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [283, 208],
+              "block_top1": [370, 191],
+              "block_top2": [201, 198],
+              "block_top3": [312, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 27,
+      "frame_index": 0,
+      "task_id": "bolt_to_tray",
+      "task": "Move the object from the table into the tray.",
+      "images": {
+        "wrist": {
+          "image_key": "027_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "washer_m33",
+              "bbox": [146, 50, 179, 82],
+              "center": [162.5, 66.0],
+              "unsure": false
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [275, 171],
+              "block_top2": [361, 33],
+              "block_top3": [357, 171]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "027_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "washer_m33",
+              "bbox": [462, 326, 534, 359],
+              "center": [498.0, 342.5],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [283, 208],
+              "block_top1": [370, 191],
+              "block_top2": [202, 198],
+              "block_top3": [312, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 30,
+      "frame_index": 0,
+      "task_id": "nut_to_fixture",
+      "task": "Pick the hex nut and seat it in the matching hexagonal pocket on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "030_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [274, 170],
+              "block_top2": [361, 33],
+              "block_top3": [357, 170]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "030_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "nut_m30",
+              "bbox": [57, 317, 129, 359],
+              "center": [93.0, 338.0],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [280, 208],
+              "block_top1": [370, 191],
+              "block_top2": [201, 198],
+              "block_top3": [312, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 32,
+      "frame_index": 0,
+      "task_id": "nut_to_fixture",
+      "task": "Pick the hex nut and seat it in the matching hexagonal pocket on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "032_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [274, 171],
+              "block_top2": [361, 33],
+              "block_top3": [357, 171]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "032_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "nut_m30",
+              "bbox": [229, 351, 285, 359],
+              "center": [257.0, 355.0],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [280, 208],
+              "block_top1": [370, 191],
+              "block_top2": [201, 198],
+              "block_top3": [309, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 34,
+      "frame_index": 0,
+      "task_id": "nut_to_fixture",
+      "task": "Pick the hex nut and seat it in the matching hexagonal pocket on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "034_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [275, 171],
+              "block_top2": [361, 33],
+              "block_top3": [357, 171]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "034_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "nut_m30",
+              "bbox": [116, 311, 177, 359],
+              "center": [146.5, 335.0],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [278, 208],
+              "block_top1": [370, 191],
+              "block_top2": [202, 198],
+              "block_top3": [304, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 36,
+      "frame_index": 0,
+      "task_id": "nut_to_fixture",
+      "task": "Pick the hex nut and seat it in the matching hexagonal pocket on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "036_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [274, 171],
+              "block_top2": [361, 33],
+              "block_top3": [357, 171]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "036_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "nut_m30",
+              "bbox": [35, 271, 87, 306],
+              "center": [61.0, 288.5],
+              "unsure": false
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [283, 208],
+              "block_top1": [370, 191],
+              "block_top2": [201, 197],
+              "block_top3": [312, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 38,
+      "frame_index": 0,
+      "task_id": "nut_to_fixture",
+      "task": "Pick the hex nut and seat it in the matching hexagonal pocket on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "038_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "nut_m30",
+              "bbox": [162, 25, 194, 55],
+              "center": [178.0, 40.0],
+              "unsure": false
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [274, 170],
+              "block_top2": [361, 33],
+              "block_top3": [357, 170]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "038_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "nut_m30",
+              "bbox": [400, 312, 459, 359],
+              "center": [429.5, 335.5],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [280, 208],
+              "block_top1": [370, 191],
+              "block_top2": [201, 198],
+              "block_top3": [312, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 40,
+      "frame_index": 0,
+      "task_id": "nut_to_fixture",
+      "task": "Pick the hex nut and seat it in the matching hexagonal pocket on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "040_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [274, 171],
+              "block_top2": [361, 33],
+              "block_top3": [357, 171]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "040_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [283, 208],
+              "block_top1": [369, 191],
+              "block_top2": [201, 198],
+              "block_top3": [312, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 42,
+      "frame_index": 0,
+      "task_id": "nut_to_fixture",
+      "task": "Pick the hex nut and seat it in the matching hexagonal pocket on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "042_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [274, 171],
+              "block_top2": [361, 33],
+              "block_top3": [357, 171]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "042_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "nut_m30",
+              "bbox": [67, 269, 112, 300],
+              "center": [89.5, 284.5],
+              "unsure": true,
+              "note": "Closest apparent kit size; the adjacent size cannot be ruled out."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [279, 208],
+              "block_top1": [370, 190],
+              "block_top2": [201, 198],
+              "block_top3": [312, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 44,
+      "frame_index": 0,
+      "task_id": "nut_to_fixture",
+      "task": "Pick the hex nut and seat it in the matching hexagonal pocket on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "044_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [275, 173],
+              "block_top2": [361, 33],
+              "block_top3": [357, 173]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "044_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m24x70",
+              "bbox": [176, 326, 279, 359],
+              "center": [227.5, 342.5],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [280, 208],
+              "block_top1": [370, 191],
+              "block_top2": [202, 198],
+              "block_top3": [311, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 45,
+      "frame_index": 0,
+      "task_id": "bolt_to_fixture",
+      "task": "Pick the bolt and insert it into the matching round hole on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "045_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [275, 171],
+              "block_top2": [361, 33],
+              "block_top3": [357, 171]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "045_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m24x70",
+              "bbox": [158, 307, 207, 359],
+              "center": [182.5, 333.0],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [279, 208],
+              "block_top1": [370, 191],
+              "block_top2": [201, 198],
+              "block_top3": [308, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 47,
+      "frame_index": 0,
+      "task_id": "bolt_to_fixture",
+      "task": "Pick the bolt and insert it into the matching round hole on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "047_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [275, 172],
+              "block_top2": [361, 33],
+              "block_top3": [357, 172]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "047_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m24x70",
+              "bbox": [110, 309, 208, 359],
+              "center": [159.0, 334.0],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [282, 208],
+              "block_top1": [369, 191],
+              "block_top2": [201, 198],
+              "block_top3": [310, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 49,
+      "frame_index": 0,
+      "task_id": "bolt_to_fixture",
+      "task": "Pick the bolt and insert it into the matching round hole on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "049_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [275, 170],
+              "block_top2": [361, 33],
+              "block_top3": [357, 170]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "049_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m24x70",
+              "bbox": [121, 337, 221, 359],
+              "center": [171.0, 348.0],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [279, 208],
+              "block_top1": [370, 191],
+              "block_top2": [202, 198],
+              "block_top3": [312, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 50,
+      "frame_index": 0,
+      "task_id": "bolt_to_fixture",
+      "task": "Pick the bolt and insert it into the matching round hole on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "050_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [275, 170],
+              "block_top2": [361, 33],
+              "block_top3": [357, 170]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "050_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m24x70",
+              "bbox": [46, 302, 126, 347],
+              "center": [86.0, 324.5],
+              "unsure": false
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [279, 208],
+              "block_top1": [370, 191],
+              "block_top2": [202, 198],
+              "block_top3": [311, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 52,
+      "frame_index": 0,
+      "task_id": "bolt_to_fixture",
+      "task": "Pick the bolt and insert it into the matching round hole on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "052_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [273, 171],
+              "block_top2": [361, 33],
+              "block_top3": [357, 171]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "052_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m24x70",
+              "bbox": [153, 334, 205, 359],
+              "center": [179.0, 346.5],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [279, 208],
+              "block_top1": [370, 191],
+              "block_top2": [202, 198],
+              "block_top3": [305, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 54,
+      "frame_index": 0,
+      "task_id": "bolt_to_fixture",
+      "task": "Pick the bolt and insert it into the matching round hole on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "054_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [270, 34],
+              "block_top1": [276, 170],
+              "block_top2": [365, 33],
+              "block_top3": [361, 170]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "054_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m30x100",
+              "bbox": [55, 320, 221, 359],
+              "center": [138.0, 339.5],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [270, 208],
+              "block_top1": [362, 191],
+              "block_top2": [193, 198],
+              "block_top3": [298, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 55,
+      "frame_index": 0,
+      "task_id": "bolt_to_fixture",
+      "task": "Pick the bolt and insert it into the matching round hole on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "055_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [269, 34],
+              "block_top1": [277, 170],
+              "block_top2": [365, 33],
+              "block_top3": [361, 170]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "055_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m30x100",
+              "bbox": [2, 291, 85, 353],
+              "center": [43.5, 322.0],
+              "unsure": false
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [270, 208],
+              "block_top1": [362, 191],
+              "block_top2": [193, 198],
+              "block_top3": [298, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 57,
+      "frame_index": 0,
+      "task_id": "bolt_to_fixture",
+      "task": "Pick the bolt and insert it into the matching round hole on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "057_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [268, 34],
+              "block_top1": [277, 170],
+              "block_top2": [365, 33],
+              "block_top3": [361, 170]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "057_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [269, 208],
+              "block_top1": [360, 191],
+              "block_top2": [192, 198],
+              "block_top3": [297, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 58,
+      "frame_index": 0,
+      "task_id": "bolt_to_fixture",
+      "task": "Pick the bolt and insert it into the matching round hole on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "058_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [269, 34],
+              "block_top1": [280, 170],
+              "block_top2": [365, 33],
+              "block_top3": [361, 170]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "058_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [273, 208],
+              "block_top1": [361, 190],
+              "block_top2": [192, 199],
+              "block_top3": [296, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 59,
+      "frame_index": 0,
+      "task_id": "bolt_to_tray",
+      "task": "Move the object from the table into the tray.",
+      "images": {
+        "wrist": {
+          "image_key": "059_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m30x100",
+              "bbox": [238, 0, 291, 22],
+              "center": [264.5, 11.0],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [264, 72],
+              "block_top1": [299, 201],
+              "block_top2": [357, 58],
+              "block_top3": [379, 187]
+            },
+            "unsure": true,
+            "note": "block_top0 is estimated at the shallow step where the block meets the tray."
+          }
+        },
+        "left": {
+          "image_key": "059_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m30x100",
+              "bbox": [114, 282, 233, 359],
+              "center": [173.5, 320.5],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [278, 210],
+              "block_top1": [368, 191],
+              "block_top2": [201, 198],
+              "block_top3": [305, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 62,
+      "frame_index": 0,
+      "task_id": "bolt_to_tray",
+      "task": "Move the object from the table into the tray.",
+      "images": {
+        "wrist": {
+          "image_key": "062_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m30x100",
+              "bbox": [127, 0, 159, 45],
+              "center": [143.0, 22.5],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion. Closest apparent kit size; the adjacent size cannot be ruled out."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [274, 172],
+              "block_top2": [361, 33],
+              "block_top3": [357, 172]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "062_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m30x100",
+              "bbox": [402, 346, 547, 359],
+              "center": [474.5, 352.5],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion. Closest apparent kit size; the adjacent size cannot be ruled out."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [283, 210],
+              "block_top1": [369, 191],
+              "block_top2": [201, 198],
+              "block_top3": [307, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 65,
+      "frame_index": 0,
+      "task_id": "bolt_to_tray",
+      "task": "Move the object from the table into the tray.",
+      "images": {
+        "wrist": {
+          "image_key": "065_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [273, 172],
+              "block_top2": [361, 33],
+              "block_top3": [357, 172]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "065_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m30x100",
+              "bbox": [100, 329, 243, 359],
+              "center": [171.5, 344.0],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion. Closest apparent kit size; the adjacent size cannot be ruled out."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [283, 210],
+              "block_top1": [369, 190],
+              "block_top2": [201, 198],
+              "block_top3": [312, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 68,
+      "frame_index": 0,
+      "task_id": "bolt_to_tray",
+      "task": "Move the object from the table into the tray.",
+      "images": {
+        "wrist": {
+          "image_key": "068_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m30x100",
+              "bbox": [195, 0, 206, 5],
+              "center": [200.5, 2.5],
+              "unsure": true,
+              "note": "Only a dark sliver of the bolt is visible at the top edge; extent is approximate. Closest apparent kit size; the adjacent size cannot be ruled out."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [274, 172],
+              "block_top2": [361, 33],
+              "block_top3": [357, 172]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "068_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [283, 210],
+              "block_top1": [369, 190],
+              "block_top2": [202, 198],
+              "block_top3": [313, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 71,
+      "frame_index": 0,
+      "task_id": "bolt_to_tray",
+      "task": "Move the object from the table into the tray.",
+      "images": {
+        "wrist": {
+          "image_key": "071_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m30x100",
+              "bbox": [287, 14, 358, 71],
+              "center": [322.5, 42.5],
+              "unsure": true,
+              "note": "Closest apparent kit size; the adjacent size cannot be ruled out."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [192, 131],
+              "block_top1": [183, 274],
+              "block_top2": [297, 150],
+              "block_top3": [273, 278]
+            },
+            "unsure": true,
+            "note": "block_top0 is estimated along the faint top/side edge; the gripper overlaps the nearby block face."
+          }
+        },
+        "left": {
+          "image_key": "071_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m30x100",
+              "bbox": [24, 276, 93, 341],
+              "center": [58.5, 308.5],
+              "unsure": true,
+              "note": "Closest apparent kit size; the adjacent size cannot be ruled out."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [283, 210],
+              "block_top1": [369, 191],
+              "block_top2": [202, 198],
+              "block_top3": [313, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 74,
+      "frame_index": 0,
+      "task_id": "bolt_to_tray",
+      "task": "Move the object from the table into the tray.",
+      "images": {
+        "wrist": {
+          "image_key": "074_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [267, 39],
+              "block_top1": [276, 178],
+              "block_top2": [363, 39],
+              "block_top3": [359, 178]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "074_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "washer_m33",
+              "bbox": [56, 330, 134, 359],
+              "center": [95.0, 344.5],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [283, 210],
+              "block_top1": [370, 190],
+              "block_top2": [202, 198],
+              "block_top3": [313, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 77,
+      "frame_index": 0,
+      "task_id": "nut_to_fixture",
+      "task": "Pick the hex nut and seat it in the matching hexagonal pocket on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "077_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [274, 172],
+              "block_top2": [361, 33],
+              "block_top3": [357, 172]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "077_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "nut_m30",
+              "bbox": [58, 313, 126, 359],
+              "center": [92.0, 336.0],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [283, 210],
+              "block_top1": [369, 190],
+              "block_top2": [202, 198],
+              "block_top3": [313, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 79,
+      "frame_index": 0,
+      "task_id": "nut_to_fixture",
+      "task": "Pick the hex nut and seat it in the matching hexagonal pocket on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "079_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "nut_m30",
+              "bbox": [262, 94, 301, 129],
+              "center": [281.5, 111.5],
+              "unsure": false
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [377, 174],
+              "block_top1": [446, 322],
+              "block_top2": [519, 139],
+              "block_top3": [553, 290]
+            },
+            "unsure": true,
+            "note": "block_top1 is estimated where the gripper occludes the tray-side edge; block_top0 is estimated at the faint top/side join."
+          }
+        },
+        "left": {
+          "image_key": "079_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "nut_m30",
+              "bbox": [256, 358, 282, 359],
+              "center": [269.0, 358.5],
+              "unsure": true,
+              "note": "Only a thin sliver of the nut is visible at the bottom edge; extent is approximate."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [283, 210],
+              "block_top1": [369, 190],
+              "block_top2": [201, 198],
+              "block_top3": [312, 183]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 81,
+      "frame_index": 0,
+      "task_id": "nut_to_fixture",
+      "task": "Pick the hex nut and seat it in the matching hexagonal pocket on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "081_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "nut_m30",
+              "bbox": [184, 0, 208, 8],
+              "center": [196.0, 4.0],
+              "unsure": true,
+              "note": "Only a dark sliver of the nut is visible at the top edge; extent is approximate."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [288, 50],
+              "block_top1": [291, 192],
+              "block_top2": [386, 53],
+              "block_top3": [375, 193]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "081_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [283, 210],
+              "block_top1": [369, 191],
+              "block_top2": [201, 198],
+              "block_top3": [313, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 83,
+      "frame_index": 0,
+      "task_id": "nut_to_fixture",
+      "task": "Pick the hex nut and seat it in the matching hexagonal pocket on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "083_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [274, 172],
+              "block_top2": [361, 33],
+              "block_top3": [357, 172]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "083_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "nut_m30",
+              "bbox": [193, 337, 262, 359],
+              "center": [227.5, 348.0],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [279, 210],
+              "block_top1": [369, 190],
+              "block_top2": [201, 198],
+              "block_top3": [313, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 85,
+      "frame_index": 0,
+      "task_id": "nut_to_fixture",
+      "task": "Pick the hex nut and seat it in the matching hexagonal pocket on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "085_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [274, 173],
+              "block_top2": [361, 33],
+              "block_top3": [357, 173]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "085_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "nut_m30",
+              "bbox": [132, 329, 202, 359],
+              "center": [167.0, 344.0],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [283, 210],
+              "block_top1": [369, 190],
+              "block_top2": [201, 198],
+              "block_top3": [313, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 87,
+      "frame_index": 0,
+      "task_id": "bolt_to_fixture",
+      "task": "Pick the bolt and insert it into the matching round hole on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "087_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m24x70",
+              "bbox": [342, 60, 400, 102],
+              "center": [371.0, 81.0],
+              "unsure": false
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [378, 193],
+              "block_top1": [353, 328],
+              "block_top2": [490, 207],
+              "block_top3": [449, 342]
+            },
+            "unsure": true,
+            "note": "block_top0 is estimated at the faint top/side join; the gripper overlaps the nearby block face."
+          }
+        },
+        "left": {
+          "image_key": "087_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [
+            {
+              "class": "bolt_m24x70",
+              "bbox": [132, 334, 242, 359],
+              "center": [187.0, 346.5],
+              "unsure": true,
+              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+            }
+          ],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [279, 210],
+              "block_top1": [369, 190],
+              "block_top2": [202, 198],
+              "block_top3": [304, 183]
+            },
+            "unsure": false
+          }
+        }
+      }
+    },
+    {
+      "episode_index": 89,
+      "frame_index": 0,
+      "task_id": "bolt_to_fixture",
+      "task": "Pick the bolt and insert it into the matching round hole on the fixture.",
+      "images": {
+        "wrist": {
+          "image_key": "089_0000/wrist.jpg",
+          "observation_key": "observation.images.wrist",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [266, 34],
+              "block_top1": [276, 171],
+              "block_top2": [361, 33],
+              "block_top3": [357, 171]
+            },
+            "unsure": false
+          }
+        },
+        "left": {
+          "image_key": "089_0000/left.jpg",
+          "observation_key": "observation.images.left",
+          "image_size": [640, 360],
+          "parts": [],
+          "fixture": {
+            "block_top_corners": {
+              "block_top0": [273, 208],
+              "block_top1": [361, 190],
+              "block_top2": [191, 198],
+              "block_top3": [300, 182]
+            },
+            "unsure": false
+          }
+        }
+      }
+    }
+  ]
+}
