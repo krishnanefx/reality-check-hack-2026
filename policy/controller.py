@@ -196,6 +196,12 @@ class Expert:
                 g = top + down * depth
                 if down[2] < -0.95:
                     return g, rot_down(ref_yaw), "vertical"
+                if (attempt % 2 == 1) != (down[2] > -0.94):  # a tilted hand can't get its fingers down beside a low shank: pinch the
+                    # shank near its top end with the hand upright, fingers across its horizontal run
+                    g = top + down * (0.02 + 0.015 * (attempt // 2))
+                    g[2] = max(g[2], PAD_FLOOR + 0.005)
+                    h = axis[:2] / max(np.linalg.norm(axis[:2]), 1e-6)
+                    return g, rot_down(nearest_yaw(math.atan2(h[1], h[0]) + math.pi / 2, ref_yaw)), "leaning_v"
                 # leaning: approach along the shank, fingers across it, horizontal
                 y = np.cross(down, [0.0, 0.0, 1.0])
                 return g, frame(down, y), "leaning"
@@ -469,7 +475,7 @@ class Expert:
         part = self.sc.spec(name)
         pos = self.sc.seated_pose(goal)
         R = self.R
-        if self.sc.bolt_points(name)["axis"][2] > -0.95:  # not hanging head-down in the hand yet
+        if self.sc.bolt_points(name)["axis"][2] > -0.7:  # not hanging head-down in the hand yet
             R = self.turn_search(np.array([pos[0], pos[1], 0.25]), -1)
             if R is None:
                 return False
