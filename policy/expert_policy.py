@@ -16,6 +16,7 @@ manifest.json entry point: "policy.expert_policy:ExpertPolicy".
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import queue
@@ -139,6 +140,22 @@ class _PolicyWorld:
             self._scene.step = int(self.obs["step"])
             self._scene_step = self.obs["step"]
         return self._scene
+
+    def wrist_rgb(self) -> np.ndarray | None:
+        import cv2
+
+        images = self.obs.get("images")
+        encoded = images.get("wrist") if isinstance(images, dict) else None
+        if not isinstance(encoded, str) or not encoded:
+            return None
+        try:
+            data = base64.b64decode(encoded, validate=True)
+            bgr = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+        except (ValueError, cv2.error):
+            return None
+        if bgr is None or bgr.shape != (360, 640, 3):
+            return None
+        return cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
 
     def step(self, dq: np.ndarray, grip: float) -> bool:
         if self.stopped.is_set():

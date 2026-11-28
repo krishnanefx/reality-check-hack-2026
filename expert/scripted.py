@@ -157,6 +157,10 @@ class SimWorld:
                 self._scene = Noise.apply(self._scene, self._draw)
         return self._scene
 
+    def wrist_rgb(self) -> np.ndarray:
+        img = self.obs.images.get("wrist")
+        return img if img is not None else self.env._grab(self.env.data, "wrist", (640, 360))
+
     def step(self, dq: np.ndarray, grip: float) -> bool:
         before = self.obs
         self.last = self.env.step(JointDelta(tuple(float(v) for v in dq), grip))

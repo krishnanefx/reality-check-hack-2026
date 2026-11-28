@@ -158,6 +158,7 @@ class Expert:
         self.verbose = False
         self.free_g = OPEN
         self.name = ""
+        self._wrist_camera = None
 
     @property
     def sc(self) -> SceneState:
@@ -433,6 +434,30 @@ class Expert:
         if not self.move(*args, **kw):
             raise EpisodeOver
 
+    def look_at_nut(self, planned_yaw: float) -> float | None:
+        from .perception import fit_flat_nut_yaw
+
+        view = self.wrist_view()
+        if view is None:
+            return None
+        centre, _ = self.sc.part_pose(self.name)
+        yaw = fit_flat_nut_yaw(*view, centre, self.sc.spec(self.name))
+        if yaw is None:
+            return None
+        delta = wrap(6 * (yaw - planned_yaw)) / 6
+        return planned_yaw + delta if abs(delta) <= math.radians(18) else None
+
+    def wrist_view(self):
+        wrist_rgb = getattr(self.w, "wrist_rgb", None)
+        img = wrist_rgb() if wrist_rgb is not None else None
+        if img is None:
+            return None
+        from .perception import WristCameraModel
+
+        if self._wrist_camera is None:
+            self._wrist_camera = WristCameraModel(self.w.model)
+        return img, self._wrist_camera.at(self.w.q)
+
     def pick_and_place(self, goal, kinds: list[str]) -> bool:
         name = self.name
         ref_yaw = math.atan2(self.R[1, 1], self.R[0, 1])
@@ -455,6 +480,10 @@ class Expert:
             z0 = self.sc.part_pose(name)[0][2]
             self.transit(g_pos, R_g, self.free_g)
             self._go(g_pos - approach * 0.10, R_g, self.free_g)
+            if kind == "flat" and seat0 is not None and seat0.kind == "hex_pocket":
+                yaw = self.look_at_nut(math.atan2(R_g[1, 1], R_g[0, 1]))
+                if yaw is not None:
+                    R_g = rot_down(yaw)
             self._go(g_pos, R_g, self.free_g, hold=3)
             self._go(g_pos, R_g, hold_g, hold=15)
             self.grab(name)
