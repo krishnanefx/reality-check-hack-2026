@@ -155,7 +155,7 @@ def test_wrist_survey_adds_a_distinct_nearby_bolt():
     part = _survey_part
     initial = [part("short", "bolt_m16x50", (0.65, -0.43)), part("nut", "nut_m36", (0.72, 0.26)),
                part("washer", "washer_m33", (0.87, 0.04))]
-    wrist = [[part("", "bolt_m24x70", (0.685, -0.43), ("wrist",))], []]
+    wrist = [[part("", "bolt_m24x70", (0.665, -0.43), ("wrist",))], []]
     p, obs, seen, picked = _survey_policy(initial, wrist)
     for i in range(3):
         p.act({**obs, "step": i * 2, "images": {"wrist": [[i]]}})

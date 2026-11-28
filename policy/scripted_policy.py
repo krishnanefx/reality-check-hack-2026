@@ -297,26 +297,26 @@ class RCScriptedPolicy(Policy):
                 continue
             peers = [i for i, q in enumerate(parts) if q.part_id.startswith(p.kind + "_")]
             distances = {i: np.linalg.norm(parts[i].position[:2] - p.position[:2]) for i in peers}
+            same_class = [i for i in peers if parts[i].part_id == p.part_id and distances[i] < 0.05]
+            if same_class:
+                index = min(same_class, key=distances.__getitem__)
+                if len(parts[index].views) == 1:
+                    p.name = parts[index].name
+                    parts[index] = p
+                continue
             index = min(distances, key=distances.__getitem__, default=None)
-            if index is not None and distances[index] < (0.05 if parts[index].part_id == p.part_id else 0.02):
+            if index is not None and distances[index] < 0.02:
                 old = parts[index]
-                if old.part_id == p.part_id and len(old.views) > 1:
+                requested = RCScriptedPolicy._requested_sizes(named[p.kind], main_sizes[p.kind])
+                if (p.size in requested and part_size(old.part_id) not in requested
+                        and not any(parts[i].part_id == p.part_id for i in peers)):
+                    p_score = getattr(p, "class_probs", {}).get(p.part_id, p.confidence)
+                    old_score = getattr(old, "class_probs", {}).get(old.part_id, old.confidence)
+                    if len(old.views) == 1 or p_score > old_score:
+                        p.name = old.name
+                        parts[index] = p
                     continue
-                if old.part_id != p.part_id:
-                    requested = RCScriptedPolicy._requested_sizes(named[p.kind], main_sizes[p.kind])
-                    if (p.size not in requested or part_size(old.part_id) in requested
-                            or any(parts[i].part_id == p.part_id for i in peers if i != index)):
-                        continue
-                    if len(old.views) > 1:
-                        def class_confidence(part):
-                            return getattr(part, "class_probs", {}).get(part.part_id, part.confidence)
-
-                        if class_confidence(p) <= class_confidence(old):
-                            continue
-                p.name = old.name
-                parts[index] = p
-            elif (not any(parts[i].part_id == p.part_id and distances[i] < 0.05 for i in peers)
-                  and sum(part_size(parts[i].part_id) in main_sizes[p.kind] for i in peers) < len(named[p.kind])):
+            if sum(part_size(parts[i].part_id) in main_sizes[p.kind] for i in peers) < len(named[p.kind]):
                 p.name = f"wrist{len(parts)}_{p.part_id}"
                 parts.append(p)
 
