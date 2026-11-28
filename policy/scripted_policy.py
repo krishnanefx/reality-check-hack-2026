@@ -182,7 +182,7 @@ class RCScriptedPolicy(Policy):
         self._set_scene_plan(obs, scene.parts, only_unmet)
         return scene.parts
 
-    def _set_scene_plan(self, obs: dict, parts: list, only_unmet: bool = False) -> None:
+    def _scene_plan(self, obs: dict, parts: list) -> tuple[list, dict[str, str]]:
         from policy.planner.instructions import ScenePart, parse
 
         w = self.world
@@ -206,6 +206,12 @@ class RCScriptedPolicy(Policy):
                 goals = revised
             else:
                 part_ids[name] = old_id
+        return goals, part_ids
+
+    def _set_scene_plan(self, obs: dict, parts: list, only_unmet: bool = False,
+                        plan: tuple[list, dict[str, str]] | None = None) -> None:
+        w = self.world
+        goals, part_ids = self._scene_plan(obs, parts) if plan is None else plan
         w.set_parts([(p.name, part_ids[p.name], p.position, p.rotation) for p in parts])
         if not only_unmet:
             goals = _public_fixture_bolt_first(obs.get("task_id"), goals)
@@ -226,20 +232,23 @@ class RCScriptedPolicy(Policy):
         if len(self.goals) < expected:
             return True
         for kind, selectors in named.items():
-            catalogue = MAIN_SIZES[kind]
-            expected_sizes = {"min": catalogue[0], "max": catalogue[-1], "mid": catalogue[len(catalogue) // 2]}
             sizes = {part_size(p.part_id) for p in parts if p.part_id.startswith(kind + "_")}
-            for selector in selectors:
-                size = int(selector[1:]) if selector.startswith("m") and selector[1:].isdigit() else expected_sizes.get(selector)
-                if size is not None and size not in sizes:
-                    return True
+            if self._requested_sizes(selectors, MAIN_SIZES[kind]) - sizes:
+                return True
         return False
+
+    @staticmethod
+    def _requested_sizes(selectors: set[str], catalogue: tuple[int, ...]) -> set[int]:
+        relative = {"min": catalogue[0], "max": catalogue[-1], "mid": catalogue[len(catalogue) // 2]}
+        return {int(s[1:]) if s.startswith("m") and s[1:].isdigit() else relative[s]
+                for s in selectors if s in relative or (s.startswith("m") and s[1:].isdigit())}
 
     def _survey_parts(self, parts: list):
         from datagen.expert import ExpertFail, SYNC, topdown
         from policy.planner.instructions import MAIN_SIZES, named_parts
 
         named = named_parts(self._last_obs.get("instruction", ""))
+        original_ids = {p.name: p.part_id for p in parts}
         parts = list(parts)
         print("[rc-scripted] surveying table with wrist camera before picking", flush=True)
         for target in _WRIST_SURVEY:
@@ -261,7 +270,16 @@ class RCScriptedPolicy(Policy):
                 print(f"[rc-scripted] wrist survey observation failed: {exc}", flush=True)
                 continue
             self._merge_survey(parts, estimates, named, MAIN_SIZES)
-        self._set_scene_plan(self._last_obs, parts)
+        plan = self._scene_plan(self._last_obs, parts)
+        goals, _ = plan
+        previous_names = {g.part for g in self.goals}
+        if not previous_names <= {g.part for g in goals}:
+            return
+        if len(self.goals) >= sum(map(len, named.values())):
+            corrected = {p.name for p in parts if p.name in original_ids and p.part_id != original_ids[p.name]}
+            if any(g not in goals for g in self.goals if g.part not in corrected):
+                return
+        self._set_scene_plan(self._last_obs, parts, plan=plan)
 
     @staticmethod
     def _merge_survey(parts: list, estimates: list, named: dict, main_sizes: dict) -> None:
@@ -269,15 +287,27 @@ class RCScriptedPolicy(Policy):
             if p.kind not in named or p.size not in main_sizes[p.kind] or p.confidence < 0.45:
                 continue
             peers = [i for i, q in enumerate(parts) if q.part_id.startswith(p.kind + "_")]
-            index = min(peers, key=lambda i: np.linalg.norm(parts[i].position[:2] - p.position[:2]), default=None)
-            if index is not None and np.linalg.norm(parts[index].position[:2] - p.position[:2]) < 0.05:
+            distances = {i: np.linalg.norm(parts[i].position[:2] - p.position[:2]) for i in peers}
+            index = min(distances, key=distances.__getitem__, default=None)
+            if index is not None and distances[index] < (0.05 if parts[index].part_id == p.part_id else 0.02):
                 old = parts[index]
-                if (f"m{part_size(old.part_id)}" in named[p.kind] and f"m{p.size}" not in named[p.kind]
-                        or (old.part_id == p.part_id and len(old.views) > 1)):
+                if old.part_id == p.part_id and len(old.views) > 1:
                     continue
+                if old.part_id != p.part_id:
+                    requested = RCScriptedPolicy._requested_sizes(named[p.kind], main_sizes[p.kind])
+                    if (p.size not in requested or part_size(old.part_id) in requested
+                            or any(parts[i].part_id == p.part_id for i in peers if i != index)):
+                        continue
+                    if len(old.views) > 1:
+                        def class_confidence(part):
+                            return getattr(part, "class_probs", {}).get(part.part_id, part.confidence)
+
+                        if class_confidence(p) <= class_confidence(old):
+                            continue
                 p.name = old.name
                 parts[index] = p
-            elif sum(part_size(parts[i].part_id) in main_sizes[p.kind] for i in peers) < len(named[p.kind]):
+            elif (not any(parts[i].part_id == p.part_id and distances[i] < 0.05 for i in peers)
+                  and sum(part_size(parts[i].part_id) in main_sizes[p.kind] for i in peers) < len(named[p.kind])):
                 p.name = f"wrist{len(parts)}_{p.part_id}"
                 parts.append(p)
 

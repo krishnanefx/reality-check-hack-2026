@@ -71,20 +71,16 @@ class Oracle:
         return self._jitter(*env.part_pose(name))
 
 
-def test_wrist_survey_replans_before_the_first_pick():
+def _survey_part(name, part_id, xy, views=("left", "right"), confidence=0.9):
+    kind, size = part_id.split("_m")
+    return SimpleNamespace(name=name, part_id=part_id, kind=kind, size=int(size[:2]), position=np.array((*xy, 0.02)),
+                           rotation=np.eye(3), confidence=confidence, views=views)
+
+
+def _survey_policy(initial, wrist):
     from datagen.expert import JointDelta
     from policy.scripted_policy import RCScriptedPolicy
 
-    def part(name, part_id, xy, views=("left", "right")):
-        kind, size = part_id.split("_m")
-        return SimpleNamespace(name=name, part_id=part_id, kind=kind, size=int(size[:2]), position=np.array((*xy, 0.02)),
-                               rotation=np.eye(3), confidence=0.9, views=views)
-
-    initial = [part("short", "bolt_m16x50", (0.65, -0.43)), part("nut", "nut_m30", (0.72, 0.26)),
-               part("washer", "washer_m33", (0.87, 0.04))]
-    wrist = [[part("", "bolt_m16x50", (0.651, -0.43), ("wrist",)),
-              part("", "bolt_m24x70", (0.86, -0.47), ("wrist",))],
-             [part("", "nut_m36", (0.72, 0.26), ("wrist",))]]
     seen = []
 
     def observe_wrist(image, _joint_pos):
@@ -105,18 +101,55 @@ def test_wrist_survey_replans_before_the_first_pick():
         picked.append([(g.part, g.seat) for g in p.goals])
         return wait
 
-    p.expert = SimpleNamespace(reset=lambda: None, _transit=lambda *_: iter([wait]),
+    move = JointDelta((0.01, 0.0, 0.0, 0.0, 0.0, 0.0), 1.0)
+    p.expert = SimpleNamespace(reset=lambda: None, _transit=lambda *_: iter([move]),
                                _hold=lambda _: iter([wait]), act=pick)
     p.chunk, p._episode = 16, None
     obs = {"episode_id": "four", "step": 0, "proprio": {"joint_pos": [0.0] * 6},
            "instruction": "Seat the short bolt and the large nut in their matching hole and pocket. "
                           "Put the longer bolt and the washer in the tray."}
+    return p, obs, seen, picked
+
+
+def test_wrist_survey_replans_before_the_first_pick():
+    part = _survey_part
+    initial = [part("short", "bolt_m16x50", (0.65, -0.43)), part("nut", "nut_m30", (0.72, 0.26)),
+               part("washer", "washer_m33", (0.87, 0.04))]
+    wrist = [[part("", "bolt_m16x50", (0.651, -0.43), ("wrist",)),
+              part("", "bolt_m24x70", (0.86, -0.47), ("wrist",))],
+             [part("", "nut_m36", (0.72, 0.26), ("wrist",), confidence=0.95)]]
+    p, obs, seen, picked = _survey_policy(initial, wrist)
     for i in range(3):
         p.act({**obs, "step": i * 2, "images": {"wrist": [[i]]}})
     assert seen == [1, 2]
     assert picked[0] == [("short", "bore_m16"), ("nut", "hex_m36"),
                          ("wrist3_bolt_m24x70", "tray"), ("washer", "tray")]
     assert not p._needs_survey("Insert the M24 bolt and seat the M36 nut.", initial)
+
+
+def test_wrist_survey_does_not_drop_confirmed_short_bolt_goal():
+    part = _survey_part
+    initial = [part("short", "bolt_m16x50", (0.65, -0.43)), part("long", "bolt_m24x70", (0.86, -0.47)),
+               part("nut", "nut_m36", (0.72, 0.26)), part("washer", "washer_m33", (0.87, 0.04))]
+    wrist = [[part("", "bolt_m24x70", (0.651, -0.43), ("wrist",), confidence=0.46)], []]
+    p, obs, seen, picked = _survey_policy(initial, wrist)
+    for i in range(3):
+        p.act({**obs, "step": i * 2, "images": {"wrist": [[i]]}})
+    assert seen == [1, 2]
+    assert picked[0] == [("short", "bore_m16"), ("nut", "hex_m36"), ("long", "tray"), ("washer", "tray")]
+
+
+def test_wrist_survey_adds_a_distinct_nearby_bolt():
+    part = _survey_part
+    initial = [part("short", "bolt_m16x50", (0.65, -0.43)), part("nut", "nut_m36", (0.72, 0.26)),
+               part("washer", "washer_m33", (0.87, 0.04))]
+    wrist = [[part("", "bolt_m24x70", (0.685, -0.43), ("wrist",))], []]
+    p, obs, seen, picked = _survey_policy(initial, wrist)
+    for i in range(3):
+        p.act({**obs, "step": i * 2, "images": {"wrist": [[i]]}})
+    assert seen == [1, 2]
+    assert picked[0] == [("short", "bore_m16"), ("nut", "hex_m36"),
+                         ("wrist3_bolt_m24x70", "tray"), ("washer", "tray")]
 
 
 PROFILE = {"profile": "public"}
