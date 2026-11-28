@@ -38,6 +38,20 @@ cd ~/Downloads/reality-check-practice/runner && uv run python -m rc_runner.pract
 
 Seeds 0–3, Sat 28 Nov: `bolt_to_tray` 4/4 (105.00 mean), `bolt_and_nut_to_fixture` 3/4 (59.73 mean), public mean 82.37. `/act` p50 1.7 ms, at most 3.1 s per repetition.
 
+## How much perception error it survives
+
+`scripted.py --noise-part-mm/--noise-part-deg/--noise-fixture-mm/--noise-fixture-deg` adds a fixed error per part and episode (as a vision model's bias would be), and one rigid shift or turn of the fixture about its seats' centre. Seeds 0–47, one error type at a time, successes out of 48:
+
+| Error | Size | `bolt_to_tray` | `bolt_and_nut_to_fixture` |
+|---|---|---|---|
+| none | | 48 | 37 |
+| part position | 2 / 4 / 6 / 10 mm | 47 / 44 / 37 / 25 | 35 / 34 / 29 / 23 |
+| part yaw | 5 / 10 / 20° | 47 / 47 / 44 | 40 / 36 / 15 |
+| fixture position | 2 / 4 / 6 / 10 mm | 48 / 48 / 48 / 48 | 38 / 34 / 38 / 32 |
+| fixture yaw | 2 / 5 / 10° | 48 / 48 / 48 | 38 / 39 / 0 |
+
+Differences of about ±3 out of 48 are seed noise. **Targets for perception:** part position within about 3 mm, part yaw within 10°, fixture position within 4 mm, fixture yaw within 5°. The tray tolerates any fixture error tested. The fixture task is the sensitive one, because the insertion servos the *estimated* part onto the seat, so a part bias goes straight into the seat error. In judging, the in-hand part pose should come from the wrist camera, whose pose is exact.
+
 ## How it works
 
 - **IK:** damped least squares on the pinch point. That's 8.2 cm below the `gripperframe` site, between the pads. Orientation is included. The IK runs on a scratch copy of the MuJoCo data.
@@ -68,3 +82,21 @@ The 3 tray failures (seeds 56, 80, 92) are all bolts leaning against the fixture
 - **Dead ends:** a light "pivot" grip, meant to let the bolt swing tip-down, doesn't work. The 2F-140 model holds the bolt however loosely it is commanded.
 
 Fixture failures still left: some set-downs that land badly, a few bolt-in-hole misses, and occasional nut misses.
+
+## Goal types, sweeps and camera-readiness (branch `controller-skills`)
+
+**Run any task:** `scripted.py --task all|bolt_to_tray|x_sort_all|hx_m24_bolt_hole|<path.json> --profile public,eval --seeds 0-31 --procs 4 --out rows.jsonl`. `x_*` are in `tasks/`, `hx_*` in `tasks/pack/`. Every row and summary also carries the peak TCP force (`force_n`) and the share of episodes over 150 N. `--freeze-inhand` runs the camera-ready mode below.
+
+**Goal types handled:** bolt in hole (head up), nut in pocket, washer lying over a hole, anything in the tray, bolt standing on its head in the tray, bolt through a washer (ordered), washer on a standing bolt. Ordered goals run in order. Clutter is never touched on purpose.
+
+**What was added to the controller** (the numbers are in the final report):
+- Joint-limit-aware IK. The old IK asked for an elbow past +-2.79 rad that the engine clips, so the hand stopped short without notice. A move that fails to converge in 250 steps now raises `Stuck`, and the goal is replanned once.
+- Travel over the fixture at 0.30 m before every descent (a diagonal descent clipped bolts standing in the fixture).
+- Bolt relay (set a standing or leaning bolt down flat): the wrist spin plus quarter turn is searched for reach both at the carry height and at table height.
+- Insertion pose from Yubo Wang's planner (devin/flux-submission 412458f): bolt tip down, tool horizontal along the fixture x axis. 26/32 to 29/32 on the fixture task.
+- Nut toppling with the closed fingers (same planner), used only for nuts more than 0.25 m from the fixture; nearer, the pick-and-turn relay does better.
+- Washer: inside grip at 4 cm, release, centre the closed fingers in the hole before lifting, press a tilted washer flat; drop over the hole or onto a bolt tip.
+- Standing bolt in the tray: shank grasp, turn head-down, lower until the head touches the floor. Strongly leaning bolts (more than ~20 deg) are pinched with an upright hand near the tip.
+- Nut pinch height at least 3 cm and washer inside grip at 4 cm: the finger housings were hitting the table, and TCP force peaks above 150 N went from nearly every nut and washer episode to a few percent.
+
+**Camera-readiness: where the controller still reads the true pose mid-grasp.** With `--freeze-inhand` the held part's pose comes from the hand (its pose in the fingers when they closed) and "lifted" comes from the gripper opening. In that mode these are all frozen. Without it they read the live pose: lift check (`lifted`), `lowest_below_pinch` (set-down and tray release height), `fix_tilt` and the shank servo in `place_in_hole`, the nut-centre servo in `place_in_pocket`, `place_standing`'s centre and head height, and the washer servo in `drop_washer_over`. Still live even in freeze mode, and they are fine for a camera policy as long as the part is visible and not in the fingers: the start pose of every part, the washer after release (`settle_washer`), the seat poses, the washer a bolt rests on, and the result of a set-down (relay and topple re-read the part). A closed-on-nothing gripper is detected from `world.gripper` only for the lift check; a part that slips out later is not noticed (dropping the check in as a `Stuck` raised false alarms: a head reads 0.14 and an empty gripper 0.07, too close).
