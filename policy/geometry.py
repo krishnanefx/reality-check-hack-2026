@@ -643,6 +643,7 @@ class Estimate:
     parts: list
     cams: dict  # view index -> Camera used
     side_info: dict
+    wrist_fixture_ok: bool = False
 
 
 class Estimator:
@@ -678,13 +679,33 @@ class Estimator:
             if not v.exact:
                 v.cam = v.base_cam
         fx = fit_fixture(exact if exact else views)
+        wrist_ok = fx.ok and any(v.name == "wrist" for v in exact)
+        if not fx.ok:
+            sides = [v for v in views if not v.exact]
+            if len(sides) >= 2:
+                side_fit = fit_fixture(sides)
+                if side_fit.ok and all(self._supports_fixture(v, side_fit.pose) for v in sides):
+                    fx = side_fit
         side_info = {}
         self._calibrate_sides(fx, side_info)
         parts = self._parts(fx)
         if self.refine_with_parts and parts:
             self._calibrate_sides(fx, side_info, anchors=parts)
             parts = self._parts(fx)
-        return Estimate(fx.pose, fx.ok, fx.n_inliers, parts, {i: v.cam for i, v in enumerate(views)}, side_info)
+        return Estimate(fx.pose, fx.ok, fx.n_inliers, parts, {i: v.cam for i, v in enumerate(views)}, side_info, wrist_ok)
+
+    @staticmethod
+    def _supports_fixture(view: View, pose: FixturePose) -> bool:
+        detections = [d for d in view.dets if d.cls == "fixture"]
+        if not detections:
+            return False
+        d = max(detections, key=lambda d: d.conf)
+        keys = [k for k, kp in d.kps.items() if k in FIXTURE_LOCAL and kp[2] >= MIN_KP_CONF]
+        if len(keys) < 3:
+            return False
+        xyz = _fx_world([pose.x, pose.y, pose.yaw], np.array([FIXTURE_LOCAL[k] for k in keys]))
+        errors = np.linalg.norm(view.cam.project(xyz) - np.array([d.kps[k][:2] for k in keys]), axis=1)
+        return np.count_nonzero(errors < 7.) >= 3
 
     def _calibrate_sides(self, fx: FixtureFit, info: dict, anchors: list | None = None) -> None:
         for name in ("left", "right"):
@@ -905,5 +926,6 @@ class Estimator:
                     "labels": {p.name: p.label for p in est.parts if p.conf >= min_conf},
                     "xy_std_mm": {p.name: p.xy_std_mm for p in est.parts if p.conf >= min_conf},
                     "yaw_std_deg": {p.name: p.yaw_std_deg for p in est.parts if p.conf >= min_conf},
-                    "fixture_ok": est.fixture_ok, "fixture_inliers": est.fixture_inliers, "side": est.side_info}
+                    "fixture_ok": est.fixture_ok, "fixture_inliers": est.fixture_inliers,
+                    "wrist_fixture_ok": est.wrist_fixture_ok, "side": est.side_info}
         return sc

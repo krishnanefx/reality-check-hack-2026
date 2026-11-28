@@ -96,6 +96,7 @@ class TaskPlan:
     source: str = "text"  # text | image | both | text+image
     notes: list[str] = field(default_factory=list)
     ambiguous: list[tuple[str, list[str]]] = field(default_factory=list)  # (what, candidate part ids)
+    missing_parts: bool = False
 
     def key(self) -> frozenset:
         return frozenset((g.part, g.seat, g.on, g.pose) for g in self.goals)
@@ -683,6 +684,7 @@ class _Resolver:
         self.ambiguous: list[tuple[str, list[str]]] = []
         self.penalty = 0.0
         self.used: set[str] = set()
+        self.missing_parts = False
 
     def cands(self, pr: PartRef) -> list[P]:
         pool = self.kit if self.kit else self.parts
@@ -698,6 +700,7 @@ class _Resolver:
     def resolve(self, pr: PartRef, ctx_seat: str = "") -> list[P]:
         c = self.cands(pr)
         if not c:
+            self.missing_parts = True
             self.penalty += 0.4
             self.notes.append(f"no part for {pr.kind}")
             return []
@@ -712,6 +715,7 @@ class _Resolver:
             else:
                 self.penalty += 0.2
                 self.notes.append(f"no M{pr.msize} {pr.kind}")
+                self.missing_parts = True
         multi = pr.plural or pr.quant in {"each", "all"}
         if pr.near and pr.near[1]:
             ref = self.tray_xy if pr.near[1] == "tray" else (0.0, 0.0)
@@ -750,6 +754,7 @@ class _Resolver:
             if pr.count and len(c) != pr.count:
                 self.notes.append(f"said {pr.count}, found {len(c)}")
                 self.penalty += 0.1
+                self.missing_parts |= len(c) < pr.count
             return sorted(c, key=lambda p: (p.shape, p.size))
         if len(c) > 1:
             if ctx_seat:  # a destination that only one candidate fits ("the nut" -> hex_m36)
@@ -922,6 +927,7 @@ def parse(instruction: str, parts, seats) -> TaskPlan:
         conf -= 0.2
     plan = TaskPlan(goals, [], ordered, max(0.0, round(conf, 3)), "text", notes + rs.notes)
     plan.ambiguous = rs.ambiguous
+    plan.missing_parts = rs.missing_parts
     plan.decoys = make_decoys(plan.goals, plist, seats)
     return plan
 
@@ -1134,4 +1140,6 @@ def understand(instruction: str, parts, seats, start_parts=None, goal_parts=None
     if goal_parts is None:
         return t
     ig, ic, inotes = infer_from_goal_scene(start_parts if start_parts is not None else parts, goal_parts, seats)
-    return combine(t, ig, ic, parts, inotes)
+    plan = combine(t, ig, ic, parts, inotes)
+    plan.missing_parts = t.missing_parts
+    return plan

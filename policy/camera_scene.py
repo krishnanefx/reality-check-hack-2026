@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 from dataclasses import dataclass
+from itertools import combinations
 from typing import Mapping, Protocol
 
 import cv2
@@ -13,6 +14,8 @@ from . import controller, geometry, instruction
 from .scene import PartState, SceneState
 
 CAMERAS = ("wrist", "left", "right")
+START_RETRY_STEPS = 3
+REACQUIRE_AFTER_STEPS = 8
 
 
 @dataclass
@@ -67,7 +70,7 @@ class CameraObservationSource:
         q = np.asarray(obs["proprio"]["joint_pos"], float)
         live = _wire_frame(obs["images"], q)
         if self.scene.current is None:
-            return self.scene.start(live, obs["instruction"], _wire_frame(obs["goal"], None))
+            return self.scene.start(live, obs["instruction"], _wire_frame(obs["goal"], None), step=int(obs["step"]))
         return self.scene.update(live, int(obs["step"]), self.kin.fk(q))
 
 
@@ -79,12 +82,12 @@ class CameraScene:
         self.side_cameras = {}
         self.wrist = geometry.WristCameraModel(arm_model)
         self.hand_anchor: tuple | None = None
+        self.last_seen: dict[str, int] = {}
 
-    def _estimate(self, frame: CameraFrame):
-        detections = self.detector.detect(frame)
+    def _estimate(self, detections, joints):
         est = geometry.Estimator(self.arm_model)
-        if frame.joints is not None:
-            est.add_wrist(detections.get("wrist", []), frame.joints, self.sigma)
+        if joints is not None:
+            est.add_wrist(detections.get("wrist", []), joints, self.sigma)
             for name in CAMERAS[1:]:
                 est.add_side(name, detections.get(name, []), self.sigma)
         else:
@@ -93,20 +96,109 @@ class CameraScene:
         result = est.estimate()
         return result, est.scene_state(result, min_conf=self.min_conf)
 
-    def start(self, frame: CameraFrame, text: str, goal: CameraFrame | None = None) -> SceneState:
+    def _set_side_cameras(self, estimate) -> None:
+        self.side_cameras = {name: estimate.cams[i] for i, name in enumerate(CAMERAS) if name != "wrist"}
+
+    def _plan(self, scene: SceneState) -> None:
+        goal_parts = None
+        if self.goal_detections is not None:
+            _, goal_scene = self._estimate(self.goal_detections, None)
+            goal_parts = list(goal_scene.parts.values())
+        self.plan = instruction.understand(self.text, list(scene.parts.values()), scene.seats, goal_parts=goal_parts)
+        scene.goals = self.plan.goals
+        scene.extra["retry_until"] = (self.retry_until if not scene.goals or self.plan.missing_parts
+                                      or not scene.extra["fixture_ok"] else 0)
+
+    def start(self, frame: CameraFrame, text: str, goal: CameraFrame | None = None, *, step: int = 0) -> SceneState:
         if frame.joints is None:
             raise ValueError("start frame needs observed joints for wrist calibration")
-        estimate, scene = self._estimate(frame)
-        self.side_cameras = {name: estimate.cams[i] for i, name in enumerate(CAMERAS) if name != "wrist"}
-        goal_parts = None
-        if goal is not None:
-            _, goal_scene = self._estimate(goal)
-            goal_parts = list(goal_scene.parts.values())
-        self.plan = instruction.understand(text, list(scene.parts.values()), scene.seats, goal_parts=goal_parts)
-        scene.goals = self.plan.goals
+        estimate, scene = self._estimate(self.detector.detect(frame), frame.joints)
+        self._set_side_cameras(estimate)
+        self.text = text
+        self.retry_until = step + START_RETRY_STEPS
+        self.goal_detections = None if goal is None else self.detector.detect(goal)
+        scene.step = step
+        self._plan(scene)
         self.current = scene
         self.hand_anchor = None
+        self.last_seen = {name: step for name in scene.parts}
         return scene
+
+    def _refresh_initial_scene(self, scene: SceneState, detections, joints, step: int) -> SceneState:
+        estimate, latest = self._estimate(detections, joints)
+        if estimate.wrist_fixture_ok or not scene.extra["fixture_ok"]:
+            self._set_side_cameras(estimate)
+            scene = SceneState(dict(scene.parts), latest.seats, scene.goals, scene.step,
+                               {**scene.extra, **{k: latest.extra[k] for k in
+                                  ("fixture_ok", "wrist_fixture_ok", "fixture_inliers", "side")}})
+        if not (0 < scene.extra["retry_until"] and step <= scene.extra["retry_until"]):
+            return scene
+        parts = dict(scene.parts)
+        confidence = dict(scene.extra["conf"])
+        for p in latest.parts.values():
+            near = [old for old in parts.values() if old.spec.shape == p.spec.shape
+                    and np.linalg.norm(old.pos - p.pos) < .04]
+            if near:
+                prev = min(near, key=lambda old: np.linalg.norm(old.pos - p.pos))
+                if p.spec == prev.spec or latest.extra["conf"][p.name] <= confidence.get(prev.name, 0.):
+                    continue
+                del parts[prev.name]
+                confidence.pop(prev.name, None)
+            k = 0
+            while (name := f"{p.spec.part_id}#{k}") in parts:
+                k += 1
+            parts[name] = PartState(name, p.spec, p.pos, p.R)
+            confidence[name] = latest.extra["conf"][p.name]
+            self.last_seen[name] = step
+        scene = SceneState(parts, scene.seats, scene.goals, scene.step, {**scene.extra, "conf": confidence})
+        self._plan(scene)
+        return scene
+
+    def _reacquire(self, part: PartState, views) -> geometry.PartFit | None:
+        # Seed the fit from the intersection of two independently observed centre rays.
+        def centre_ray(view):
+            cam, d, _ = view
+            ray = cam.rays(np.array([d.kps["centre"][:2]]))[0]
+            return ray / np.linalg.norm(ray)
+
+        fits = []
+        for a, b in combinations(views, 2):
+            ca, da, _ = a
+            cb, db, _ = b
+            if ca is cb:
+                continue
+            ra, rb = centre_ray(a), centre_ray(b)
+            if np.linalg.norm(np.cross(ra, rb)) < .15:
+                continue
+            depths = np.linalg.lstsq(np.column_stack((ra, -rb)), cb.pos - ca.pos, rcond=None)[0]
+            pa, pb = ca.pos + depths[0] * ra, cb.pos + depths[1] * rb
+            pos = (pa + pb) / 2
+            if min(depths) <= 0 or np.linalg.norm(pa - pb) > .025 or not -.01 <= pos[2] <= .7:
+                continue
+            pair = [a, b]
+            for cam, options in self._group_views(views).items():
+                if cam in (id(ca), id(cb)):
+                    continue
+                supporting = [v for v in options if geometry.ray_point_distance(v[0], v[1].kps["centre"][:2], pos) < .018]
+                if len(supporting) == 1:
+                    pair.extend(supporting)
+            fit = geometry.update_part(part, (pos, part.R), pair)
+            if (fit is not None and fit.n_obs >= 4 and fit.n_views >= 2 and fit.rms_px < 4.
+                    and np.linalg.norm(fit.pos - pos) < .04):
+                fits.append(fit)
+        if not fits:
+            return None
+        best = min(fits, key=lambda f: (-f.n_views, f.cost / f.n_obs))
+        if any(f.n_views == best.n_views and np.linalg.norm(f.pos - best.pos) > .05 for f in fits):
+            return None  # ambiguous identity; wait for another observation
+        return best
+
+    @staticmethod
+    def _group_views(views):
+        grouped = {}
+        for view in views:
+            grouped.setdefault(id(view[0]), []).append(view)
+        return grouped
 
     def update(self, frame: CameraFrame, step: int, hand: tuple | None = None) -> SceneState:
         if self.current is None:
@@ -115,6 +207,11 @@ class CameraScene:
             raise ValueError("live frame needs observed joints for wrist calibration")
         scene = self.current
         detections = self.detector.detect(frame)
+        fx_views = {name for name, ds in detections.items() if any(d.cls == "fixture" for d in ds)}
+        if ((0 < scene.extra["retry_until"] and step <= scene.extra["retry_until"])
+                or (not scene.extra["wrist_fixture_ok"]
+                    and ("wrist" in fx_views or (not scene.extra["fixture_ok"] and {"left", "right"} <= fx_views)))):
+            scene = self._refresh_initial_scene(scene, detections, frame.joints, step)
         cams = {"wrist": self.wrist.at(frame.joints), **self.side_cameras}
         tracked = list(scene.parts.values())
         # Use the last observed pose for stationary parts. The hand-relative pose is only a
@@ -151,11 +248,28 @@ class CameraScene:
                     views[i].append((cam, dets[j], self.sigma * (1. if name == "wrist" else 1.5)))
         parts = dict(scene.parts)
         observed = set()
+        used = set()
         for p, seed, obs in zip(tracked, seeds, views):
             fit = geometry.update_part(p, seed, obs)
             if fit is not None:
                 parts[p.name] = PartState(p.name, p.spec, fit.pos, fit.R)
                 observed.add(p.name)
+                used.update(id(d) for _, d, _ in obs)
+        for p in tracked:
+            if p.name in observed or step - self.last_seen[p.name] < REACQUIRE_AFTER_STEPS:
+                continue
+            if any(other.name != p.name and other.spec == p.spec and other.name not in observed for other in tracked):
+                continue  # two missing same-class parts cannot be identified by geometry alone
+            candidates = [(cam, d, self.sigma * (1. if name == "wrist" else 1.5))
+                          for name, cam in cams.items() for d in detections.get(name, [])
+                          if d.cls == p.spec.part_id and d.conf >= .3 and
+                          d.kps.get("centre", (0, 0, 0))[2] >= .4 and id(d) not in used]
+            fit = self._reacquire(p, candidates)
+            if fit is not None:
+                parts[p.name] = PartState(p.name, p.spec, fit.pos, fit.R)
+                observed.add(p.name)
+        for name in observed:
+            self.last_seen[name] = step
         if hand is not None:
             near = [p for p in parts.values() if p.name in observed and np.linalg.norm(p.pos - hand[0]) < .085]
             if near:

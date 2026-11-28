@@ -6,6 +6,7 @@ It drives a `World`:
     world.q                  measured joint positions (6,)
     world.gripper            measured gripper opening, 0 closed .. 1 open
     world.scene              SceneState for the current step (true state, or perceived)
+    world.look()             optional refresh of camera observations after a motion phase
     world.step(dq, grip)     send one action; False when the episode is over
 
 The planning is the expert from expert/scripted.py (see expert/README.md for how each grasp works). Needs
@@ -277,6 +278,10 @@ class Expert:
         kinds: list[str] = []
         try:
             scene = self.sc
+            while scene.step < scene.extra.get("retry_until", 0):
+                if not self.w.step(np.zeros(NJ), self.w.gripper):
+                    return kinds
+                scene = self.sc
             self._standing_base_start_xy = {
                 goal.on: scene.part_pose(goal.on)[0][:2]
                 for goal in scene.goals if not goal.seat and goal.on in scene.parts
@@ -545,6 +550,9 @@ class Expert:
     def _go(self, *args, **kw) -> None:
         if not self.move(*args, **kw):
             raise EpisodeOver
+        look = getattr(self.w, "look", None)
+        if look is not None:
+            look()
 
     def look_at_nut(self, planned_yaw: float) -> float | None:
         from .perception import fit_flat_nut_yaw

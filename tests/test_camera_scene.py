@@ -8,7 +8,7 @@ import numpy as np
 
 from policy import geometry as G
 from policy.camera_scene import CAMERAS, CameraFrame, CameraScene
-from policy.fixture_geom import FixturePose, NOMINAL_XY, NOMINAL_YAW, fixture_points
+from policy.fixture_geom import FixturePose, NOMINAL_XY, NOMINAL_YAW, fixture_points, seats_for
 from policy.scene import PartState
 from tools.eval_geometry import LEVELS, corrupt_dets
 
@@ -70,6 +70,50 @@ def test_fit_fixture_requires_separated_keypoints():
     points = {"seat_bore_m16": fixture_points(pose, G.FIXTURE_LOCAL["seat_bore_m16"][None])[0]}
     view = G.View("left", cam, [_detect(cam, "fixture", points)], True)
     assert not G.fit_fixture([view, view, view]).ok
+
+
+def test_displaced_nut_reacquired_only_with_multiple_views():
+    detector = ImageDetector()
+    source = _camera_scene(detector)
+    spec = G.KIT["nut_m30"]
+    origin = np.array([.51, -.16, spec.thickness / 2])
+    displaced = origin + [.25, 0., 0.]
+    cams = {name: G.side_nominal(name) for name in ("left", "right")}
+    cams["wrist"] = source.wrist.at(np.zeros(6))
+    pose = FixturePose(*NOMINAL_XY, NOMINAL_YAW)
+    fixture = {k: fixture_points(pose, v[None])[0] for k, v in G.FIXTURE_LOCAL.items()}
+
+    def nut(cam, pos):
+        return _detect(cam, spec.part_id, {k: pos + v for k, v in G.nut_body_points(spec).items()}, "flat")
+
+    detector.scenes[0] = {name: [_detect(cam, "fixture", fixture), nut(cam, origin)] for name, cam in cams.items()}
+    detector.scenes[1] = {}
+    detector.scenes[2] = {"wrist": [nut(cams["wrist"], displaced)]}
+    detector.scenes[3] = {name: [nut(cam, displaced)] for name, cam in cams.items()}
+    start = source.start(_frame(0), "Move the nut to the tray.")
+    name = start.goals[0].part
+    assert source.update(_frame(1), 10).extra["observed"] == []
+    assert source.update(_frame(2), 20).extra["observed"] == []
+    found = source.update(_frame(3), 30)
+    assert found.extra["observed"] == [name] and found.goals == start.goals
+    np.testing.assert_allclose(found.parts[name].pos, displaced, atol=.003)
+
+
+def test_fixture_fit_uses_both_sides_or_recovers_on_a_later_wrist_frame():
+    detector = ImageDetector()
+    source = _camera_scene(detector)
+    pose = FixturePose(NOMINAL_XY[0] + .035, NOMINAL_XY[1] - .02, NOMINAL_YAW + .16)
+    points = {k: fixture_points(pose, v[None])[0] for k, v in G.FIXTURE_LOCAL.items()}
+    detector.scenes[0] = {name: [_detect(G.side_nominal(name), "fixture", points)] for name in ("left", "right")}
+    detector.scenes[1] = {"left": detector.scenes[0]["left"]}
+    detector.scenes[2] = {"wrist": [_detect(source.wrist.at(np.zeros(6)), "fixture", points)]}
+    side_fit = source.start(_frame(0), "Move the bolt to the tray.")
+    assert side_fit.extra["fixture_ok"] and not side_fit.extra["wrist_fixture_ok"]
+    np.testing.assert_allclose(side_fit.seats["tray"].xy, seats_for(pose)["tray"].xy, atol=.002)
+    assert not source.start(_frame(1), "Move the bolt to the tray.").extra["fixture_ok"]
+    wrist_fit = source.update(_frame(2), 1)
+    assert wrist_fit.extra["wrist_fixture_ok"]
+    np.testing.assert_allclose(wrist_fit.seats["tray"].xy, seats_for(pose)["tray"].xy, atol=.002)
 
 
 def test_unconstrained_bolt_fit_recovers_airborne_position_and_axis():
