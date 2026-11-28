@@ -677,7 +677,13 @@ try:
         if proc.poll() is not None:
             out = proc.stdout.read() if proc.stdout else ""
             raise SystemExit(f"server exited during load ({proc.returncode}): {out[-600:]}")
-        st, body, _ = req("GET", "/readyz")
+        try:
+            st, body, _ = req("GET", "/readyz")
+        except OSError as exc:
+            if time.monotonic() > deadline:
+                raise SystemExit(f"timeout waiting for /readyz: {exc}")
+            time.sleep(0.1)
+            continue
         if body.get("ready"):
             if st != 200 or body.get("contract") != "v0" or body.get("schema_version") != 3:
                 raise SystemExit(f"/readyz contract mismatch: HTTP {st} {body}")
@@ -689,7 +695,9 @@ try:
             except subprocess.TimeoutExpired:
                 proc.kill()
                 out, _ = proc.communicate()
-            raise SystemExit(f"/readyz failed: {body} | log: {out.strip()[-400:]}")
+            err_lines = [ln.strip() for ln in out.splitlines() if any(k in ln for k in ("Error:", "Exception:", "Errno"))]
+            cause = err_lines[-1] if err_lines else (out.strip().splitlines()[-1] if out.strip() else "")
+            raise SystemExit(f"/readyz failed ({body.get('error_code')}): {body.get('error')} | {cause[:250]}")
         if time.monotonic() > deadline:
             raise SystemExit(f"timeout waiting for /readyz: {body}")
         time.sleep(0.1)
@@ -840,7 +848,7 @@ def audit_docker_offline(
             last_line = (st.stdout.strip().splitlines() or [""])[-1]
             ok_st = st.returncode == 0 and last_line == "RO_SMOKE_PASS"
             detail = "rc_runtime /healthz, /readyz, /act passed on /submission:ro" if ok_st else (
-                (st.stderr.strip() or st.stdout.strip())[-300:]
+                (st.stderr.strip() or st.stdout.strip())[-600:]
             )
             results.append(CheckResult("docker", "PASS" if ok_st else "FAIL", "ro_smoke_test", detail))
         else:
