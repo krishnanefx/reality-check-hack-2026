@@ -17,12 +17,14 @@ def test_move_stops_when_joint_target_cannot_converge():
     expert = Expert.__new__(Expert)
     expert.params = DEFAULT_PARAMS
     expert.w = SimpleNamespace(target=np.zeros(NJ), step=step)
-    expert.kin = SimpleNamespace(ik=lambda q, pos, R: np.ones(NJ))
+    expert.kin = SimpleNamespace(ik=lambda q, pos, R: np.ones(NJ),
+                                 safe_step=lambda q, dq: np.zeros(NJ))
     expert.cmd, expert.R = np.zeros(3), np.eye(3)
     expert.held = None
     with pytest.raises(Stuck):
         expert.move(expert.cmd, expert.R, 0.)
-    assert 0 < len(actions) < 300
+    assert len(actions) == 601
+    np.testing.assert_array_equal([dq for dq, _ in actions], np.zeros((601, NJ)))
 
 
 def test_controller_relooks_after_each_completed_motion_phase():
