@@ -185,13 +185,24 @@ def _metrics_tail(path: Path, n: int = 12) -> list[dict]:
 
 @app.function(image=train_image, gpu=f"{GPU_TYPE}:{GPUS}", cpu=32.0, memory=256 * 1024, timeout=24 * 3600,
               volumes={"/flux": flux}, secrets=[hf_secret], retries=modal.Retries(max_retries=1, initial_delay=30.0))
-def train(run: str, config: str = "flux/ur12e_train.json", steps: int | None = None, tag: str = "") -> list:
+def train(run: str, config: str = "flux/ur12e_train.json", steps: int | None = None, tag: str = "",
+          init: str = "") -> list:
+    """`init`: start from /flux/init/<init>/dit.safetensors (a finished run's export, heads included; see
+    make_init) with a fresh optimizer and a short warm-up: how a run continues on a new dataset, since the
+    trainer refuses to resume across a data change."""
     from flux import resolve_config
 
     base = resolve_config.load(Path("/opt/repo") / config)
     manifest = json.loads(Path(f"/flux/index/{run}/manifest.json").read_text())
     resolved = resolve_config.resolve(base, run, steps=steps, tag=tag, world_size=GPUS,
                                       n_train_episodes=manifest["counts"]["train_episodes"])
+    if init:
+        n = int(resolved["steps"])
+        resolved["policy"]["trunk_weights"] = f"/flux/init/{init}/dit.safetensors"
+        resolved["frozen_steps"] = 0
+        resolved["trunk_warmup_steps"] = resolved["heads_warmup_steps"] = max(1, n // 30)
+        resolved["cooldown_start"] = int(n * 0.8)
+        resolved["cooldown_steps"] = n - resolved["cooldown_start"]
     for key in ("trunk_weights", "video_vae_id"):
         if not Path(resolved["policy"][key]).exists():
             raise FileNotFoundError(f"{resolved['policy'][key]} missing; run --step download first")
@@ -241,6 +252,23 @@ def _licence_files(dest: Path) -> None:
         "(UR12e + Robotiq 2F-140, wrist/left/right cameras, 20 Hz joint control). Loaded by "
         "`rcpolicy/flux_policy.py` from this folder mounted at `/weights`. Non-commercial research use under "
         "the FLUX Kommunity License (LICENSE.md); see NOTICE.md.\n")
+
+
+@app.function(image=train_image, cpu=8.0, memory=128 * 1024, timeout=3600, volumes={"/flux": flux})
+def make_init(export_name: str) -> dict:
+    """/flux/exports/<name>/policy/model.safetensors (policy keys `dit.*`) -> /flux/init/<name>/dit.safetensors
+    (bare DiT keys, as a trunk file), the starting weights of a continuation run (train --init <name>)."""
+    from safetensors.torch import load_file, save_file
+
+    sd = load_file(f"/flux/exports/{export_name}/policy/model.safetensors")
+    dit = {k[len("dit."):]: v.contiguous() for k, v in sd.items() if k.startswith("dit.")}
+    out = Path(f"/flux/init/{export_name}")
+    out.mkdir(parents=True, exist_ok=True)
+    save_file(dit, str(out / "dit.safetensors"))
+    flux.commit()
+    res = {"keys": len(dit), "skipped": len(sd) - len(dit), "path": str(out / "dit.safetensors")}
+    print(json.dumps(res), flush=True)
+    return res
 
 
 @app.function(image=train_image, cpu=8.0, memory=128 * 1024, timeout=2 * 3600, volumes={"/flux": flux})
@@ -307,7 +335,7 @@ def upload(run: str, tag: str = "", repo: str = HF_REPO, branch: str = "main", c
 @app.local_entrypoint()
 def main(step: str, run: str = "v1", val_episodes: int = 40, rebuild: bool = False,
          config: str = "flux/ur12e_train.json", steps: int = 0, tag: str = "", ckpt_step: int = 0,
-         profile: str = "ema_0p10", name: str = "", sources: str = "", weights: str = ""):
+         profile: str = "ema_0p10", name: str = "", sources: str = "", weights: str = "", init: str = ""):
     if step == "download":
         download_base.remote()
     elif step == "index":
@@ -317,7 +345,9 @@ def main(step: str, run: str = "v1", val_episodes: int = 40, rebuild: bool = Fal
     elif step == "merge":  # merge + index one run's shards now, to be a ds:<run> source later
         build_index.remote(run, val_episodes, rebuild, "action.target", name, sources, weights)
     elif step == "train":
-        train.remote(run, config, steps or None, tag)
+        train.remote(run, config, steps or None, tag, init)
+    elif step == "make-init":  # --run <export name, e.g. s1>
+        make_init.remote(run)
     elif step == "export":
         export.remote(run, ckpt_step or None, profile, tag)
     elif step == "hub-check":
