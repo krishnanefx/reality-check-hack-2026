@@ -821,7 +821,10 @@ class Expert:
                 continue
             p = self.part(n)
             if p.shape == "bolt":
-                r_other = 0.5 * (p.length if abs(Rp[2, 0]) < 0.6 else p.across_flats * 1.15)
+                horiz_proj = math.hypot(float(Rp[0, 0]), float(Rp[1, 0]))
+                half_len = max(abs(p.tip_x), abs(p.head_local_x) + 0.5 * p.head_height)
+                r_other = max(half_len * horiz_proj + 0.5 * p.diameter,
+                              0.5 * p.across_flats * 1.15)
             elif p.shape == "nut":
                 r_other = 0.5 * p.across_flats * 1.15
             else:
