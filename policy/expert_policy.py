@@ -3,6 +3,8 @@
 The controller is a blocking loop ("move here, then check, then move there"). It runs in its own thread
 per episode, against `_PolicyWorld`: each `world.step()` hands one action to the waiting /act call and then
 blocks until the next observation arrives. So the planning code needs no changes to run as a policy.
+Each request queues wall-time and budget telemetry without waiting on the log sink. A timed-out or
+failed controller is retired for that repetition; the policy holds its joint and gripper targets.
 
 Where the scene comes from (`SceneSource`):
   - oracle (local practice only): RC_ORACLE_URL=http://127.0.0.1:8091 reads the true scene from
@@ -18,8 +20,10 @@ import json
 import os
 import queue
 import threading
+import time
 import traceback
 import urllib.request
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -30,12 +34,43 @@ from rc_sdk.policy import Policy
 from . import controller
 from .scene import SceneState
 
-ACTION_TIMEOUT_S = 30.0
+# Leave room in the judge's 60 s cumulative /act budget for work outside Policy.act.
+ACT_BUDGET_S = 55.0
+ACTION_TIMEOUT_S = 1.0
+WORKER_EXIT_GRACE_S = 0.01
+ACT_LOG_QUEUE_SIZE = 128
 _STOP = object()
 
 
 def weights_dir() -> Path:
     return Path(os.environ.get("RC_WEIGHTS_DIR") or "/weights")
+
+
+class _ActLog:
+    def __init__(self) -> None:
+        self.pending: queue.Queue[str | Exception] = queue.Queue(maxsize=ACT_LOG_QUEUE_SIZE)
+        threading.Thread(target=self._drain, daemon=True, name="expert-act-log").start()
+
+    def emit(self, record: str | Exception) -> None:
+        try:
+            self.pending.put_nowait(record)
+        except queue.Full:
+            pass  # Dropping telemetry is safer than blocking an action reply.
+
+    @staticmethod
+    def _write(record: str | Exception) -> None:
+        if isinstance(record, Exception):
+            record = "".join(traceback.format_exception(record)).rstrip()
+        # A blocked daemon must not hold Python's buffered stderr lock during shutdown.
+        os.write(2, (record + "\n").encode("utf-8", errors="backslashreplace"))
+
+    def _drain(self) -> None:
+        while True:
+            record = self.pending.get()
+            try:
+                self._write(record)
+            except (OSError, ValueError):
+                pass
 
 
 class OracleSource:
@@ -44,30 +79,43 @@ class OracleSource:
     def __init__(self, url: str) -> None:
         self.url = url.rstrip("/") + "/state"
 
-    def __call__(self, obs: dict) -> SceneState:
+    def __call__(self, obs: dict, *, stopped: threading.Event, deadline: float) -> SceneState:
         last = None
         for _ in range(50):
-            with urllib.request.urlopen(self.url, timeout=5) as r:
-                d = json.load(r)
+            remaining = deadline - time.monotonic()
+            if stopped.is_set() or remaining <= 0:
+                raise controller.EpisodeOver
+            try:
+                with urllib.request.urlopen(self.url, timeout=remaining) as r:
+                    d = json.load(r)
+            except OSError:
+                if stopped.is_set() or time.monotonic() >= deadline:
+                    raise controller.EpisodeOver from None
+                raise
+            if stopped.is_set() or time.monotonic() >= deadline:
+                raise controller.EpisodeOver
             last = d
             if d["step"] == obs["step"]:
                 return SceneState.from_dict(d["scene"])
         raise RuntimeError(f"oracle at step {last and last['step']}, observation at step {obs['step']}")
 
 
+class _InvalidAction(ValueError):
+    pass
+
+
 class _PolicyWorld:
     """`controller.Expert`'s world inside the policy: joint state from the observation, commanded target
     tracked from the deltas we send (the engine integrates them the same way), scene from `source`."""
 
-    def __init__(self, model, tip: int, source, first_obs: dict) -> None:
+    def __init__(self, model, tip: int, source, first: tuple[dict, float], obs_q, act_q, stopped) -> None:
         self.model, self.tip, self.source = model, tip, source
         self.lo, self.hi = model.actuator_ctrlrange[:controller.NJ].T.copy()
-        self.obs = first_obs
-        q = np.array(first_obs["proprio"]["joint_pos"], float)
+        self.obs, self.deadline = first
+        q = np.array(self.obs["proprio"]["joint_pos"], float)
         # The engine starts its target at the home pose; mid-episode, the measured joints are the best guess.
         self.target = (controller.HOME_Q.copy() if np.abs(q - controller.HOME_Q).max() < 0.02 else q)
-        self.obs_q: queue.Queue = queue.Queue()
-        self.act_q: queue.Queue = queue.Queue()
+        self.obs_q, self.act_q, self.stopped = obs_q, act_q, stopped
         self._scene: SceneState | None = None
         self._scene_step = -1
 
@@ -81,54 +129,84 @@ class _PolicyWorld:
 
     @property
     def scene(self) -> SceneState:
+        if self.stopped.is_set():
+            raise controller.EpisodeOver
         if self._scene_step != self.obs["step"]:
-            self._scene = self.source(self.obs)
+            if isinstance(self.source, OracleSource):
+                self._scene = self.source(self.obs, stopped=self.stopped, deadline=self.deadline)
+            else:
+                self._scene = self.source(self.obs)
             self._scene.step = int(self.obs["step"])
             self._scene_step = self.obs["step"]
         return self._scene
 
     def step(self, dq: np.ndarray, grip: float) -> bool:
-        dq = np.clip(np.asarray(dq, float), -controller.STEP_CLAMP, controller.STEP_CLAMP)
-        self.target = np.clip(self.target + dq, self.lo, self.hi)
-        self.act_q.put((dq, float(grip)))
-        nxt = self.obs_q.get()
-        if nxt is _STOP:
+        if self.stopped.is_set():
             raise controller.EpisodeOver
-        self.obs = nxt
+        dq, grip = np.asarray(dq, float), float(grip)
+        if dq.shape != (controller.NJ,) or not np.isfinite(dq).all() or not 0.0 <= grip <= 1.0:
+            raise _InvalidAction("expected six finite joint deltas and a gripper target in [0, 1]")
+        dq = np.clip(dq, -controller.STEP_CLAMP, controller.STEP_CLAMP)
+        self.target = np.clip(self.target + dq, self.lo, self.hi)
+        self.act_q.put((dq, grip))
+        nxt = self.obs_q.get()
+        if nxt is _STOP or self.stopped.is_set():
+            raise controller.EpisodeOver
+        self.obs, self.deadline = nxt
         return True
 
 
-class _Episode:
-    def __init__(self, model, tip, source, obs: dict) -> None:
-        self.id = obs["episode_id"]
-        self.world = _PolicyWorld(model, tip, source, obs)
-        self.done = False
-        self.hold_grip = controller.OPEN
-        self.cache: dict[int, dict] = {}
-        self.thread = threading.Thread(target=self._run, daemon=True, name=f"expert-{self.id}")
+class _ControllerWorker:
+    def __init__(self, model, tip, source, obs: dict, deadline: float, log: _ActLog) -> None:
+        self.obs_q: queue.Queue = queue.Queue()
+        self.act_q: queue.Queue = queue.Queue()
+        self.log = log
+        self.stopped = threading.Event()
+        self.failure = "controller_stopped"
+        self.first = True
+        self.thread = threading.Thread(target=self._run, args=(model, tip, source, (obs, deadline)),
+                                       daemon=True, name=f"expert-{obs['episode_id']}")
         self.thread.start()
 
-    def _run(self) -> None:
-        ex = controller.Expert(self.world)
+    def _run(self, model, tip, source, first: tuple[dict, float]) -> None:
         try:
-            ex.run()
-        except Exception:  # never kill the server: hold still for the rest of the episode
-            traceback.print_exc()
-        self.hold_grip = ex.free_g
-        self.done = True
-        self.world.act_q.put(None)  # wake a waiting /act
+            world = _PolicyWorld(model, tip, source, first, self.obs_q, self.act_q, self.stopped)
+            controller.Expert(world).run()
+        except controller.EpisodeOver:
+            pass
+        except _InvalidAction:
+            self.failure = "invalid_action"
+        except Exception as exc:
+            self.failure = "controller_error"
+            self.log.emit(exc)
+        finally:
+            self.act_q.put(None)
 
-    def next_action(self, obs: dict) -> tuple[np.ndarray, float]:
-        if obs["step"] != self.world.obs["step"] and not self.done:
-            self.world.obs_q.put(obs)
-        if not self.done:
-            got = self.world.act_q.get(timeout=ACTION_TIMEOUT_S)
-            if got is not None:
-                return got
-        return np.zeros(controller.NJ), self.hold_grip
+    def next_action(self, obs: dict, deadline: float) -> tuple[np.ndarray, float] | None:
+        if not self.first:
+            self.obs_q.put((obs, deadline))
+        self.first = False
+        return self.act_q.get(timeout=max(0.0, deadline - time.monotonic()))
 
     def stop(self) -> None:
-        self.world.obs_q.put(_STOP)
+        if not self.stopped.is_set():
+            self.stopped.set()
+            self.obs_q.put(_STOP)
+
+
+@dataclass
+class _Episode:
+    cache: dict[int, dict] = field(default_factory=dict)
+    spent_s: float = 0.0
+    grip: float | None = None
+    stopped: str | None = None
+    last_step: int = -1
+
+    def hold(self, obs: dict) -> dict:
+        # Keep the previous command (including an inside grasp), not the controller's release setting.
+        if self.grip is None:
+            self.grip = float(obs["proprio"]["gripper"])
+        return {"type": "joint_delta", "values": [0.0] * controller.NJ, "gripper": self.grip}
 
 
 class ExpertPolicy(Policy):
@@ -144,24 +222,79 @@ class ExpertPolicy(Policy):
         if not url:
             raise RuntimeError("no scene source: set RC_ORACLE_URL (local oracle); perception is not built yet")
         self.source = OracleSource(url)
-        self.episode: _Episode | None = None
+        self.episodes: dict[str, _Episode] = {}
+        self.active_id: str | None = None
+        self.worker: _ControllerWorker | None = None
         self.lock = threading.Lock()
         # Warm up the IK once so the first /act is not slow.
         controller.Kinematics(self.model, self.tip).ik(controller.HOME_Q, np.array([0.6, 0.0, 0.2]),
                                                        controller.rot_down(0.0))
+        self.log = _ActLog()
         print(f"[expert_policy] loaded {path}; scene source: oracle {url}", flush=True)
 
+    def _new_action(self, ep: _Episode, obs: dict, start: float) -> tuple[dict, str]:
+        if ep.stopped is not None:
+            return ep.hold(obs), ep.stopped
+        step = obs["step"]
+        if step <= ep.last_step:
+            return ep.hold(obs), "out_of_order"
+        ep.last_step = step
+
+        remaining = ACT_BUDGET_S - ep.spent_s
+        deadline = start + min(remaining, ACTION_TIMEOUT_S)
+        expired = "act_budget" if remaining <= ACTION_TIMEOUT_S else "step_timeout"
+        reason = expired
+        if time.monotonic() < deadline:
+            worker = self.worker
+            if worker is not None and worker.stopped.is_set():
+                # Threads cannot interrupt native inference. Do not stack workers or reuse its scene source.
+                if worker.thread.is_alive():
+                    return ep.hold(obs), "worker_busy"
+                worker = self.worker = None
+            try:
+                if worker is None:
+                    worker = self.worker = _ControllerWorker(self.model, self.tip, self.source,
+                                                             obs, deadline, self.log)
+                result = worker.next_action(obs, deadline)
+                if time.monotonic() < deadline:
+                    if result is not None:
+                        dq, ep.grip = result
+                        return {"type": "joint_delta", "values": dq.tolist(), "gripper": ep.grip}, "ok"
+                    reason = worker.failure
+            except queue.Empty:
+                pass
+            except Exception as exc:
+                self.log.emit(exc)
+                reason = "controller_error"
+        ep.stopped = reason
+        if self.worker is not None:
+            self.worker.stop()
+        return ep.hold(obs), reason
+
     def act(self, obs: dict[str, Any]) -> dict[str, Any]:
-        with self.lock:  # one episode at a time; requests are sequential in practice
-            ep = self.episode
-            if ep is None or ep.id != obs["episode_id"]:
-                if ep is not None:
-                    ep.stop()
-                ep = self.episode = _Episode(self.model, self.tip, self.source, obs)
-            step = int(obs["step"])
-            if step in ep.cache:  # a retried request: same answer
-                return ep.cache[step]
-            dq, grip = ep.next_action(obs)
-            action = {"type": "joint_delta", "values": [float(v) for v in dq], "gripper": float(grip)}
-            ep.cache[step] = action
-            return action
+        start = time.monotonic()
+        episode_id, step = obs["episode_id"], obs["step"]
+        with self.lock:  # the engine normally sends the next step only after receiving the previous action
+            ep = self.episodes.get(episode_id)
+            if ep is None:
+                if self.active_id is not None:
+                    previous = self.episodes[self.active_id]
+                    previous.stopped = previous.stopped or "episode_retired"
+                    if self.worker is not None:
+                        self.worker.stop()
+                        wait = max(0.0, start + min(ACT_BUDGET_S, ACTION_TIMEOUT_S) - time.monotonic())
+                        self.worker.thread.join(min(WORKER_EXIT_GRACE_S, wait))
+                self.active_id = episode_id
+                ep = self.episodes[episode_id] = _Episode()
+            if step in ep.cache:
+                action, status = ep.cache[step], "cached"
+            else:
+                action, status = self._new_action(ep, obs, start)
+                ep.cache[step] = action
+            elapsed = time.monotonic() - start
+            ep.spent_s += elapsed
+            total = ep.spent_s
+            self.log.emit(f"[expert_policy] episode={episode_id} step={step} status={status} "
+                          f"act_ms={elapsed * 1000:.3f} total_act_ms={total * 1000:.3f} "
+                          f"remaining_act_ms={max(0.0, ACT_BUDGET_S - total) * 1000:.3f}")
+        return action
