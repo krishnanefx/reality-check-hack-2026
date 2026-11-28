@@ -23,7 +23,7 @@ from __future__ import annotations
 import math
 import os
 import zlib
-from typing import Iterator
+from typing import Callable, Iterator
 
 import mujoco
 import numpy as np
@@ -278,19 +278,25 @@ class Expert:
             self.speed = self.base_speed * float(self.rng.uniform(0.85, 1.25))
         self._gen = self._script()
 
-    def start_recovery(self) -> None:
-        """After a failure: let go, lift, go home, then stop (the caller re-observes and re-plans)."""
+    def start_recovery(self, replan_here: Callable[[], bool] | None = None) -> None:
+        """Let go, lift, then go home unless the caller can re-plan from the lift."""
         self.failed, self.reason, self.done = False, "", False
         self.carry = 1.0
-        self._gen = self._recover()
+        self._gen = self._recover(replan_here)
 
-    def _recover(self) -> Iterator[JointDelta]:
+    def _recover(self, replan_here: Callable[[], bool] | None = None) -> Iterator[JointDelta]:
         yield from self._set_grip(1.0, steps=10)
         p, R = self.tcp()
         try:
             yield from self._move(np.array([p[0], p[1], max(p[2], 0.25)]), R, speed=0.2)
         except ExpertFail:
             pass
+        else:
+            if replan_here is not None:
+                yield from self._hold(6)
+                yield SYNC
+                if replan_here():
+                    return
         home = getattr(self.env, "home_q", None)
         if home is not None:
             yield from self._move_joints(self._home_equivalent(home))

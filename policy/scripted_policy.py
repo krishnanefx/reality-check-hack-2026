@@ -113,7 +113,11 @@ class RCScriptedPolicy(Policy):
         self.expert.reset()
         self._done = False
 
-    def _plan_scene(self, obs: dict, only_unmet: bool = False) -> None:
+    @staticmethod
+    def _goal_key(goals, part_ids):
+        return [(part_ids[g.part], g.seat, part_ids[g.on] if g.on else "", g.pose) for g in goals]
+
+    def _plan_scene(self, obs: dict, only_unmet: bool = False, expected=None) -> bool:
         """Estimate the scene from obs's images, parse the instruction into goals over it."""
         from policy.planner.instructions import ScenePart, parse
 
@@ -123,18 +127,39 @@ class RCScriptedPolicy(Policy):
         w.set_fixture(*scene.fixture)
         _apply_task_size_prior(scene.parts, str(obs.get("task_id", "")))
         parts = [(p.name, p.part_id, p.position, p.rotation) for p in scene.parts]
-        w.set_parts(parts)
         scene_parts = [ScenePart(p.name, p.part_id.split("_")[0], part_size(p.part_id),
                                  (float(p.position[0]), float(p.position[1]))) for p in scene.parts]
         goals = parse(obs.get("instruction", ""), scene_parts, w.seats["tray"].xy)
+        if expected is not None:
+            part_ids = {p.name: p.part_id for p in scene.parts}
+            if self._goal_key(goals, part_ids) != expected:
+                return False
+            types = [p.part_id for p in scene.parts]
+            if any(types.count(pid) != 1 for part, _, on, _ in expected for pid in (part, on) if pid):
+                return False
         # (bolts-first reordering removed: an ordered hidden task phrased without our order words would count no
         # placements; official run #119 lost a hidden-task rep after it went in)
+        w.set_parts(parts)
         if only_unmet:
             goals = [g for g in goals if not self._satisfied(g)]
+        if expected is not None and not goals:
+            return False
         w.task.goals = goals
         self.goals = goals
         print(f"[rc-scripted] episode {obs['episode_id']} step {obs['step']}: {len(scene.parts)} parts, goals "
               f"{[(g.part, g.seat, g.on) for g in goals]}", flush=True)
+        return True
+
+    def _replan_here(self) -> bool:
+        try:
+            part_ids = {name: obj.part.part_id for name, obj in self.world._parts.items()}
+            expected = self._goal_key(self.goals, part_ids)
+            if expected and self._plan_scene(self._last_obs, only_unmet=True, expected=expected):
+                self._phase = "recover_local"
+                return True
+        except Exception as exc:
+            print(f"[rc-scripted] local re-plan failed: {exc}", flush=True)
+        return False
 
     def _satisfied(self, g) -> bool:
         """Does the estimated scene already show this goal met? (Used when re-planning.)"""
@@ -223,6 +248,10 @@ class RCScriptedPolicy(Policy):
         while len(actions) < self.chunk and not self._done:
             a = self.expert.act(sync=True)
             if a is None:
+                if self._phase == "recover_local":
+                    self._phase = "plan"
+                    self.expert.reset()
+                    continue
                 if self._phase == "recover":  # back home: look again and plan what is left
                     self._phase = "plan"
                     try:
@@ -238,10 +267,11 @@ class RCScriptedPolicy(Policy):
                     continue
                 why = self.expert.reason if self.expert.failed else "plan finished but the episode goes on"
                 if self.retries < MAX_RETRIES:
+                    replan_here = self._replan_here if self.expert.failed and self.retries == 0 else None
                     self.retries += 1
                     print(f"[rc-scripted] retry {self.retries}: {why}", flush=True)
                     self.world.held = None
-                    self.expert.start_recovery()
+                    self.expert.start_recovery(replan_here)
                     self._phase = "recover"
                     continue
                 print(f"[rc-scripted] giving up: {why}", flush=True)

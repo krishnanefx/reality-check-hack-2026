@@ -74,6 +74,67 @@ class Oracle:
 PROFILE = {"profile": "public"}
 
 
+def test_recovery_replans_after_fresh_frame_or_returns_home(monkeypatch):
+    from datagen.expert import Expert, SYNC
+
+    expert = Expert(SimpleNamespace(home_q=np.zeros(6)))
+    monkeypatch.setattr(expert, "_set_grip", lambda *a, **kw: iter(["open"]))
+    monkeypatch.setattr(expert, "tcp", lambda: (np.zeros(3), np.eye(3)))
+    monkeypatch.setattr(expert, "_move", lambda *a, **kw: iter(["lift"]))
+    monkeypatch.setattr(expert, "_home_equivalent", lambda q: q)
+    monkeypatch.setattr(expert, "_move_joints", lambda q: iter(["home"]))
+    monkeypatch.setattr(expert, "_hold", lambda n: iter(["hold"] * n))
+
+    frames = []
+    expert.start_recovery(lambda: bool(frames))
+    for item in ("open", "lift", *(["hold"] * 6), SYNC):
+        assert expert.act(sync=True) == item
+    frames.append("fresh")
+    assert expert.act(sync=True) is None
+    expert.start_recovery(lambda: False)
+    assert list(expert._gen) == ["open", "lift", *(["hold"] * 6), SYNC, "home", *(["hold"] * 6), SYNC]
+    expert.start_recovery()
+    assert list(expert._gen) == ["open", "lift", "home", *(["hold"] * 6), SYNC]
+
+
+def test_local_replan_requires_unique_matching_unmet_goals(monkeypatch):
+    from policy.planner.instructions import Goal
+    from policy.scripted_policy import RCScriptedPolicy
+
+    pid = "bolt_m24x70"
+    goal = Goal("old", "tray")
+    policy = RCScriptedPolicy()
+    policy.world = world = SimpleNamespace(
+        _parts={"old": SimpleNamespace(part=SimpleNamespace(part_id=pid))},
+        seats={"tray": SimpleNamespace(xy=(0.0, 0.0))}, task=SimpleNamespace(goals=[goal]),
+        set_fixture=lambda *pose: None, set_parts=lambda parts: None,
+    )
+    policy.goals = [goal]
+    policy._phase = "recover"
+    policy._last_obs = {"episode_id": "test", "step": 50, "proprio": {}, "instruction": ""}
+    part = SimpleNamespace(name="new", part_id=pid, position=np.zeros(3), rotation=np.eye(3))
+    scene = SimpleNamespace(parts=[part], fixture=(0.0, 0.0, 0.0))
+    policy.estimator = SimpleNamespace(estimate=lambda *a: scene)
+    monkeypatch.setattr(policy, "_satisfied", lambda g: False)
+    monkeypatch.setattr("policy.planner.instructions.parse", lambda *a: [])
+    assert not policy._replan_here()
+    assert world.task.goals == [goal]
+
+    new_goal = Goal("new", "tray")
+    monkeypatch.setattr("policy.planner.instructions.parse", lambda *a: [new_goal])
+    scene.parts.append(SimpleNamespace(**{**vars(part), "name": "duplicate"}))
+    assert not policy._replan_here()
+    scene.parts.pop()
+    monkeypatch.setattr(policy, "_satisfied", lambda g: True)
+    assert not policy._replan_here()
+    assert policy._phase == "recover"
+
+    monkeypatch.setattr(policy, "_satisfied", lambda g: False)
+    assert policy._replan_here()
+    assert policy._phase == "recover_local"
+    assert world.task.goals == [new_goal]
+
+
 def run_episode(env, policy, task_id: str, seed: int, max_steps: int = 1200) -> dict:
     from datagen.expert import JointDelta
     raw = env.reset(seed, dict(PROFILE))
