@@ -1,0 +1,73 @@
+# From the independent reviewer's 150 adversarial instructions (source /tmp/rv/c150.txt). Split: md5(text)[0] even -> dev, odd -> held-out.
+# HELD OUT: do not read failures while fixing; report once at the end.
+b16 b24 | b24>bore_m24 | - | - | Insert the M24 bolt into the hole that matches its size.
+b16 b24 b30 | b16>bore_m16 | - | - | Place the M16 bolt into its hole.
+b24 b30 | b24>tray | - | - | Drop the M24 bolt into the tray.
+n24 n36 | n24>tray | - | - | Pick up the M24 nut and place it in the tray.
+b16 b24 b30 | b16>bore_m16 b24>bore_m24 b30>bore_m30 | - | - | Insert the M16, M24 and M30 bolts into their matching holes.
+n24 n30 n36 | n24>hex_m24 n36>hex_m36 | - | - | Seat the M24 nut and the M36 nut in their matching pockets.
+b16 b24 | b24>bore_m24 | - | - | Insert the bolt that is M24 into the hole that is M24.
+b16 b24 | b16>tray | - | - | Put the smaller bolt in the tray.
+b16 b24 | b24>tray | - | - | Put the larger bolt in the tray.
+b24 b30 | b30>bore_m30 | - | - | Insert the longer bolt into its matching hole.
+b16 b24 b30 | b30>tray | - | - | Put the biggest bolt in the tray.
+n24 n30 | n24>hex_m24 | - | - | Seat the smaller nut in its hex pocket.
+n30 n36 | n36>hex_m36 | - | - | Seat the larger nut in its pocket.
+n24 n30 n36 | n30>hex_m30 | - | - | Seat the medium nut in its pocket.
+n24 n30 n36 | n36>tray | - | - | Place the largest nut in the tray.
+b16 b24 b30 | b16>bore_m16 b30>bore_m30 | - | - | Put the smallest and the largest bolt into their matching holes.
+b24 b30 n30 n36 | b24>bore_m24 n36>hex_m36 | - | - | Insert the smaller bolt into its hole and seat the larger nut in its pocket.
+b24 b30 | b24>tray | - | - | Place the shorter of the two bolts in the tray.
+b24 b30 | b30>bore_m30 | - | - | Insert the bigger of the two bolts into its hole.
+n24 n36 | n24>tray | - | - | Put the little nut in the tray.
+b16 b30 | b16>tray | - | - | Drop the thinner bolt in the tray.
+n24 n30 n36 | n24>hex_m24 n36>hex_m36 | - | - | Seat the smallest nut and the largest nut in their pockets.
+b24 b30 | b30>tray | tray=b30 | - | Take the bolt nearer the tray and put it in the tray.
+b24 b30 | b24>bore_m24 | robot=b24 | - | Insert the bolt closer to the robot into its matching hole.
+b16 b30 | b30>tray | robot=b16 | - | Put the bolt farther from the robot in the tray.
+n24 n36 | n24>tray | robot=n24 | - | Put the nut nearest the robot in the tray.
+b24 b30 n30 | b30>bore_m30 n30>hex_m30 | tray=b30 | o | Insert the bolt nearer the tray into its hole, then seat the nut in its pocket.
+b16 b24 b30 | b16>tray | tray=b16 | - | Put the bolt nearest the tray in the tray.
+b24 b30 | b24>tray | tray=b24 | - | Move whichever bolt is closer to the tray into the tray.
+n24 n30 n36 | n30>tray | tray=n30 | - | Put the nut nearest the tray in the tray.
+b24 b30 n24 n36 | b30>bore_m30 n36>hex_m36 | tray=b30 | - | Insert the bolt nearer the tray into its hole and seat the larger nut in its pocket.
+b16 n30 | n30>hex_m30 b16>bore_m16 | - | o | First seat the nut in its pocket, and after that insert the bolt in its hole.
+b16 n30 | b16>bore_m16 n30>hex_m30 | - | o | Before you seat the nut, insert the bolt into its hole.
+b16 n30 | b16>bore_m16 n30>hex_m30 | - | o | Seat the nut in its pocket once the bolt is in its hole.
+b16 n30 | b16>bore_m16 n30>hex_m30 | - | o | Insert the bolt and the nut into their matching hole and pocket, the bolt first.
+b16 b24 | b16>bore_m16 b24>bore_m24 | - | o | Insert the smaller bolt in its hole first, then the larger bolt in its hole.
+b16 b24 | b24>bore_m24 b16>bore_m16 | - | o | Insert the larger bolt first, then the smaller one, each in the hole that matches it.
+b16 b24 | b16>bore_m16 b24>bore_m24 | - | o | Put the larger bolt in its hole after the smaller one.
+b16 b24 | b24>bore_m24 b16>bore_m16 | - | o | Before the smaller bolt goes into its hole, put the larger bolt in its hole.
+b16 b24 b30 | b16>bore_m16 b24>bore_m24 b30>bore_m30 | - | o | Put each bolt in its hole, starting with the smallest and ending with the largest.
+b16 b24 n24 n30 | b16>bore_m16 b24>bore_m24 n24>hex_m24 n30>hex_m30 | - | - | Insert both bolts into their holes, then seat both nuts in their pockets.
+b24 n30 | b24>bore_m24 n30>hex_m30 | - | o | The nut goes into its pocket last, after the bolt goes into its hole.
+b24 n30 | b24>bore_m24 n30>hex_m30 | - | o | First the bolt, then the nut: insert the bolt into the matching hole and seat the nut in the matching pocket.
+b16 b24 | b16>tray b24>tray | - | - | Put both bolts in the tray.
+n24 n30 | n24>hex_m24 n30>hex_m30 | - | - | Seat both nuts in their pockets.
+b16 b24 b30 | b16>tray b24>tray b30>tray | - | - | Move all three bolts to the tray.
+b16 b24 | b16>tray b24>tray | - | - | Drop each of the two bolts into the tray.
+b16 b24 b30 | b16>tray b24>tray | - | - | Put the two smaller bolts in the tray.
+n24 n30 n36 | n30>hex_m30 n36>hex_m36 | - | - | Seat the two larger nuts in their pockets.
+b30 w33 | w33>bore_m30 b30>bore_m30@w33 | - | o | Put the washer on the largest hole, and drop the bolt through the washer.
+b30 w33 | w33>bore_m30 b30>bore_m30@w33 | - | o | Insert the bolt through the washer into the hole, after laying the washer over the hole.
+b30 w33 | w33>^b30 | - | - | Thread the washer onto the bolt.
+b30 w33 | w33>^b30 | - | - | Drop the washer around the bolt so it rests on the head.
+b16 b30 w33 | w33>bore_m30 b30>bore_m30@w33 | - | o | Put the washer over the biggest hole and the bolt through it.
+b30 w33 | w33>bore_m30 b30>bore_m30@w33 | - | o | Lay the washer over the hole that matches the bolt first, then insert the bolt through the washer.
+b30 w33 | w33>bore_m30 b30>bore_m30@w33 | - | o | Place the washer flat on top of the largest hole, then push the bolt through its centre.
+b24 b30 w33 | w33>bore_m30 b30>bore_m30@w33 | - | o | Put the washer over the hole that matches the larger bolt, then drop the larger bolt through it.
+b24 b30 n30 | b24>bore_m24 | - | - | Insert the smaller bolt in its hole. Ignore the nut and the other bolt.
+b24 n30 | n30>hex_m30 | - | - | Seat the nut in its pocket and do not put the bolt anywhere.
+n24 n30 | n30>hex_m30 | - | - | Seat the larger nut in its hex pocket, but not the smaller nut.
+b24 b30 | b24>bore_m24 | - | - | Do not use the larger bolt; insert the smaller one into the hole that matches its size.
+b24 | b24>tray | - | - | Put the bolt into the bin.
+b16 b24 | b16>bore_m16 | - | - | Slot the smaller bolt into its opening.
+b30 | b30>tray | - | - | Lower the bolt into the container.
+n30 | n30>hex_m30 | - | - | Set the hex nut into the hexagonal cavity.
+b24 b30 | b30>tray | - | - | Transfer the bigger bolt into the tray.
+n24 n36 | n24>hex_m24 | - | - | Seat the smaller nut in the slot that fits it.
+b24 b30 | b30>tray | - | - | The longer bolt must end up in the tray.
+b24 b30 | b30>tray | tray=b30 | - | Please pick up the bolt that is closer to the tray, carry it across the table, and drop it into the tray.
+n24 n30 | n24>hex_m24 n30>hex_m30 | - | o | Both nuts need to be seated, the smaller one first, each in the pocket that matches it.
+b16 b30 | b16>tray | - | - | The bolt that is not the longer one is to be dropped into the tray.

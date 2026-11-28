@@ -85,8 +85,8 @@ def synth_scene(item, rng: random.Random):
         for c in rng.sample(CLUTTER, rng.choice([0, 0, 1, 2, 3])):
             sh, sz = c.split("_")
             parts.append(ins.P(c, c, (rng.uniform(0.62, 0.95), rng.uniform(-0.45, 0.25)), sh, int(sz[1:]), False))
-        ok = True
-        if item["near"]:
+        ok = not any(abs(p.xy[0] - 0.594) < 0.16 and abs(p.xy[1] - 0.009) < 0.16 for p in parts)  # off the fixture
+        if ok and item["near"]:
             ref_name, code = item["near"].split("=")
             ref = tray if ref_name == "tray" else np.zeros(2)
             tgt = next(p for p in parts if p.cls == CODES[code])
@@ -125,7 +125,10 @@ def synth_goal_scene(start, goals, seats, noise, rng):
             g.pos = np.array([b.pos[0], b.pos[1], 0.021])
         elif seat == "tray":
             t = seats["tray"]
-            g.pos = np.array([t.xy[0] + 0.02 * k, t.xy[1] + 0.03 * k, 0.06 if pose else 0.012])
+            n_tray = sum(1 for x in goals if x[1] == "tray")
+            slot = sum(1 for x in goals[:k] if x[1] == "tray")  # the engine's slots run along the tray's local y
+            xy = t.world((0.0, -t.half[1] + (slot + 0.5) * 2 * t.half[1] / n_tray))
+            g.pos = np.array([xy[0], xy[1], 0.06 if pose else 0.012])
             g.R = np.array([[0.0, 0, 1.0], [0, 1.0, 0], [-1.0, 0, 0]]) if pose else np.eye(3)
         else:
             s_ = seats[seat]
@@ -153,8 +156,8 @@ def eval_combined_paraphrases(path: Path, noise=0.01, seed=0, label=""):
             start = with_poses(parts, it["goals"])
             goal = synth_goal_scene(start, it["goals"], seats, noise, nrng)
             text_plan = ins.parse(it["text"], start, seats)
-            ig, ic, _ = ins.infer_from_goal_scene(start, goal, seats)
-            plan = ins.combine(text_plan, ig, ic, start)
+            ig, ic, _, matched = ins.infer_with_matches(start, goal, seats)
+            plan = ins.combine(text_plan, ig, ic, start, None, matched)
             tot += 1
             ok += key(plan.goals) == set(it["goals"])
             ok_text += key(text_plan.goals) == set(it["goals"])
@@ -175,7 +178,9 @@ def eval_paraphrases(path: Path, seed=0, reps=3, show=0, label=""):
             good = key(plan.goals) == set(it["goals"])
             if good and it["ordered"]:
                 tot_order += 1
-                exact_order += order_ok(plan.goals, it["goals"])
+                o_ok = order_ok(plan.goals, it["goals"])
+                exact_order += o_ok
+                good = bool(o_ok)  # where the instruction fixes the order, the goal order must match too
             tot += 1
             ok += good
             (confs_ok if good else confs_bad).append(plan.confidence)
@@ -329,10 +334,10 @@ def eval_image(split="val", noise=0.0, show=0, seed=0, combined=False):
         seats = seats_from_labels(lab)
         goal = parts_from_labels(glab, noise, rng)
         truth = set(truth_goals(lab))
-        goals, conf, notes = ins.infer_from_goal_scene(start, goal, seats)
+        goals, conf, notes, matched = ins.infer_with_matches(start, goal, seats)
         if combined:
             text_plan = ins.parse(lab["instruction"], start, seats)
-            plan = ins.combine(text_plan, goals, conf, start)
+            plan = ins.combine(text_plan, goals, conf, start, None, matched)
             goals = plan.goals
             ok_text += key(text_plan.goals) == truth
         good = key(goals) == truth
@@ -368,9 +373,13 @@ if __name__ == "__main__":
     if "paraphrase_blind3" in sets:
         eval_paraphrases(tests / "paraphrases_blind3.txt", show=args.fails, label="paraphrase_blind3")
     if "combined_paraphrase" in sets:
-        for f in ("paraphrases_dev", "paraphrases_heldout", "paraphrases_blind2", "paraphrases_blind3"):
+        for f in ("paraphrases_dev", "paraphrases_heldout", "paraphrases_blind2", "paraphrases_blind3",
+                  "paraphrases_review150_dev", "paraphrases_review150_heldout"):
             for nz in (0.0, 0.01):
                 eval_combined_paraphrases(tests / f"{f}.txt", nz, label=f)
+    for nm in ("review150_dev", "review150_heldout"):
+        if f"paraphrase_{nm}" in sets:
+            eval_paraphrases(tests / f"paraphrases_{nm}.txt", show=args.fails, label=f"paraphrase_{nm}")
     if "image" in sets:
         for nz in (0.0, 0.01, 0.02):
             eval_image(args.split, nz, show=args.fails if nz == 0 else 0)

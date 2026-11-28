@@ -140,6 +140,9 @@ _STACK_PREP = {"onto", "on", "over", "around", "through", "upon", "atop", "above
 _ORDER_WORDS = {"then", "first", "next", "afterwards", "afterward", "finally", "lastly", "followed", "before",
                 "after", "second", "third", "begin", "start", "starting", "last", "once", "later", "subsequently",
                 "initially", "finish", "finishing", "secondly", "thirdly", "firstly"}
+_NEG_TRIG = {"not", "never", "without", "avoid", "avoiding", "ignore", "ignoring", "except", "excluding", "exclude",
+             "skip", "skipping", "untouched"}
+_LEAVE_NEG = {"alone", "untouched", "unmoved", "unchanged", "undisturbed", "be", "out"}
 _FLUSH = {"then", "afterwards", "afterward", "finally", "lastly", "next", "later", "subsequently", ".", ";", "!", "?"}
 _QUANT = {"each": "each", "every": "each", "all": "all", "both": "all", "either": "all", "any": "any"}
 _NUMW = {"two": 2, "three": 3, "four": 4, "2": 2, "3": 3, "4": 4}
@@ -149,7 +152,7 @@ _FILLER = set("""the a an of and or please could you would can will i we want li
  table surface workspace scene board top side end head front back size sized sizes kind kinds type types one ones
  other another remaining rest next same way fits fit fitting suits suit belongs belong goes go sits sit lies lie
  rests rest stays stay finally lastly later left right whichever whatever what how its own made designed intended
- meant for ready needs seated seating position positioned placed located called named labelled labeled marked
+ but yet however while whereas only instead anything something sensible nor neither meant for ready needs seated seating position positioned placed located called named labelled labeled marked
  stamped says reads where's matches matching match matched respectively accordingly accordingly""".split())
 _VERBS = set("""put place insert seat drop move carry take pick lift set bring get fit push slot plug lay lower stand
  slide thread transfer deposit shift leave let grab hold mount install load deliver return hang rest cover balance
@@ -164,8 +167,19 @@ _KNOWN = (set(_KIND) | set(_DEST) | _GENERIC_DEST | _DEST_QUAL | _MIN | _MAX | _
 _TOKEN = re.compile(r"m\d+(?:x\d+)?|\d+\s*mm|'s|[a-z]+(?:-[a-z]+)*|\d+|[,.;!?:]")
 
 
+def _verbish(w: str) -> bool:
+    """An inflected form of a known verb (moving, touched, moves)."""
+    for suf in ("ing", "ed", "es", "s"):
+        if w.endswith(suf) and len(w) > len(suf) + 2:
+            stem = w[: -len(suf)]
+            if stem in _VERBS or stem + "e" in _VERBS or (len(stem) > 2 and stem[-1] == stem[-2] and stem[:-1] in _VERBS):
+                return True
+    return False
+
+
 def tokenize(text: str) -> list[str]:
-    t = text.lower().replace("’", "'").replace("×", "x")
+    t = str(text or "").lower().replace("’", "'").replace("×", "x")
+    t = re.sub(r"n't\b", " not", t)
     t = re.sub(r"\bm\s?(\d{2})\s?x\s?\d+", r"m\1", t)
     t = re.sub(r"\bm\s(\d{2})\b", r"m\1", t)
     t = re.sub(r"\b(\d+)\s*mm\b", r"mm\1", t)
@@ -241,6 +255,9 @@ class _Chunker:
         self.pending_first = ""
         self.orphans: list[PartRef] = []
         self.coprep = False
+        self.neg = False
+        self.negated: list[PartRef] = []
+        self.markers: list[tuple[str, int]] = []
         self.inherited = 0
         self.last_kind = "any"
 
@@ -283,6 +300,17 @@ class _Chunker:
         i = 0
         while i < n:
             w = t[i]
+            if self.neg and (w in {",", ";", ".", "then", "while", "but", "!", "?"} or
+                             (w == "and" and i + 1 < n and (t[i + 1] in _VERBS or _verbish(t[i + 1])))):
+                self.neg = False
+            if w in _NEG_TRIG or (w in {"leave", "keep", "let"} and self._neg_lookahead(i)):
+                self.neg = True
+                self.notes.append("negation: the parts it names are not goals")
+                mods, quant, count, prep = [], "", 0, ""
+                i += 1
+                continue
+            if w == "neither" and False:
+                pass
             if w in _QUANT and w != "any":
                 quant = _QUANT[w]
                 i += 1
@@ -341,6 +369,13 @@ class _Chunker:
                                          "thing", "things"} and self._is_noun_context(i)):
                 pass
             comps = [m[1] for m in mods if m[0] == "comp"]
+            msizes = [m[1] for m in mods if m[0] == "msize"]
+            if w in _KIND and len(set(msizes)) > 1:
+                for ms in dict.fromkeys(msizes):  # "the M16, M24 and M30 bolts"
+                    self._on_part(PartRef(_KIND[w], False, "", 0, msize=ms, pos=i), prep, i + 1)
+                mods, quant, count, prep = [], "", 0, ""
+                i += 1
+                continue
             if w in _KIND and len(set(comps)) > 1:
                 for c in comps:
                     self._on_part(PartRef(_KIND[w], False, "", 0, comp=c, pos=i), prep, i + 1)
@@ -374,7 +409,8 @@ class _Chunker:
             if w in _DEST or w in _GENERIC_DEST:
                 generic = w in _GENERIC_DEST and w not in _DEST
                 if generic and not any(m[0] == "matchq" for m in mods) and not (
-                        i > 0 and t[i - 1] in {"matching", "their", "its", "own", "right", "correct", "proper"}):
+                        i > 0 and t[i - 1] in {"matching", "their", "its", "own", "right", "correct", "proper"}) \
+                        and not (i + 1 < n and t[i + 1] in {"that", "which"} and t[i - 1] in {"the", "a"}):
                     # a verb ("place the nut") or an unrelated word
                     i += 1
                     mods = []
@@ -443,30 +479,39 @@ class _Chunker:
                 quant, count = "", 0
                 i += 1
                 continue
-            if w in _ORDER_WORDS:
-                self.order_words.append(w)
-                if w == "after" and (self.units or self.pending):
-                    self.order_words.append("after_mid")
-                    self._flush(i)
-                    if self.units:
-                        self.units[-1].after_flag = False
-                    self.after_marker = len(self.units)
-                if w in {"before"} and (self.units or self.pending):
-                    self.order_words.append("before_mid")
-                if w == "first" and i > 0 and mods and mods[-1][0] == "comp" or (
-                        w == "first" and self.units and t[i - 1] in _MIN | _MAX):
-                    pass
+            if w in _ORDER_WORDS or w in {"once", "when", "whenever"}:
+                nxt = t[i + 1] if i + 1 < n else ""
                 if w == "first" and i > 0 and t[i - 1] in (_MIN | _MAX):
                     # "smaller first": sorts the unit just built or pending
+                    self.order_words.append(w)
                     direction = "min" if t[i - 1] in _MIN else "max"
                     if self.pending:
                         self.pending_first = direction
                     elif self.units:
                         self.units[-1].first_order = direction
                     mods = [m for m in mods if m[0] != "comp"]
-                if w in _FLUSH:
+                elif w in {"first", "firstly", "initially"} or (w in {"start", "begin", "starting", "beginning"}
+                                                                 and nxt in {"with", "by", "off", ","}):
+                    self.order_words.append("first")
+                    self.markers.append(("front", i))
+                elif w in {"finally", "lastly", "last"} or (w in {"finish", "finishing", "end", "ending", "conclude"}
+                                                           and nxt in {"with", "by"}):
+                    self.order_words.append("finally")
+                    self.markers.append(("back", i))
                     self._flush(i)
-                    prep = ""
+                elif w in {"after", "once", "when", "whenever"} and nxt not in {"that", "this", "which", "all"}:
+                    self.order_words.append(w)
+                    self._flush(i)
+                    self.markers.append(("after", i))
+                elif w == "before":
+                    self.order_words.append(w)
+                    self._flush(i)
+                    self.markers.append(("before", i))
+                else:
+                    self.order_words.append(w)
+                    if w in _FLUSH:
+                        self._flush(i)
+                prep = ""
                 i += 1
                 continue
             if w in _FLUSH:
@@ -478,7 +523,7 @@ class _Chunker:
             if w in {",", ":", "and", "or"} or w in {"&", "plus"}:
                 i += 1
                 continue
-            if w in _VERBS:
+            if w in _VERBS or _verbish(w):
                 mods = []
                 quant, count = "", 0
                 prep = ""
@@ -511,6 +556,19 @@ class _Chunker:
     def _is_noun_context(self, i: int) -> bool:
         return True
 
+    def _neg_lookahead(self, i: int) -> bool:
+        """'leave X alone / where it is', 'keep X out of ...' (but not 'leave X in the tray')."""
+        t = self.t
+        j = i + 1
+        while j < len(t) and t[j] not in {",", ";", ".", "then", "and"}:
+            j += 1
+        seg = t[i + 1:j]
+        if t[i] == "keep":
+            return "out" in seg or "away" in seg
+        if any(x in _LEAVE_NEG for x in seg) or "where" in seg or ("as" in seg and ("is" in seg or "it" in seg)):
+            return True
+        return any(seg[k] == "in" and k + 1 < len(seg) and seg[k + 1] == "place" for k in range(len(seg)))
+
     def _read_near_pre(self, m, pr: PartRef):
         pr.near = (m[1], "")
         return None
@@ -531,6 +589,18 @@ class _Chunker:
                 pr.comp = "min" if t[j] in _MIN else "max"
                 i = j + 1
                 continue
+            if j < n and t[j] == "neither":  # "the bolt that is neither the smallest nor the largest"
+                k, excl = j + 1, set()
+                while k < n and (t[k] in _MIN or t[k] in _MAX or t[k] in {"the", "nor", "a", "an", "one", "bolt", "nut"}):
+                    if t[k] in _MIN:
+                        excl.add("min")
+                    elif t[k] in _MAX:
+                        excl.add("max")
+                    k += 1
+                if excl == {"min", "max"}:
+                    pr.comp = "mid"
+                    i = k
+                    continue
             if j < n and (t[j] in _NEAR_MIN or t[j] in _NEAR_MAX):
                 direction = "min" if t[j] in _NEAR_MIN else "max"
                 i = self._read_near(j + 1, direction, pr)
@@ -605,6 +675,15 @@ class _Chunker:
 
     # -- events
     def _on_part(self, pr: PartRef, prep: str, end: int) -> None:
+        if self.neg:
+            if not pr.pron:
+                self.negated.append(pr)
+            return
+        if prep == "through" and not self.pending and self.units and self.units[-1].target is None \
+                and self.units[-1].dest is not None and not pr.pron:
+            self.units[-1].target = pr  # "put the bolt in the hole through the washer"
+            self.units[-1].target_prep = prep
+            return
         if not pr.pron and pr.kind != "any":
             self.last_kind = pr.kind
         if self.coprep and not pr.pron:
@@ -642,6 +721,8 @@ class _Chunker:
         self.pending.append(pr)
 
     def _on_dest(self, d: DestRef, end: int) -> None:
+        if self.neg:
+            return
         if self.orphans and any(w in {"each", "every", "respectively"} for w in self.t[max(0, d.pos - 4):d.pos]):
             self.pending = self.orphans + self.pending  # "A first, then B, each in its pocket"
             self.orphans = []
@@ -683,6 +764,7 @@ class _Resolver:
         self.ambiguous: list[tuple[str, list[str]]] = []
         self.penalty = 0.0
         self.used: set[str] = set()
+        self.cap = 1.0
 
     def cands(self, pr: PartRef) -> list[P]:
         pool = self.kit if self.kit else self.parts
@@ -721,6 +803,7 @@ class _Resolver:
                 srt = sorted(d)
                 gap = (srt[1] - srt[0]) if pr.near[0] == "min" else (srt[-1] - srt[-2])
                 if gap < 0.03:
+                    self.cap = min(self.cap, 0.5)
                     self.penalty += 0.15
                     self.notes.append("position phrase within 3 cm margin")
                 c = [c[k]]
@@ -739,9 +822,10 @@ class _Resolver:
             elif pr.comp == "max":
                 c = [c[-1]]
             else:
+                if len(c) % 2 == 0:
+                    self.cap = min(self.cap, 0.5)
+                    self.notes.append("'middle' of an even number of parts")
                 c = [c[len(c) // 2]]
-                if len(sorted(c)) != 1:
-                    pass
         elif pr.comp and multi:
             c = sorted(c, key=lambda p: p.size)
             if pr.count and 0 < pr.count < len(c) and pr.comp in {"min", "max"}:
@@ -801,6 +885,7 @@ class _Resolver:
 # --------------------------------------------------------------------------------------------- parse
 def parse(instruction: str, parts, seats) -> TaskPlan:
     """The instruction -> goals over concrete part ids. `parts`: detected parts; `seats`: seat id -> Seat/xy."""
+    instruction = instruction if isinstance(instruction, str) else str(instruction or "")
     plist = [_norm_part(p) for p in parts]
     toks = tokenize(instruction)
     ch = _Chunker(toks)
@@ -814,7 +899,17 @@ def parse(instruction: str, parts, seats) -> TaskPlan:
         return next(p for p in plist if p.id == pid)
 
     prev_subject: list[P] = []
-    for u in ch.units:
+    by_lo = sorted(range(len(ch.units)), key=lambda k: ch.units[k].lo)
+    cut: dict[int, int] = {}
+    for r, k in enumerate(by_lo):
+        u = ch.units[k]
+        if r + 1 < len(by_lo):
+            nxt = ch.units[by_lo[r + 1]].lo
+            bounds = [j for j in range(max(u.hi, u.lo), nxt) if toks[j] in {"and", "then", ",", ";", "."}]
+            cut[k] = bounds[-1] if bounds else nxt
+        else:
+            cut[k] = len(toks)
+    for ui, u in enumerate(ch.units):
         ug: list[Goal] = []
         # destination first, so a "the nut" with several candidates can use it
         subjects: list[P] = []
@@ -859,10 +954,12 @@ def parse(instruction: str, parts, seats) -> TaskPlan:
                 notes.append(f"no destination for {s.id}")
         # a bolt stood in the tray
         if u.dest is not None and u.dest.kind == "tray":
-            window = toks[u.lo:u.hi]
-            # include trailing cue words up to the next unit's start
-            nxt = min([x.lo for x in ch.units if x.lo > u.hi - 1] or [len(toks)])
-            window = toks[max(0, u.lo - 3):nxt]
+            # this unit's own words: from the last boundary before it to the last boundary before the next unit
+            r = by_lo.index(ui)
+            start = max(0, u.lo - 4)
+            if r > 0:
+                start = max(start, cut[by_lo[r - 1]] + 1)
+            window = toks[start:cut[ui]]
             cue = any(w in _POSE for w in window) or "on its head" in " ".join(window) or \
                 "head down" in " ".join(window) or "on end" in " ".join(window) or \
                 any(s.pose for s in u.subjects)
@@ -874,13 +971,16 @@ def parse(instruction: str, parts, seats) -> TaskPlan:
         rs.used |= {x.id for x in subjects}
         prev_subject = subjects or prev_subject
 
-    # "A after B": the units after the word 'after' (mid-sentence) go first
-    ordered_units = unit_goals
-    if "after_mid" in ch.order_words and hasattr(ch, "after_marker"):
-        k = ch.after_marker
-        if 0 < k < len(unit_goals):
-            ordered_units = unit_goals[k:] + unit_goals[:k]
+    # negated parts ("leave the washer alone", "do not touch the larger bolt") are never goals
+    negated: set[str] = set()
+    for nr in ch.negated:
+        negated |= {x.id for x in rs.resolve(nr)}
+    if negated:
+        notes.append(f"negated parts: {sorted(negated)}")
+    # ordering words: "A after B", "before A, B", "start with A", "finally A"
+    ordered_units = [unit_goals[k] for k in _unit_order(ch.units, ch.markers)]
     for ug in ordered_units:
+        ug = [g for g in ug if g.part not in negated]
         for g in ug:
             if any(x.part == g.part for x in goals):
                 notes.append(f"{g.part} has two goals")
@@ -905,7 +1005,12 @@ def parse(instruction: str, parts, seats) -> TaskPlan:
                 goals.insert(goals.index(g), wg)
             ordered_extra = True
 
-    ordered = bool(set(ch.order_words) & (_ORDER_WORDS - {"start"})) or ordered_extra
+    bad_goals = [g for g in goals if not g.seat and not g.on]
+    if bad_goals:  # a goal with no seat is not in the schema
+        goals = [g for g in goals if g.seat or g.on]
+        rs.cap = min(rs.cap, 0.45)
+        notes.append(f"dropped goals with no seat: {[g.part for g in bad_goals]}")
+    ordered = bool(ch.order_words) or ordered_extra
     # confidence
     conf = 0.97
     conf -= min(0.4, 0.05 * ch.unknown)
@@ -920,10 +1025,42 @@ def parse(instruction: str, parts, seats) -> TaskPlan:
         conf = 0.0
     elif ch.pending:
         conf -= 0.2
+    conf = min(conf, rs.cap)
     plan = TaskPlan(goals, [], ordered, max(0.0, round(conf, 3)), "text", notes + rs.notes)
     plan.ambiguous = rs.ambiguous
     plan.decoys = make_decoys(plan.goals, plist, seats)
     return plan
+
+
+def _unit_order(units: list, markers: list) -> list[int]:
+    """Execution order of the units: text order, then "A after B" (B first), a leading "before A, B" (B first),
+    "start with A" / "A first" (A to the front), "finally A" / "A last" (A to the back)."""
+    lst = sorted(range(len(units)), key=lambda k: units[k].lo)
+    rank = {k: 0 for k in lst}
+    for kind, m in markers:
+        before = [k for k in lst if units[k].hi <= m]
+        after = [k for k in lst if units[k].lo >= m]
+        if kind == "after" and before and after:
+            f, p = after[0], before[-1]
+            if f != p:
+                lst.remove(f)
+                lst.insert(lst.index(p), f)
+        elif kind == "before" and not before and len(after) >= 2:
+            x = after[0]
+            lst.remove(x)
+            lst.insert(max(lst.index(k) for k in after[1:]) + 1, x)
+        elif kind in {"front", "back"}:
+            tgt = None
+            span = [k for k in lst if units[k].lo < m < units[k].hi]  # "seat the nut first in its pocket"
+            if span:
+                tgt = span[0]
+            elif before and m - units[before[-1]].hi <= 0 and m > 0:
+                tgt = before[-1]
+            elif after:
+                tgt = after[0]
+            if tgt is not None:
+                rank[tgt] = -1 if kind == "front" else 1
+    return sorted(lst, key=lambda k: (rank[k], lst.index(k)))
 
 
 def make_decoys(goals: list[Goal], parts: list[P], seats=None) -> list[Decoy]:
@@ -1004,6 +1141,13 @@ def infer_from_goal_scene(start_parts, goal_parts, seats) -> tuple[list[Goal], f
     """Goals read off the finished scene: every part whose relation to the seats changed between the start
     scene and the goal scene. Parts are matched by class (nearest first when a class repeats).
     Returns (goals, confidence, notes)."""
+    goals, conf, notes, _ = infer_with_matches(start_parts, goal_parts, seats)
+    return goals, conf, notes
+
+
+def infer_with_matches(start_parts, goal_parts, seats):
+    """As `infer_from_goal_scene`, plus the set of start part ids that were found again in the goal scene
+    (a part that was matched and did not move is evidence it is not a goal; an unmatched one is no evidence)."""
     S = [_norm_part(p) for p in start_parts]
     G = [_norm_part(p) for p in goal_parts]
     notes: list[str] = []
@@ -1053,7 +1197,9 @@ def infer_from_goal_scene(start_parts, goal_parts, seats) -> tuple[list[Goal], f
     if len(match) < len(S):
         notes.append(f"{len(S) - len(match)} start parts have no goal-scene match")
         conf *= 0.9
-    return goals, conf, notes
+    moved = {sid: math.hypot(g.xy[0] - next(p for p in S if p.id == sid).xy[0],
+                             g.xy[1] - next(p for p in S if p.id == sid).xy[1]) for sid, g in match.items()}
+    return goals, conf, notes, moved
 
 
 # --------------------------------------------------------------------------------------------- combine
@@ -1066,26 +1212,39 @@ def _g_key(g: Goal):
     return (g.seat, g.on, g.pose)
 
 
-TRUST_TEXT = 0.8  # a text plan at or above this confidence is kept when the image disagrees
+TRUST_TEXT = 0.8  # a text plan at or above this confidence keeps its seats and poses when the image disagrees
 
 
-def combine(text_plan: TaskPlan, image_goals: list[Goal], image_conf: float, parts, image_notes=None) -> TaskPlan:
-    """Rules (text confidence t, image goals I):
+def combine(text_plan: TaskPlan, image_goals: list[Goal], image_conf: float, parts, image_notes=None,
+            matched: dict[str, float] | None = None) -> TaskPlan:
+    """Rules (text confidence t, image goals I; `matched` = start part id -> xy distance it moved, for parts found again in the goal scene):
     1. text and image agree                         -> the plan, confidence 0.99, source "both".
-    2. text found nothing / t < 0.5                 -> the image goals (source "image").
+    2. text found nothing / t < 0.5                 -> the image goals (source "image"); when both name the same
+       parts the text's goal order and `ordered` are kept.
     3. the image found nothing                      -> the text plan, confidence x0.85 (unconfirmed).
-    4. they differ and t >= TRUST_TEXT              -> the text plan, confidence capped at 0.6, the difference in
-       `notes` (text is exact on every phrasing tried; goal-scene inference degrades with perception noise).
+    4. they differ and t >= TRUST_TEXT:
+       a. same parts, different seat/pose          -> the text plan, confidence capped at 0.6, difference noted
+          (text is exact on every phrasing tried; goal-scene inference degrades with perception noise);
+       b. the image adds or omits a whole part     -> the image decides membership: a text-only part is dropped only if
+          the goal scene shows it did not move (matched, within 4 cm of its start), kept if the goal scene
+          does not show it at all; an image-only part is added. Seats/poses of shared parts come from the text.
     5. they differ and 0.5 <= t < TRUST_TEXT        -> per part: the image's goal if it is compatible with the part
        (bolts: own bore or tray; nuts: pocket or tray; washers: bore, tray or on a bolt), else the text's; a part
        only the text names is kept only if t >= 0.6; a part only the image shows moved is added."""
     P_ = {p.id: p for p in (_norm_part(x) for x in parts)}
     I = {g.part: g for g in image_goals}
     notes = list(text_plan.notes)
+    tset = {g.part for g in text_plan.goals}
+    iset = set(I)
     if not text_plan.goals or text_plan.confidence < 0.5:
         if image_goals:
-            plan = TaskPlan(list(image_goals), [], any(g.on for g in image_goals), round(image_conf * 0.9, 3),
-                            "image", notes + ["text unusable; goals from the goal image"])
+            out = list(image_goals)
+            ordered = any(g.on for g in image_goals)
+            if tset == iset:  # same parts: the words still know the order
+                out = [I[g.part] for g in text_plan.goals]
+                ordered = text_plan.ordered
+            plan = TaskPlan(out, [], ordered, round(image_conf * 0.9, 3), "image",
+                            notes + ["text unusable; goals from the goal image"])
             plan.decoys = make_decoys(plan.goals, list(P_.values()))
             return plan
         return text_plan
@@ -1099,14 +1258,28 @@ def combine(text_plan: TaskPlan, image_goals: list[Goal], image_conf: float, par
         return text_plan
     diff = f"text {sorted(text_plan.key())} vs image {sorted((g.part, g.seat, g.on, g.pose) for g in image_goals)}"
     if text_plan.confidence >= TRUST_TEXT:
-        text_plan.confidence = round(min(text_plan.confidence, 0.6), 3)
-        text_plan.notes.append("DISAGREE, kept text: " + diff)
-        return text_plan
+        if tset == iset:
+            text_plan.confidence = round(min(text_plan.confidence, 0.6), 3)
+            text_plan.notes.append("DISAGREE, kept text: " + diff)
+            return text_plan
+        out = []
+        for g in text_plan.goals:
+            if g.part in I or matched is None or g.part not in matched or matched[g.part] > 0.04:
+                out.append(g)  # the image shows it moved, or does not show it
+            else:
+                notes.append(f"{g.part}: dropped (the goal scene shows it did not move)")
+        for ig in image_goals:
+            if ig.part not in tset:
+                out.append(ig)
+                notes.append(f"{ig.part}: only the image shows it moved; added")
+        out.sort(key=lambda g: 1 if g.on else 0)
+        plan = TaskPlan(out, [], text_plan.ordered or any(g.on for g in out), round(min(text_plan.confidence, 0.6), 3),
+                        "text+image", notes + ["DISAGREE on the part set: " + diff])
+        plan.decoys = make_decoys(out, list(P_.values()))
+        return plan
     out: list[Goal] = []
-    seen = set()
     for g in text_plan.goals:
         ig = I.get(g.part)
-        seen.add(g.part)
         if ig is None:
             if text_plan.confidence >= 0.6:
                 out.append(g)
@@ -1118,7 +1291,7 @@ def combine(text_plan: TaskPlan, image_goals: list[Goal], image_conf: float, par
             out.append(ig if ok else g)
             notes.append(f"{g.part}: image {_g_key(ig)} vs text {_g_key(g)}; took the {'image' if ok else 'text'}")
     for ig in image_goals:
-        if ig.part not in seen:
+        if ig.part not in tset:
             out.append(ig)
             notes.append(f"{ig.part}: only the image shows it moved; added")
     out.sort(key=lambda g: 1 if g.on else 0)
@@ -1133,5 +1306,5 @@ def understand(instruction: str, parts, seats, start_parts=None, goal_parts=None
     t = parse(instruction, parts, seats)
     if goal_parts is None:
         return t
-    ig, ic, inotes = infer_from_goal_scene(start_parts if start_parts is not None else parts, goal_parts, seats)
-    return combine(t, ig, ic, parts, inotes)
+    ig, ic, inotes, matched = infer_with_matches(start_parts if start_parts is not None else parts, goal_parts, seats)
+    return combine(t, ig, ic, parts, inotes, matched)

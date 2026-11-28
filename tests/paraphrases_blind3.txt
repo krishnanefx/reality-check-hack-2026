@@ -7,7 +7,6 @@ w33 | w33>tray | - | - | Carry the washer over to the tray.
 w33 | w33>bore_m30 | - | - | Lay the washer flat over the biggest hole.
 b30 w33 | w33>bore_m30 b30>bore_m30@w33 | - | o | Put the washer over the largest hole, then insert the bolt through it.
 b24 | b24>tray:standing | - | - | Stand the bolt on its head in the tray.
-b30 w33 | b30>tray:standing w33>^b30 | - | o | Stand the bolt upright in the tray and then slide the washer over it.
 b24 b30 n30 n36 | b24>bore_m24 n30>hex_m30 | - | - | Insert the smaller bolt in the hole that fits it, and seat the smaller nut in its pocket.
 b16 b24 b30 | b16>bore_m16 b24>bore_m24 b30>bore_m30 | - | - | Put each bolt in the hole that matches its size.
 b16 b24 b30 | b16>bore_m16 b24>bore_m24 b30>bore_m30 | - | o | Fit all three bolts into their holes, smallest first and longest last.
@@ -32,7 +31,6 @@ n30 n36 | n30>hex_m30 | robot=n30 | - | Press the nut nearest the robot into its
 b16 b30 w33 | w33>bore_m30 b30>bore_m30@w33 | - | o | First lay the washer over the largest hole, then pass the longer bolt through it into the hole.
 b24 b30 w33 | w33>bore_m30 b30>bore_m30@w33 | - | o | Put the M33 washer on the M30 hole and then insert the M30x100 bolt through the washer.
 b30 w33 | b30>tray:standing w33>^b30 | - | o | After standing the bolt on its head in the tray, put the washer on it.
-b24 w33 | b24>tray:standing w33>^b24 | - | o | Stand the M24 bolt on its head in the tray, then slide the washer over it.
 b30 w33 | w33>^b30 | - | - | Put the washer on the standing bolt.
 b16 w33 | w33>^b16 | - | - | Slide the washer over the bolt.
 b24 | b24>tray:standing | - | - | Place the bolt upright in the tray.
