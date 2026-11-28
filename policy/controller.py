@@ -388,7 +388,17 @@ class Expert:
         self.verbose = verbose
         self.cmd, self.R = self.kin.fk(np.array(self.w.target))
         kinds: list[str] = []
+        completed: list = []
         attempted: list = []
+        last_goals: list = []
+
+        def available_goals(scene):
+            if scene.goals != last_goals:
+                last_goals[:] = scene.goals
+                attempted.clear()
+            return [g for g in scene.goals if g not in completed
+                    and (not scene.extra.get("plan_pending") or g not in attempted)]
+
         try:
             while True:
                 scene = self.sc
@@ -396,13 +406,13 @@ class Expert:
                     if not self.w.step(np.zeros(NJ), self.w.gripper):
                         return kinds
                     scene = self.sc
-                goals = [g for g in scene.goals if g not in attempted]
+                goals = available_goals(scene)
                 while scene.extra.get("plan_pending") and not goals:
                     for _ in range(5):
                         if not self.w.step(np.zeros(NJ), self.w.gripper):
                             return kinds
                     scene = self.sc
-                    goals = [g for g in scene.goals if g not in attempted]
+                    goals = available_goals(scene)
                 self._standing_base_start_xy = {
                     goal.on: scene.part_pose(goal.on)[0][:2]
                     for goal in goals if not goal.seat and goal.on in scene.parts
@@ -410,7 +420,7 @@ class Expert:
                 self.pending_goals = list(scene.goals) if scene.extra.get("scope_open") or scene.extra.get("plan_pending") else None
                 try:
                     if scene.extra.get("plan_pending"):
-                        self.execute_goals(goals[:1], kinds)
+                        completed.extend(self.execute_goals(goals[:1], kinds))
                         attempted.append(goals[0])
                         continue
                     self.execute_goals(goals, kinds)
@@ -423,7 +433,8 @@ class Expert:
             pass
         return kinds
 
-    def execute_goals(self, goals: list, kinds: list[str]) -> None:
+    def execute_goals(self, goals: list, kinds: list[str]) -> list:
+        completed = []
         for goal in goals:
             self.name = goal.part
             try:
@@ -434,6 +445,8 @@ class Expert:
                     finish()
             if not done:
                 break
+            completed.append(goal)
+        return completed
 
     def execute_goal(self, goal, kinds: list[str]) -> bool:
         for _ in range(2):

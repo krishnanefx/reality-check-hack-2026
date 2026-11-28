@@ -250,7 +250,8 @@ def test_incomplete_plan_keeps_relooking_beyond_opening_deadline():
     assert looks[-1] == 13
 
 
-def test_resolved_goal_moves_while_another_goal_remains_missing():
+@pytest.mark.parametrize("first_nut_succeeds", [True, False])
+def test_resolved_goal_moves_while_another_goal_remains_missing(first_nut_succeeds):
     nut, bolt = Goal("nut", "hex_m30"), Goal("bolt", "bore_m16")
     calls = []
 
@@ -273,9 +274,14 @@ def test_resolved_goal_moves_while_another_goal_remains_missing():
     expert.w = World()
     expert.kin = SimpleNamespace(fk=lambda _: (np.zeros(3), np.eye(3)))
     expert.freeze, expert.free_g = False, OPEN
-    expert.execute_goals = lambda goals, _: calls.append((expert.w.step_no, goals))
+    def pick_and_place(goal, _):
+        calls.append((expert.w.step_no, goal))
+        return first_nut_succeeds or len(calls) > 1
+
+    expert.pick_and_place = pick_and_place
     expert.run()
-    assert calls == [(8, [nut]), (23, [bolt])]
+    assert calls[:2] == [(8, nut), (23, bolt)]
+    assert calls[2:] == ([] if first_nut_succeeds else [(23, nut)])
 
 
 @pytest.mark.parametrize("requires_relay", [False, True])
