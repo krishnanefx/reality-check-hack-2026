@@ -35,7 +35,7 @@ POLICIES = {
                   "commit": "a82ade9168c55921b6b78ac016f97d64ae1d0e00"},
     "h1h4-tip": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
                  "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf",
-                 "commit": "2f65eb292165dace3c86226be38450df9d946a7e"},
+                 "commit": "02a406fd6aa6fc5028fb5955d904e2df2d95294b"},
     "stanley": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
                 "rev": "9586bf197d12a1f96055123c3bc928ad94a89c6e", "commit": "5ec253a"},
     "stanley-v3": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
