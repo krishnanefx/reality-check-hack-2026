@@ -64,8 +64,12 @@ def merge(out: Path, srcs: list[Path], weights: list[int] | None = None, repo_id
         raise SystemExit(f"OUT {out} already exists")
     check_compatible(srcs)
     plan = [(s, rep) for s, k in zip(srcs, weights) for rep in range(k)]
+    # Tiny file-size caps make lerobot copy every source's video/data files as new files instead of
+    # concatenating them onto a growing file (re-encoding/re-writing it once per source: quadratic, hours for
+    # hundreds of shards).
     aggregate_datasets(repo_ids=[f"local/src{i}" for i in range(len(plan))], aggr_repo_id=repo_id,
-                       roots=[s for s, _ in plan], aggr_root=out)
+                       roots=[s for s, _ in plan], aggr_root=out, data_files_size_in_mb=1.0,
+                       video_files_size_in_mb=1.0)
     extra, offset, sources = [], 0, []
     for s, rep in plan:
         n = json.loads((s / "meta" / "info.json").read_text())["total_episodes"]
