@@ -211,6 +211,7 @@ def score_scene(est_out: G.Estimate, lab: dict, rec: dict) -> None:
         elif spec.shape == "nut" and g["pose_label"] == "flat" and e.label == "flat":
             d = wrap(6 * (math.atan2(R[1, 0], R[0, 0]) - math.atan2(e.R[1, 0], e.R[0, 0]))) / 6
             rec["nut_yaw_deg"].append(math.degrees(abs(d)))
+            rec["yaw_std_err"].append((e.yaw_std_deg, math.degrees(abs(d))))
 
 
 def linear_sum(cost):
@@ -220,7 +221,7 @@ def linear_sum(cost):
 
 def new_rec() -> dict:
     d = {k: [] for k in ("seat_mm", "fix_yaw_deg", "fixture_fail", "fp_parts", "n_gt", "missed", "cls_ok", "stand_vs_lie",
-                         "flip", "nut_yaw_deg", "time_s", "std_err")}
+                         "flip", "nut_yaw_deg", "time_s", "std_err", "yaw_std_err")}
     for k in ("pos_xy_mm", "pos_z_mm", "label_ok", "axis_deg", "tip_xy_mm", "head_xy_mm", "std_mm"):
         d[k] = defaultdict(list)
     d["missed_by_role"] = defaultdict(list)
@@ -268,6 +269,14 @@ def report(name: str, rec: dict) -> None:
             m = (se[:, 0] >= lo) & (se[:, 0] < hi)
             if m.any():
                 txt += f"[{lo}-{hi if hi < 1e8 else 'inf'}) n={m.sum()} med {np.median(se[m, 1]):.2f} p90 {np.percentile(se[m, 1], 90):.2f} | "
+        print(txt)
+    ye = np.array(rec["yaw_std_err"]) if rec["yaw_std_err"] else np.zeros((0, 2))
+    if len(ye):
+        txt = "  nut yaw err by predicted yaw std (deg): "
+        for lo, hi in ((0, 1.5), (1.5, 3), (3, 1e9)):
+            m = (ye[:, 0] >= lo) & (ye[:, 0] < hi)
+            if m.any():
+                txt += f"[{lo}-{hi if hi < 1e8 else 'inf'}) n={m.sum()} med {np.median(ye[m, 1]):.2f} p90 {np.percentile(ye[m, 1], 90):.2f} | "
         print(txt)
     allxy = flat(rec["pos_xy_mm"])
     print(f"  all parts xy: median {pct(allxy, 50):.2f}  p90 {pct(allxy, 90):.2f}  >3mm {np.mean(np.array(allxy) > 3) * 100:.0f}%   "

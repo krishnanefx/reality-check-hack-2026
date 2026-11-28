@@ -399,6 +399,7 @@ class PartFit:
     xy_std_mm: float
     n_views: int
     p: np.ndarray | None = None
+    yaw_std_deg: float = float("nan")
 
 
 def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float = 0.002, mobs: list | None = None,
@@ -488,9 +489,10 @@ def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float 
     try:
         cov = np.linalg.inv(best.jac.T @ best.jac + 1e-9 * np.eye(len(best.x)))
         xy_std = float(math.sqrt(max(cov[0, 0] + cov[1, 1], 0.0))) * 1000
+        yaw_std = (math.degrees(math.sqrt(max(cov[2, 2], 0.0))) if (spec.shape == "nut" and mode == "flat") else float("nan"))
     except np.linalg.LinAlgError:
-        xy_std = 99.0
-    return PartFit(spec, label, pos, R, float(best.cost), rms, len(errs), xy_std, len(vobs), best.x)
+        xy_std, yaw_std = 99.0, float("nan")
+    return PartFit(spec, label, pos, R, float(best.cost), rms, len(errs), xy_std, len(vobs), best.x, yaw_std)
 
 
 def _plane_pt(cam: Camera, uv, z: float) -> np.ndarray:
@@ -600,6 +602,7 @@ class PartEstimate:
     xy_std_mm: float
     cls_votes: dict
     views: tuple = ()
+    yaw_std_deg: float = float("nan")
 
 
 @dataclass
@@ -807,6 +810,7 @@ class Estimator:
         pe = PartEstimate("", f.spec, f.pos, f.R, f.label, conf, f.n_views, f.rms_px, f.xy_std_mm, votes,
                           tuple(sorted({self.views[vi].name for vi, _ in t.members})))
         pe.cls_best = cls
+        pe.yaw_std_deg = f.yaw_std_deg
         pe.n_exact = n_exact
         pe.n_members = len(t.members)
         member_views = {vi for vi, _ in t.members}
@@ -870,5 +874,6 @@ class Estimator:
         sc.extra = {"conf": {p.name: p.conf for p in est.parts if p.conf >= min_conf},
                     "labels": {p.name: p.label for p in est.parts if p.conf >= min_conf},
                     "xy_std_mm": {p.name: p.xy_std_mm for p in est.parts if p.conf >= min_conf},
+                    "yaw_std_deg": {p.name: p.yaw_std_deg for p in est.parts if p.conf >= min_conf},
                     "fixture_ok": est.fixture_ok, "fixture_inliers": est.fixture_inliers, "side": est.side_info}
         return sc
