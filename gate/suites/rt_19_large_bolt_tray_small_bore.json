@@ -1,0 +1,44 @@
+{
+  "task_id": "rt_19_large_bolt_tray_small_bore",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "3",
+  "description": "One same-class part is seated while the other goes to the tray.",
+  "instructions": [
+    "The small bolt goes into the smallest round hole; the big one goes into the tray.",
+    "Fill the smallest bore with its bolt and drop the longer bolt into the catch tray instead."
+  ],
+  "parts": [
+    {
+      "id": "small",
+      "part": "bolt_m16x50",
+      "spawn": {
+        "xy": [0.94, 0.17],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 80,
+        "yaw_jitter_deg": 20,
+        "pose": "standing"
+      }
+    },
+    {
+      "id": "big",
+      "part": "bolt_m30x100",
+      "spawn": {
+        "xy": [0.72, -0.29],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 130,
+        "yaw_jitter_deg": 20,
+        "pose": "leaning"
+      }
+    }
+  ],
+  "goals": [
+    {"part": "small", "seat": "bore_m16"},
+    {"part": "big", "seat": "tray"}
+  ],
+  "ordered": false,
+  "clutter": [
+    {"part": "washer_m20"}
+  ],
+  "spawn_swap": true
+}

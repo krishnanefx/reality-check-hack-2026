@@ -1,0 +1,50 @@
+{
+  "task_id": "rt_17_vertical_short_tray",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "1",
+  "description": "Reorient a short leaning bolt upright in the tray.",
+  "instructions": [
+    "Balance the short bolt on its head inside the tray, with the shank pointing up.",
+    "Stand the short bolt upright, head down, in the tray. Leave the larger bolt alone."
+  ],
+  "parts": [
+    {
+      "id": "short",
+      "part": "bolt_m16x50",
+      "spawn": {
+        "xy": [0.64, 0.365],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": -90,
+        "yaw_jitter_deg": 20,
+        "pose": "leaning"
+      }
+    },
+    {
+      "id": "long",
+      "part": "bolt_m30x100",
+      "spawn": {
+        "xy": [0.93, -0.34],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 15,
+        "yaw_jitter_deg": 20
+      }
+    }
+  ],
+  "goals": [
+    {
+      "part": "short",
+      "seat": "tray",
+      "pose": "standing"
+    }
+  ],
+  "ordered": false,
+  "decoys": [
+    {
+      "part": "long",
+      "not_in": [
+        "tray"
+      ]
+    }
+  ]
+}

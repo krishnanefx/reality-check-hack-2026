@@ -1,0 +1,59 @@
+{
+  "task_id": "rt_07_outside_nut_sizes",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "3",
+  "description": "Fill only the extreme pockets, in descending order.",
+  "instructions": [
+    "Seat the biggest nut in its pocket, followed by the smallest nut in its pocket. The middle recess should stay empty.",
+    "First fill the largest hex recess with its nut. Then fill the smallest hex recess with its own nut."
+  ],
+  "parts": [
+    {
+      "id": "small",
+      "part": "nut_m24",
+      "spawn": {
+        "xy": [0.93, -0.34],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 88,
+        "yaw_jitter_deg": 20,
+        "pose": "on_edge"
+      }
+    },
+    {
+      "id": "middle",
+      "part": "nut_m30",
+      "spawn": {
+        "xy": [0.72, -0.29],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 12,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "large",
+      "part": "nut_m36",
+      "spawn": {
+        "xy": [0.79, 0.4],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 29,
+        "yaw_jitter_deg": 20
+      }
+    }
+  ],
+  "goals": [
+    {"part": "large", "seat": "hex_m36"},
+    {"part": "small", "seat": "hex_m24"}
+  ],
+  "ordered": true,
+  "decoys": [
+    {
+      "part": "middle",
+      "not_in": [
+        "hex_m24",
+        "hex_m30",
+        "hex_m36"
+      ]
+    }
+  ]
+}

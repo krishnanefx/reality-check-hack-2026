@@ -33,6 +33,92 @@ POLICIES = {
                 "rev": "9586bf197d12a1f96055123c3bc928ad94a89c6e", "commit": "5ec253a"},
     "stanley-v3": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
                    "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "8ec1a97"},
+    "run54": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+              "rev": "9586bf197d12a1f96055123c3bc928ad94a89c6e", "commit": "89e960d"},
+    "c79": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "c79d872"},
+    "f37": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "f37aca4"},
+    "f37_a100": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "f37aca4 (A100 pinned)"},
+    "lean_base": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "f37aca4+lean", "env": {}},
+    "lean_d20": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "f37aca4+lean", "env": {'RC_TIP_DEPTH': '0.020'}},
+    "lean_d30": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "f37aca4+lean", "env": {'RC_TIP_DEPTH': '0.030'}},
+    "lean_g2": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "f37aca4+lean", "env": {'RC_BOLT_GAP': '0.002'}},
+    "lean_g4": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "f37aca4+lean", "env": {'RC_BOLT_GAP': '0.004'}},
+    "lean_d20g4": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "f37aca4+lean", "env": {'RC_TIP_DEPTH': '0.020', 'RC_BOLT_GAP': '0.004'}},
+    "684b5bb": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "684b5bb"},
+    "ec48e3c": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "ec48e3c"},
+    "5ababfa": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "5ababfa"},
+    "c25fbd4": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "c25fbd4"},
+    "23ff6f2": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "23ff6f2"},
+    "99bb23b": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "99bb23b"},
+    "99bb_a100": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "99bb23b (A100 pinned)"},
+    "0788616": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "0788616"},
+    "2a929b9": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "2a929b9 (A100)"},
+    "2a929b9_v6": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "2a929b9 @v6 976dad6 (A100)"},
+    "02a406f": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "02a406f @v6 (A100)"},
+    "16fdbf0": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "16fdbf0 @v6 (A100)"},
+    "5d5d199": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "5d5d199 (e800b5a parser) @v6 (A100)"},
+    "16fd_enf": {"env": {"RC_SAFETY_STOP": "enforce"}, "dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "16fdbf0 enforce real_cell (A100)"},
+    "6f8cf31": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "6f8cf31 @v6 (A100)"},
+    "6f8_enf": {"env": {"RC_SAFETY_STOP": "enforce"}, "dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "6f8cf31 enforce real_cell (A100)"},
+    "02a4_h16": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "02a406f+head-m16-unstacked (A100)", "env": {"RC_BOLT_HEAD": "m16"}},
+    "0788_wg": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "0788616+washer-guard (A100)"},
+    "0788_a100": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "0788616 (A100)"},
+    "stc_gate": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "standtray-clearance on a45eb1a @v6 (A100)"},
+    "a45_base": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "a45eb1a @v6 (A100)"},
+    "0788_h16": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "0788616+head-m16 (A100)", "env": {"RC_BOLT_HEAD": "m16"}},
+    "0788_bel": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "0788616 (belief log)"},
+    "0788_p16": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "0788616+press-m16-only", "env": {"RC_PRESS_ONLY": "bolt_m16"}},
+    "0788_p0": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "0788616+press-off", "env": {"RC_BOLT_PRESS": "0"}},
+    "0788_p0a": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "0788616+press-off (A100)", "env": {"RC_BOLT_PRESS": "0"}},
+    "05cdeec": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "05cdeec"},
+    "99bb_h16": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "99bb23b+head-m16", "env": {"RC_BOLT_HEAD": "m16"}},
+    "f7b0e60": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "f7b0e60"},
+    "4138b2f": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "4138b2f"},
+    "23ff_head": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "23ff6f2+RC_BOLT_HEAD", "env": {"RC_BOLT_HEAD": "1"}},
+    "5ab_w1": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "5ababfa+washer-0.001"},
+    "s31": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "31bccb6"},
     "krishnan": {"dirs":["policy", "expert", "rc_sdk"], "repo": "Krishnan231/reality-check-policy",
                  "rev": "7df28a1c4e9908a571ec9d0e83f2c7ed610623a1", "commit": "a43552d"},
 }
@@ -51,6 +137,9 @@ image = (
     .env({"PYTHONPATH": "/opt/engine", "NVIDIA_DRIVER_CAPABILITIES": "all", "HF_HUB_OFFLINE": "0"})  # offline after download
     .add_local_dir(PACK_ENGINE / "rc_engine", "/opt/engine/rc_engine", ignore=IGNORE)
 )
+SUITES = Path(os.environ.get("RC_SUITES", "/nonexistent"))
+if SUITES.is_dir():
+    image = image.add_local_dir(SUITES, "/opt/suites")
 for _d in OURS:
     image = image.add_local_dir(REPO / _d, f"/opt/ours/{_d}", ignore=IGNORE)
 for _name, _p in POLICIES.items():
@@ -81,7 +170,14 @@ def _specs(tasks: list) -> dict:
     from expert.planner.variants import VARIANTS, task
 
     names = [*PUBLIC, *VARIANTS] if tasks == ["all"] else tasks
-    specs = {t: task(t) for t in names}
+    specs = {}
+    for t in names:
+        if t.endswith(".json"):  # a task-pack JSON from the mounted suites (hx_*, rt_*, x_*)
+            from rc_engine.tasks.tabletop import TableTask
+            path = Path("/opt/suites") / t
+            specs[t] = TableTask.from_pack(json.loads(path.read_text()), path.parent)
+        else:
+            specs[t] = task(t)
     sys.path.remove("/opt/ours")
     for mod in [m for m in sys.modules if m.split(".")[0] in OURS]:
         del sys.modules[mod]
@@ -95,6 +191,7 @@ def _load_policy(name: str):
     from huggingface_hub import snapshot_download
 
     p = POLICIES[name]
+    os.environ.update(p.get("env", {}))  # per-policy overrides (sweeps)
     weights = snapshot_download(p["repo"], revision=p["rev"], local_dir=f"/tmp/weights/{name}")
     os.environ["RC_WEIGHTS_DIR"] = weights
     os.environ["HF_HUB_OFFLINE"] = "1"
@@ -108,7 +205,7 @@ def _load_policy(name: str):
     return policy
 
 
-def _episode(policy, env, task_id: str, seed: int, profile: str) -> dict:
+def _episode(policy, env, task_id: str, seed: int, profile: str, room: str = "") -> dict:
     import time
     import traceback
 
@@ -116,8 +213,8 @@ def _episode(policy, env, task_id: str, seed: int, profile: str) -> dict:
 
     env.render = True
     env.profile = profile
-    raw = env.reset(seed)
-    episode_id = f"bench-{task_id}-{seed}-{profile}"
+    raw = env.reset(seed, {"profile": profile, "room": room}) if room else env.reset(seed)
+    episode_id = f"bench-{task_id}-{seed}-{profile}{'-' + room if room else ''}"
     step, act_s, calls, worst, result, error = 0, 0.0, 0, 0.0, None, None
     t_ep = time.time()
     try:
@@ -139,19 +236,38 @@ def _episode(policy, env, task_id: str, seed: int, profile: str) -> dict:
     except Exception:
         error = traceback.format_exc()[-600:]
     ev = env.evaluate()
+    try:
+        quality = [[round(float(q), 3), lim] for q, lim in (env.goal_quality(g) for g in env.task.goals)]
+    except Exception as exc:  # engine without goal_quality
+        quality = repr(exc)[:80]
+    belief = None
+    try:  # the policy's final fixture / seat estimates vs the truth (scripted policies with a PolicyWorld)
+        import math as _m
+        wf, ef = policy.world.fixture_pose, env.fixture_pose
+        belief = {"fixture_mm_deg": [round((wf.x - ef.x) * 1e3, 2), round((wf.y - ef.y) * 1e3, 2),
+                                     round(_m.degrees((wf.yaw - ef.yaw + _m.pi) % (2 * _m.pi) - _m.pi), 2)]}
+        for g in env.task.goals:
+            if g.seat and g.seat in env.seats and g.seat in policy.world.seats:
+                bs, ts = policy.world.seats[g.seat].xy, env.seats[g.seat].xy
+                belief[g.seat] = round(1e3 * _m.hypot(bs[0] - ts[0], bs[1] - ts[1]), 2)
+    except Exception as exc:
+        belief = repr(exc)[:80]
     stop = getattr(env, "protective_stop", None)
-    return {"task": task_id, "seed": seed, "profile": profile,
+    return {"task": task_id, "seed": seed, "profile": profile, "room": room,
             "success": bool(result is not None and result.success and error is None),
             "score": round(float(result.score), 2) if result is not None and error is None else 0.0,
             "steps": env.step_count, "goals_met": [bool(g.met) for g in ev.goals],
             "violations": list(ev.violations), "protective_stop": stop,
             "act_s": round(act_s, 1), "calls": calls, "act_max_s": round(worst, 3),
             "over_budget": act_s > ACT_BUDGET_S, "wall_s": round(time.time() - t_ep, 1),
-            "instruction": env.spec.sentence(), "error": error}
+            "instruction": env.spec.sentence(), "error": error, "quality": quality, "belief": belief}
 
 
-@app.function(image=image, gpu=["RTX-PRO-6000", "L40S", "A100-40GB", "L4"], cpu=8.0, memory=32768, timeout=3 * 3600)
-def bench(name: str, tasks: list, seeds: list, profile: str = "public") -> list:
+_GPU = [os.environ["RC_BENCH_GPU"]] if os.environ.get("RC_BENCH_GPU") else ["RTX-PRO-6000", "L40S", "A100-40GB", "L4"]
+
+
+@app.function(image=image, gpu=_GPU, cpu=8.0, memory=32768, timeout=3 * 3600)
+def bench(name: str, tasks: list, seeds: list, profile: str = "public", room: str = "") -> list:
     import subprocess
     import time
 
@@ -169,7 +285,7 @@ def bench(name: str, tasks: list, seeds: list, profile: str = "public") -> list:
     for task_id, spec in specs.items():
         env = tt.TabletopEnv(spec)
         for seed in seeds:
-            row = _episode(policy, env, task_id, seed, profile)
+            row = _episode(policy, env, task_id, seed, profile, room)
             row.update(policy=name, commit=POLICIES[name]["commit"], hf_rev=POLICIES[name]["rev"][:7], load_s=load_s, gpu=gpu)
             print(json.dumps(row), flush=True)
             rows.append(row)
@@ -199,14 +315,15 @@ ALL_TASKS = (
 
 
 @app.local_entrypoint()
-def main(policy: str = "stanley", tasks: str = "all", seeds: str = "0-3", profile: str = "public", per: int = 2):
+def main(policy: str = "stanley", tasks: str = "all", seeds: str = "0-3", profile: str = "public", per: int = 2,
+         room: str = ""):
     names = ALL_TASKS if tasks == "all" else tasks.split(",")
     groups = [names[i:i + per] for i in range(0, len(names), per)]
     print(f"[bench] {policy}: {len(names)} tasks in {len(groups)} containers, seeds {seeds}", flush=True)
     out = Path.home() / "rc-work/logs" / f"team_bench_{policy}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     rows = []
-    args = [(policy, g, _seeds(seeds), profile) for g in groups]
+    args = [(policy, g, _seeds(seeds), profile, room) for g in groups]
     with out.open("a") as f:
         for g, res in zip(groups, bench.starmap(args, return_exceptions=True)):
             got = res if isinstance(res, list) else [{"policy": policy, "task": t, "error": repr(res)[:400]} for t in g]

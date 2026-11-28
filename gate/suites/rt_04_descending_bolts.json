@@ -1,0 +1,54 @@
+{
+  "task_id": "rt_04_descending_bolts",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "4",
+  "description": "Ordered placement of all three bolt sizes, largest first.",
+  "instructions": [
+    "Populate the bolt holes from largest to smallest: each bolt goes in the bore made for it.",
+    "Start with the longest bolt, follow with the middle one, and finish with the shortest; use their matching holes."
+  ],
+  "parts": [
+    {
+      "id": "short",
+      "part": "bolt_m16x50",
+      "spawn": {
+        "xy": [0.9, -0.12],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 125,
+        "yaw_jitter_deg": 20,
+        "pose": "leaning"
+      }
+    },
+    {
+      "id": "middle",
+      "part": "bolt_m24x70",
+      "spawn": {
+        "xy": [0.79, 0.4],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 30,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "long",
+      "part": "bolt_m30x100",
+      "spawn": {
+        "xy": [0.72, -0.29],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": -70,
+        "yaw_jitter_deg": 20,
+        "pose": "standing"
+      }
+    }
+  ],
+  "goals": [
+    {"part": "long", "seat": "bore_m30"},
+    {"part": "middle", "seat": "bore_m24"},
+    {"part": "short", "seat": "bore_m16"}
+  ],
+  "ordered": true,
+  "clutter": [
+    {"part": "nut_m12"}
+  ]
+}

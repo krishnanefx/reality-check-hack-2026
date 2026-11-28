@@ -1,0 +1,67 @@
+{
+  "task_id": "rt_01_shortest_bolt",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "1",
+  "description": "Select the minimum across all three bolt sizes, independent of spawn side.",
+  "instructions": [
+    "Of the three bolts, use the shortest one. Insert it into the hole sized for it; leave the other two out.",
+    "Leave the longer bolts alone and seat only the shortest in its matching bore."
+  ],
+  "parts": [
+    {
+      "id": "short",
+      "part": "bolt_m16x50",
+      "spawn": {
+        "xy": [0.79, 0.4],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 110,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "middle",
+      "part": "bolt_m24x70",
+      "spawn": {
+        "xy": [0.9, -0.12],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 70,
+        "yaw_jitter_deg": 20,
+        "pose": "standing"
+      }
+    },
+    {
+      "id": "long",
+      "part": "bolt_m30x100",
+      "spawn": {
+        "xy": [0.72, -0.29],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 20,
+        "yaw_jitter_deg": 20
+      }
+    }
+  ],
+  "goals": [
+    {"part": "short", "seat": "bore_m16"}
+  ],
+  "ordered": false,
+  "decoys": [
+    {
+      "part": "middle",
+      "not_in": [
+        "bore_m16",
+        "bore_m24",
+        "bore_m30"
+      ]
+    },
+    {
+      "part": "long",
+      "not_in": [
+        "bore_m16",
+        "bore_m24",
+        "bore_m30"
+      ]
+    }
+  ],
+  "spawn_swap": true
+}

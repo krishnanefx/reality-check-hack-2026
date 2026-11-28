@@ -1,0 +1,67 @@
+{
+  "task_id": "rt_02_middle_bolt",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "2",
+  "description": "Select the median bolt; the extremes are upright and leaning.",
+  "instructions": [
+    "Pick the bolt that is neither the longest nor the shortest and fit it into the bore made for it.",
+    "Seat the middle-sized bolt in its own hole; do not move either extreme size."
+  ],
+  "parts": [
+    {
+      "id": "short",
+      "part": "bolt_m16x50",
+      "spawn": {
+        "xy": [0.9, -0.12],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 20,
+        "yaw_jitter_deg": 20,
+        "pose": "standing"
+      }
+    },
+    {
+      "id": "middle",
+      "part": "bolt_m24x70",
+      "spawn": {
+        "xy": [0.79, 0.4],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": -85,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "long",
+      "part": "bolt_m30x100",
+      "spawn": {
+        "xy": [0.72, -0.29],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 145,
+        "yaw_jitter_deg": 20,
+        "pose": "leaning"
+      }
+    }
+  ],
+  "goals": [
+    {"part": "middle", "seat": "bore_m24"}
+  ],
+  "ordered": false,
+  "decoys": [
+    {
+      "part": "short",
+      "not_in": [
+        "bore_m24"
+      ]
+    },
+    {
+      "part": "long",
+      "not_in": [
+        "bore_m24"
+      ]
+    }
+  ],
+  "clutter": [
+    {"part": "washer_m20"}
+  ],
+  "spawn_swap": true
+}

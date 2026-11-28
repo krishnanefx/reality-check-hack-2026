@@ -1,0 +1,43 @@
+{
+  "task_id": "rt_14_washer_bore_nut_tray",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "2",
+  "description": "Large hole gets a washer while a large nut goes in the tray.",
+  "instructions": [
+    "Set the large flat ring over the widest round opening. Put the hex nut in the tray.",
+    "Center the washer flat over the largest bore and move the nut to the catch tray."
+  ],
+  "parts": [
+    {
+      "id": "washer",
+      "part": "washer_m33",
+      "spawn": {
+        "xy": [0.64, 0.365],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 23,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "nut",
+      "part": "nut_m36",
+      "spawn": {
+        "xy": [0.93, -0.34],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 49,
+        "yaw_jitter_deg": 20,
+        "pose": "on_edge"
+      }
+    }
+  ],
+  "goals": [
+    {"part": "washer", "seat": "bore_m30"},
+    {"part": "nut", "seat": "tray"}
+  ],
+  "ordered": false,
+  "clutter": [
+    {"part": "nut_m12"},
+    {"part": "washer_m12"}
+  ]
+}

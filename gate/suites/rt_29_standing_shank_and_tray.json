@@ -1,0 +1,52 @@
+{
+  "task_id": "rt_29_standing_shank_and_tray",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "1",
+  "description": "Use a standing bolt as a support, then move a separate nut.",
+  "instructions": [
+    "Slip the washer over the upright bolt without moving it. Then put the hex nut in the tray.",
+    "First slide the flat ring down the standing shank; afterward, drop the nut in the catch tray."
+  ],
+  "parts": [
+    {
+      "id": "post",
+      "part": "bolt_m30x100",
+      "spawn": {
+        "xy": [0.79, 0.4],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 45,
+        "yaw_jitter_deg": 20,
+        "pose": "standing"
+      }
+    },
+    {
+      "id": "washer",
+      "part": "washer_m33",
+      "spawn": {
+        "xy": [0.94, 0.17],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 4,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "nut",
+      "part": "nut_m24",
+      "spawn": {
+        "xy": [0.93, -0.34],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 45,
+        "yaw_jitter_deg": 20
+      }
+    }
+  ],
+  "goals": [
+    {
+      "part": "washer",
+      "on": "post"
+    },
+    {"part": "nut", "seat": "tray"}
+  ],
+  "ordered": true
+}
