@@ -102,3 +102,14 @@ def test_standalone_program_entry_without_policy_dir(tmp_path: Path):
     (tmp_path / "serve.py").write_text("import json\nprint(json.dumps({}))\n")
     res = audit.run_audit(tmp_path, docker=False)
     assert all(r.status != "FAIL" for r in res), [r for r in res if r.status == "FAIL"]
+
+
+def test_package_module_entry_scans_dunder_main(tmp_path: Path):
+    (tmp_path / "manifest.json").write_text(json.dumps({"contract": "v0", "entry_point": "myserver"}))
+    pkg = tmp_path / "myserver"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("")
+    (pkg / "__main__.py").write_text("from pathlib import Path\nPath(__file__).with_name('missing.json')\n")
+    res = audit.audit_policy_static(tmp_path, entry_point="myserver")
+    by = _by_name(res)
+    assert by["static.bundled_assets"].status == "FAIL"

@@ -254,11 +254,15 @@ def _collect_ast_files(repo: Path, entry_point: str | None = None) -> dict[str, 
                 trees.setdefault(rel, ast.parse(ep_file.read_text(encoding="utf-8"), filename=rel))
         elif kind == "module":
             mod_rel = Path(*entry_point.split("."))
-            for cand in (repo / f"{mod_rel}.py", repo / mod_rel / "__init__.py"):
-                if cand.is_file():
+            mod_file = repo / f"{mod_rel}.py"
+            mod_dir = repo / mod_rel
+            if mod_file.is_file():
+                rel = str(mod_file.relative_to(repo))
+                trees.setdefault(rel, ast.parse(mod_file.read_text(encoding="utf-8"), filename=rel))
+            elif mod_dir.is_dir():
+                for cand in sorted(mod_dir.rglob("*.py")):
                     rel = str(cand.relative_to(repo))
                     trees.setdefault(rel, ast.parse(cand.read_text(encoding="utf-8"), filename=rel))
-                    break
     return trees
 
 
