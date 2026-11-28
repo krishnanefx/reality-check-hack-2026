@@ -40,7 +40,7 @@ def main() -> None:
     t0 = time.time()
     with ThreadPoolExecutor(args.jobs) as ex:
         codes = list(ex.map(run, chunks))
-    n = sum(1 for _ in out.iterdir()) if out.exists() else 0
+    n = sum(1 for p in out.iterdir() if not p.name.startswith(".")) if out.exists() else 0
     print(f"{out.name}: {n} samples, {len(chunks)} chunks, exit codes {sorted(set(codes))}, "
           f"{time.time() - t0:.0f}s", flush=True)
     sys.exit(max(codes))

@@ -25,7 +25,9 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import shutil
 import sys
+import zlib
 import time
 import traceback
 from pathlib import Path
@@ -300,7 +302,7 @@ def run_episode(env, labeler, looker, task, seed, profile, out: Path, n_looks: i
     n = 1
     write_sample(out / f"{tag}__goal", env, env._goal_data, labeler, {**meta, "kind": "goal", "step": -1})
     n += 1
-    rng = np.random.default_rng([seed, 0x1007, hash(task) & 0xFFFF, profile == "eval"])
+    rng = np.random.default_rng([seed, 0x1007, zlib.crc32(task.encode()) & 0xFFFF, int(profile == "eval")])
     if n_looks:
         q_home = env.data.qpos[:6].copy()
         for k, q in enumerate(looks(env, env.data, looker, rng, n_looks)):
@@ -341,6 +343,17 @@ def roll_episode(env, labeler, task, seed, profile, out, tag, meta, n_roll, rng)
     return saved[0]
 
 
+def episode_done(out: Path, tag: str, n_looks: int, wants_roll: bool) -> bool:
+    """True when a previous run finished this episode (its marker, or for runs before markers existed: the
+    start, goal and last look samples complete, plus a rollout frame when rollouts were asked for)."""
+    if (out / ".done" / tag).exists():
+        return True
+    need = [f"{tag}__start", f"{tag}__goal"] + ([f"{tag}__look{n_looks - 1}"] if n_looks else [])
+    if not all((out / n / "labels.json").exists() for n in need):
+        return False
+    return not wants_roll or any((d / "labels.json").exists() for d in out.glob(f"{tag}__roll*"))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
@@ -362,9 +375,16 @@ def main() -> None:
         labeler = Labeler(env)
         for profile in args.profiles.split(","):
             for seed in parse_seeds(args.seeds):
+                tag = f"{task}__{profile}__s{seed}"
+                if episode_done(out, tag, args.looks, task in PUBLIC_TASKS and args.roll > 0):
+                    continue
+                for old in out.glob(f"{tag}__*"):  # a half-written episode from a killed run: redo it whole
+                    shutil.rmtree(old)
                 try:
                     total += run_episode(env, labeler, looker, task, seed, profile, out, args.looks,
                                          args.roll if task in PUBLIC_TASKS else 0)
+                    (out / ".done").mkdir(parents=True, exist_ok=True)
+                    (out / ".done" / tag).touch()
                 except Exception:  # noqa: BLE001
                     print(f"FAILED {task} {profile} {seed}", flush=True)
                     traceback.print_exc()
