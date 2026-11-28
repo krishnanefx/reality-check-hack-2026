@@ -135,7 +135,7 @@ def _special_seats(t: str) -> tuple[str, list[_Mention]]:
 
 _NEG_TAIL = re.compile(
     r"\b(?:do not|don't|never|avoid|ignore|skip(?:ping)?|leave(?! (?:it|them|that|this)\b)|leaving|without|keep(?:ing)? the|"
-    r"but not|except|instead of|rather than|not (?:in|into|inside|onto|on|to|through|the|a|an|any))\b"
+    r"but not|except|instead of|rather than|not (?:in|into|inside|onto|on|over|above|across|to|through|the|a|an|any))\b"
     r"[^.;]*?(?:\b(?:alone|out(?! of)|aside|empty|untouched|in place|on the (?:table|bench)|"
     r"where (?:it|they) (?:is|are|lies|lie|sits|sit))\b|(?=,\s*(?:and|then)\b)|(?=[.;])|$)")
 _NEG_CLAUSE = re.compile(r"[^.;]*\b(?:stays? put|stays? where|untouched|left alone|remains? (?:where|in place))\b[^.;]*")
