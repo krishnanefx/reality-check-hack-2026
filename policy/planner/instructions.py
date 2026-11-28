@@ -138,8 +138,9 @@ _NEG_TAIL = re.compile(
     r"but not|except|instead of|rather than|not (?:in|into|inside|onto|on|to|through|the|a|an|any))\b"
     r"[^.;]*?(?:\b(?:alone|out(?! of)|aside|empty|untouched|in place|on the (?:table|bench)|"
     r"where (?:it|they) (?:is|are|lies|lie|sits|sit))\b|(?=,\s*(?:and|then)\b)|(?=[.;])|$)")
-_NEG_CLAUSE = re.compile(r"[^.;]*\b(?:stays? put|stays? where|untouched|left alone|remains? (?:where|in place)|"
-                         r"(?:stays?|remains?) (?:on the (?:table|bench)|behind))\b[^.;]*")
+_NEG_CLAUSE = re.compile(r"[^.;]*\b(?:stays? put|stays? where|untouched|left alone|remains? (?:where|in place))\b[^.;]*")
+_NEG_STAY = re.compile(r"\b(?:the|any|every|each) (?:[\w-]+ ){0,3}?(?:bolt|nut|washer)s? (?:stays?|remains?) "
+                       r"(?:on the (?:table|bench)|behind)\b")
 _OPPOSITE = {"larger": "smaller", "longer": "shorter", "bigger": "smaller", "wider": "narrower", "thicker": "thinner",
              "smaller": "larger", "shorter": "longer", "thinner": "thicker"}
 
@@ -242,7 +243,7 @@ def _drop_negated(t: str) -> str:
     "... stay put" up to the end of the clause (the old split dropped everything after "leave", even "leave it in the tray")."""
     t = re.sub(r"\bthe (bolt|nut|washer) that (?:is not|isn't) the (larger|longer|bigger|wider|thicker|smaller|shorter|thinner)"
                r"(?: (?:one|bolt|nut|washer))?", lambda m: f"the {_OPPOSITE[m.group(2)]} {m.group(1)}", t)
-    return _NEG_CLAUSE.sub(" ", _NEG_TAIL.sub(" ", t))
+    return _NEG_CLAUSE.sub(" ", _NEG_STAY.sub(" ", _NEG_TAIL.sub(" ", t)))
 
 
 def _part_data(m: re.Match) -> dict:
