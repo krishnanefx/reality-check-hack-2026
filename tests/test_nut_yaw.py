@@ -27,7 +27,7 @@ def test_wrist_fit_recovers_flat_normal_modulo_sixty():
 
 
 class PocketProbe(controller.Expert):
-    def __init__(self, valid_angle):
+    def __init__(self, valid_angle, blocked_depths=None):
         self.name, self.free_g = "nut", controller.OPEN
         self.cmd, self.R = np.array([0.6, 0.0, 0.22]), controller.rot_down(0.0)
         self.measured = self.cmd.copy()
@@ -35,6 +35,7 @@ class PocketProbe(controller.Expert):
         nut = PartState("nut", KIT["nut_m30"], self.cmd.copy(), np.eye(3))
         self.w = SimpleNamespace(q=None, scene=SceneState({"nut": nut}, {}, []))
         self.valid_angle = valid_angle
+        self.blocked_depths = blocked_depths or {}
         self.probes = []
         self.release = None
 
@@ -46,7 +47,7 @@ class PocketProbe(controller.Expert):
         if grip == controller.CLOSED and bottom < 0.115:
             self.probes.append(yaw)
             if yaw != self.valid_angle:
-                self.measured[2] += 0.006
+                self.measured[2] += max(0, 0.115 - self.blocked_depths.get(yaw, 0) - bottom)
         if grip == controller.OPEN and self.release is None:
             self.release = (yaw, bottom)
         self.sc.parts["nut"].pos = self.measured
@@ -64,4 +65,19 @@ def test_pocket_search_checks_descent_before_releasing():
     assert blocked.place_in_pocket(None, seat, controller.CLOSED)
     assert blocked.probes == [0, 8, -8, 16, -16]
     assert blocked.release[0] == 0
+    assert blocked.release[1] > seat.top_z
+
+
+def test_chamfer_contact_does_not_stop_pocket_search():
+    seat = Seat("hex_m30", "hex_pocket", (0.6, 0.0), 0.102, 0.115, chamfer=0.004)
+    found = PocketProbe(valid_angle=-8, blocked_depths={0: 0.0035})
+    assert found.place_in_pocket(None, seat, controller.CLOSED)
+    assert found.probes == [0, 8, -8]
+    assert found.release[0] == -8
+    assert found.release[1] <= seat.floor_z + 0.002
+
+    blocked = PocketProbe(valid_angle=None, blocked_depths={0: 0.0035, 8: 0.007})
+    assert blocked.place_in_pocket(None, seat, controller.CLOSED)
+    assert blocked.probes == [0, 8, -8, 16, -16]
+    assert blocked.release[0] == 8
     assert blocked.release[1] > seat.top_z

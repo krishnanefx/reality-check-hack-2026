@@ -530,8 +530,9 @@ class Expert:
         pinch, measured_R = self.kin.fk(self.w.q)
         centre, _ = self.sc.part_pose(name)
         local_offset = measured_R.T @ (centre - pinch)
-        depth = min(seat.top_z - seat.floor_z - 0.002, 0.006)
+        depth = seat.top_z - seat.floor_z - 0.001
         if depth > 0:
+            best_bottom, best_start, best_R = math.inf, above, R
             for delta in (0, 8, -8, 16, -16):
                 candidate = rot_down(yaw + math.radians(delta))
                 # Rotate clear of the rim, keeping the orbit of the nut centre out of the probe.
@@ -540,12 +541,15 @@ class Expert:
                 self._go(start - [0, 0, 0.004 + depth], candidate, hold_g, hold=4)
                 measured, measured_R = self.kin.fk(self.w.q)
                 bottom = (measured + measured_R @ local_offset)[2] - 0.5 * part.thickness
-                if bottom <= seat.top_z - 0.5 * depth:
+                if bottom <= seat.floor_z + 0.002:
                     R = candidate
                     break
+                if bottom < best_bottom:
+                    best_bottom, best_start, best_R = bottom, start, candidate
                 self._go(start, candidate, hold_g)
             else:
-                self._go(above, R, hold_g, rot_rate=ROT_RATE_HELD)
+                R = best_R
+                self._go(best_start, R, hold_g, rot_rate=ROT_RATE_HELD)
         self._go(self.cmd, R, self.free_g, hold=10)
         self._go(self.cmd + [0, 0, 0.10], R, self.free_g)
         return True
