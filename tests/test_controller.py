@@ -23,8 +23,49 @@ def test_move_stops_when_joint_target_cannot_converge():
     expert.held = None
     with pytest.raises(Stuck):
         expert.move(expert.cmd, expert.R, 0.)
-    assert len(actions) == 601
-    np.testing.assert_array_equal([dq for dq, _ in actions], np.zeros((601, NJ)))
+    assert not actions
+
+
+def test_blocked_waypoint_recovers_from_reachable_pose_before_retrying():
+    expert = Expert.__new__(Expert)
+    expert.params = DEFAULT_PARAMS
+    expert.held, expert.free_g, expert.pending_goals, expert.verbose = None, OPEN, None, False
+    target = np.array([0., .1, 0., 0., 0., 0.])
+    actions, attempts = [], []
+
+    def step(dq, grip):
+        actions.append((dq, grip))
+        target[:] += dq
+        return len(actions) < 1200
+
+    def ik(q, pos, rot):
+        result = q.copy()
+        result[:2] = pos[[0, 2]]
+        return result
+
+    def fk(q):
+        return np.array([q[0], 0., q[1]]), np.eye(3)
+
+    def safe_step(q, dq):
+        return np.clip(dq, [0., -.05, -.05, -.05, -.05, -.05], [0., .05, .05, .05, .05, .05])
+
+    def pick(goal, kinds):
+        attempts.append(len(actions))
+        if len(attempts) == 1:
+            expert._go(np.array([.1, 0., .1]), np.eye(3), 0.)
+        else:
+            np.testing.assert_allclose(fk(target)[0], [0., 0., .3], atol=.01)
+        return True
+
+    expert.w = SimpleNamespace(target=target, step=step)
+    expert.kin = SimpleNamespace(ik=ik, fk=fk, safe_step=safe_step)
+    expert.cmd, expert.R = fk(target)
+    expert.pick_and_place = pick
+    kinds = []
+    expert.execute_goals([Goal("bolt")], kinds)
+    assert kinds == ["stuck"]
+    assert len(attempts) == 2 and attempts[1] < 100
+    assert any(grip == OPEN for _, grip in actions)
 
 
 def test_controller_relooks_after_each_completed_motion_phase():

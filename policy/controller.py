@@ -323,8 +323,9 @@ class Expert:
                     self.held = None
                     self.free_g = OPEN
                     try:  # let go of whatever we hold, back off upward, and plan the goal again
+                        self.cmd, self.R = self.kin.fk(self.w.target)
                         self._go(self.cmd, self.R, OPEN, hold=8)
-                        self._go(np.array([self.cmd[0], self.cmd[1], 0.30]), self.R, OPEN)
+                        self._go(np.array([self.cmd[0], self.cmd[1], max(self.cmd[2], 0.30)]), self.R, OPEN)
                     except Stuck:
                         pass
             if not done:
@@ -584,12 +585,15 @@ class Expert:
             self.R, rest = rot_step(self.R, R_goal, rot_rate)
             q_des = self.kin.ik(w.target, self.cmd, self.R)
             dq = self.kin.safe_step(w.target, q_des - w.target)
+            at_waypoint = dist <= vmax and rest == 0.0
+            if at_waypoint and np.abs(dq).max() < 1e-6 and np.abs(q_des - w.target).max() >= 0.01:
+                raise Stuck
             if not w.step(dq, grip):
                 return False
             n_iter += 1
             if n_iter > 600:  # slower near the speed limit, so allow more steps before calling it stuck
                 raise Stuck
-            if dist <= vmax and rest == 0.0 and np.abs(q_des - w.target).max() < 0.01:
+            if at_waypoint and np.abs(q_des - w.target).max() < 0.01:
                 reached, _ = self.kin.fk(w.target)
                 if np.linalg.norm(reached - self.cmd) > UNREACHED_TOL:
                     raise Stuck  # the IK/safety limits stopped short: never act (e.g. release) as if we got there
