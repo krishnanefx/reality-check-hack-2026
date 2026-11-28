@@ -206,7 +206,7 @@ class CameraScene:
                 del parts[prev.name]
                 confidence.pop(prev.name, None)
             k = 0
-            while (name := f"{p.spec.part_id}#{k}") in parts:
+            while (name := f"{p.spec.part_id}#{k}") in self.last_seen:
                 k += 1
             parts[name] = PartState(name, p.spec, p.pos, p.R)
             confidence[name] = latest.extra["conf"][p.name]

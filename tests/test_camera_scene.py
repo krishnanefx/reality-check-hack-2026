@@ -194,7 +194,7 @@ def test_missing_relative_bolt_does_not_hide_an_independent_nut_goal():
     assert {goal.seat for goal in refreshed.goals} == {"hex_m30", "bore_m16"}
 
 
-def test_provisional_grasp_survives_nearby_class_correction():
+def _provisional_nut_reclassification_scene():
     detector = ImageDetector()
     source = _camera_scene(detector)
     cams = {"wrist": source.wrist.at(np.zeros(6)), "left": G.side_nominal("left"), "right": G.side_nominal("right")}
@@ -216,6 +216,11 @@ def test_provisional_grasp_survives_nearby_class_correction():
         for name, ds in detector.scenes[0].items()
     }
     start = source.start(_frame(0), "Seat the smaller bolt in its matching hole and the nut in its matching hex pocket.")
+    return source, start
+
+
+def test_provisional_grasp_survives_nearby_class_correction():
+    source, start = _provisional_nut_reclassification_scene()
     goal, = start.goals
     assert start.extra["plan_pending"]
     start.extra["conf"][goal.part] = 0.
@@ -230,6 +235,46 @@ def test_provisional_grasp_survives_nearby_class_correction():
     source.finish_goal()
     corrected = source.update(_frame(1), 21)
     assert goal.part not in corrected.parts
+
+
+def test_rebuilt_track_gets_a_new_provisional_placement_attempt():
+    source, start = _provisional_nut_reclassification_scene()
+    start.extra["retry_until"] = 0
+
+    class World:
+        target = np.zeros(6)
+        gripper = 1.
+        steps = 0
+
+        @property
+        def scene(self):
+            return source.current
+
+        def step(self, dq, grip):
+            self.steps += 1
+            if self.steps == 1:
+                source.current.extra["conf"][source.current.goals[0].part] = 0.
+                intermediate = source.update(_frame(1), 1)
+                assert intermediate.goals[0].seat == "hex_m24"
+                intermediate.extra["conf"][intermediate.goals[0].part] = 0.
+                rebuilt = source.update(_frame(0), 2)
+                assert rebuilt.extra["plan_pending"] and rebuilt.goals[0].seat == "hex_m30"
+                rebuilt.extra["retry_until"] = 0
+            return self.steps < 10
+
+    expert = Expert.__new__(Expert)
+    expert.w = World()
+    expert.kin = SimpleNamespace(fk=lambda _: (np.zeros(3), np.eye(3)))
+    expert.freeze, expert.free_g = False, 1.
+    attempts = []
+
+    def pick_and_place(goal, kinds):
+        attempts.append(goal.part)
+        return len(attempts) > 1
+
+    expert.pick_and_place = pick_and_place
+    expert.run()
+    assert len(attempts) == 2 and attempts[0] != attempts[1]
 
 
 def test_each_nut_opening_scan_counts_frames_not_skipped_actions():
