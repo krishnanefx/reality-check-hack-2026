@@ -1,6 +1,8 @@
 # Camera-only controller check
 
-This is an **in-process practice simulation**, not a judged submission or a real-detector benchmark.
+The fake-detector runs are **synthetic upper-bound estimates**, not judged scores or a real-detector
+benchmark. The labels are simulator-derived, and the simulation does not enforce a policy response
+budget in synthetic mode. Actual detector errors and latency can lower finish rates and scores.
 The fake detector uses the simulator's RGB, instance and depth renders to project visible fixture
 and part keypoints. It outputs only image coordinates, class/pose labels, confidences and optional
 instance masks. Neither the estimator nor the instruction parser or controller gets the simulator's
@@ -55,17 +57,40 @@ is an association prior, not a synthetic measurement of a grasped part.
 
 `manifest.json` points to `policy.expert_policy:ExpertPolicy`, which uses the camera pipeline
 without `RC_ORACLE_URL`. The oracle remains available only when explicitly configured for local
-practice. The policy needs `arm/arm.mjb` in the mounted weights directory. To act on the RGB images,
-it also needs the detector team's `policy/detector.py` and `perception/{config.json,model.safetensors}`
-in that weights directory. Without the detector code or weights, it loads but holds position;
-the simulator-only detector is not available in the submission. The SDK test exercises the
-manifest's `/act` path with a test detector implementing the same RGB API.
+practice. The policy loads `arm/arm.mjb` and `perception/{config.json,model.safetensors}` from the
+mounted weights directory. The branch includes the detector team's `policy/detector.py`; no
+weights are fetched at runtime. Missing weights fail startup rather than falling back to hold
+mode. The SDK test exercises the manifest's `/act` path with a test detector implementing the
+same RGB API.
+
+## Action timing
+
+The fake-detector runner measures compute between simulated actions, excluding simulation steps
+and ground-truth rendering/label capture. This measures synthetic detection, geometry and controller
+work, not learned detector inference, JPEG decoding or HTTP.
+
+With the trained snapshot available, start the manifest policy and run the HTTP benchmark in a
+second shell:
+
+```sh
+env -u RC_ORACLE_URL RC_WEIGHTS_DIR=/path/to/snapshot PYTHONPATH=rc_sdk:. \
+  .venv/bin/python -m rc_sdk
+PYTHONPATH=../reality-check-contestants/engine MUJOCO_GL=egl \
+  .venv/bin/python -m tools.eval_camera_policy --policy-url http://127.0.0.1:8080 --step-timing
+```
+
+The HTTP mode uses engine JPEG observations, measures complete `/act` round trips (including JPEG
+decoding and inference) and cuts off actions when the cumulative budget runs out. Both modes
+report the total, p50, p95 and slowest action, and `--step-timing` adds every latency. The default
+`--act-budget 60` follows the team's planning target; set it to 90 for the published practice
+runner's limit. HTTP results depend on the inference hardware and the loaded snapshot.
 
 ## Integration findings
 
 - The start-scene geometry assumes table contact. Reusing that fit after a grasp kept flat parts
   at table height and could leave a lifted part outside the search gate. The live path fits
-  height from multiple views and refreshes at grip transitions to seed association before a lift.
+  height from multiple views. It re-detects after every completed motion phase and at grip
+  transitions, so subsequent decisions use the newest observations rather than the start scene.
 - With only nearby fixture keypoints, the fixture estimator had no valid RANSAC baseline and
   attempted to refine a nonexistent pose. It now reports an invalid fit and returns the existing
   nominal fallback. A goal image also can no longer give the controller a stack reference to a
@@ -74,9 +99,13 @@ manifest's `/act` path with a test detector implementing the same RGB API.
   mode (e.g. a bolt in a bore inferred as in the tray). The existing parser retained the
   high-confidence text plan in those cases. The goal-image geometry is not a verified substitute
   for the instruction.
-- Clean `bolt_and_nut_to_fixture` seed 0 ran out of steps in the controller's first post-turn
-  orientation correction, including with the true-state oracle. In clean seed 2, the camera
-  run seated the bolt but lost the nut after a relay released it about 25 cm from its previous
-  pose. Without a consistent multi-view observation the tracker kept the old pose and the
-  controller retried there; the oracle completed seed 2. Reacquisition after large unobserved
-  motion and the controller's insertion/relay behavior remain limitations.
+- In the original run, clean `bolt_and_nut_to_fixture` seed 0 spent the remaining steps on a
+  post-turn correction, including with the true-state oracle. This branch uses the merged
+  controller-skills relay, insertion approach search and bounded move recovery.
+- In clean seed 2, the original tracker lost the nut after a relay released it about 25 cm from
+  its previous pose. A stale track can now jump outside its local search region when unused
+  exact-class detections support the new pose from multiple cameras. Ambiguous same-class
+  re-identifications are deferred rather than guessed.
+- The camera planner waits for up to three new frames when the first plan is empty, a named
+  part is missing, or the fixture fit fails. A consistent two-side fit can replace the nominal
+  fixture, and a later valid wrist fit can refine its seats.

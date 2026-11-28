@@ -9,9 +9,9 @@ failed controller is retired for that repetition; the policy holds its joint and
 Where the scene comes from (`SceneSource`):
   - oracle (local practice only): RC_ORACLE_URL=http://127.0.0.1:8091 reads the true scene from
     tools/oracle_engine.py. Judging has no such channel.
-  - perception: not written yet.
+  - perception: detect parts from the observation and goal images, then fit and track the scene.
 
-Weights: RC_WEIGHTS_DIR (judged: /weights) must hold arm/arm.mjb (tools/export_arm.py).
+Weights: RC_WEIGHTS_DIR (judged: /weights) must hold arm/arm.mjb and the camera detector snapshot.
 manifest.json entry point: "policy.expert_policy:ExpertPolicy".
 """
 from __future__ import annotations
