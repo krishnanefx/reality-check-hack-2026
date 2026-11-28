@@ -483,6 +483,21 @@ class Expert:
         self.grip = float(np.clip(value, 0.0, 1.0))
         yield from self._hold(steps)
 
+    def _close_until_settled(self, opening, steps: int) -> Iterator[JointDelta]:
+        yield from self._set_grip(0.0, steps=4)
+        previous, stable = None, 0
+        for _ in range(4, steps):
+            yield SYNC
+            current = opening()
+            if previous is not None and current >= 0.15 and abs(current - previous) <= 0.002:
+                stable += 1
+                if stable == 2:
+                    return
+            else:
+                stable = 0
+            previous = current
+            yield from self._hold(1)
+
     def tcp(self) -> tuple[np.ndarray, np.ndarray]:
         """Commanded TCP pose (forward kinematics of the commanded joint target)."""
         return self.ik.fk(self.q)
@@ -804,7 +819,7 @@ class Expert:
               depth: float = 0.016, approach: float = 0.07, floor: float = TABLE_CLEAR,
               carry: float = 1.0, lift: float = 0.10, close_gap: float | None = None,
               ramp: int = 0, attempts: int = 1, retry_offset: np.ndarray | None = None,
-              quick: bool | None = None) -> Iterator[JointDelta]:
+              quick: bool | None = None, *, lift_on_settle: bool = False) -> Iterator[JointDelta]:
         gap = min(0.125, width + 0.035)
         if not self._grasp_reachable(R, centre, width, depth, floor, approach):
             # Near the edge of reach a straight-down grasp puts the wrist past the safety box: lean the
@@ -872,6 +887,8 @@ class Expert:
                 for i in range(1, ramp + 1):
                     yield from self._set_grip(c0 + (target - c0) * i / ramp, steps=1)
                 yield from self._set_grip(target, steps=8)
+            elif lift_on_settle and quick and close_gap is None and opening is not None:
+                yield from self._close_until_settled(opening, steps=9)
             else:
                 yield from self._set_grip(target, steps=9 if quick else 14)
             yield SYNC
@@ -1232,7 +1249,8 @@ class Expert:
 
     def _bolt_lying_to_tray(self, name, goal, slot, slots):
         R, centre, width = self._bolt_lying_grasp(name)
-        yield from self._pick(name, R, centre, width, quick=True)
+        yield from self._pick(name, R, centre, width, quick=True,
+                              lift_on_settle=self.part(name).part_id == "bolt_m30x100")
         seat = self.env.seats[goal.seat]
         p_goal, q_goal = self._tray_target(goal, slot, slots)
         # Keep the bolt's own roll, turn its axis onto the tray's long side (either way round).
@@ -1354,7 +1372,8 @@ class Expert:
         part = self.part(name)
         pos, rot = self.pose(name)
         R, centre_depth = self._nut_pocket_grasp(part, seat, pos, rot)
-        yield from self._pick(name, R, pos, part.across_flats, depth=centre_depth)
+        yield from self._pick(name, R, pos, part.across_flats, depth=centre_depth,
+                              lift_on_settle=part.part_id == "nut_m30")
         _, Rp = self.pose(name)
         # Seated: flats on the pocket's (60° symmetry), centred, bottom just above the floor.
         _, q_seat = self.env.seated_pose(_Goal(name, seat.seat_id))

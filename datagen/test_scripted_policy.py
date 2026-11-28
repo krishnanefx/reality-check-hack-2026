@@ -110,6 +110,20 @@ def test_duplicate_bolt_class_in_ordered_holes():
     assert policy.world.parts["middle"] == "bolt_m16x50"
 
 
+def test_grasp_close_waits_for_stable_held_opening():
+    from datagen.expert import Expert, SYNC
+
+    expert = SimpleNamespace(_set_grip=lambda value, steps: iter([value] * steps),
+                             _hold=lambda steps: iter([0.0] * steps))
+    for readings, count in (([0.255, 0.255, 0.255], 6),
+                            ([0.10] * 5, 9),
+                            ([0.31, 0.28, 0.25, 0.22, 0.20], 9)):
+        opening = iter(readings)
+        commands = list(Expert._close_until_settled(expert, lambda: next(opening), steps=9))
+        assert [cmd for cmd in commands if cmd is not SYNC] == [0.0] * count
+        assert commands.count(SYNC) == (3 if count == 6 else 5)
+
+
 def run_episode(env, policy, task_id: str, seed: int, max_steps: int = 1200) -> dict:
     from datagen.expert import JointDelta
     raw = env.reset(seed, dict(PROFILE))
