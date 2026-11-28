@@ -62,6 +62,61 @@ def test_pregrasp_phase_abandons_changed_scope_plan():
         expert._go()
 
 
+def test_incomplete_plan_keeps_relooking_beyond_opening_deadline():
+    class World:
+        target = np.zeros(NJ)
+        gripper = OPEN
+        step_no = 0
+
+        @property
+        def scene(self):
+            looks.append(self.step_no)
+            pending = self.step_no < 10
+            return SimpleNamespace(step=self.step_no, goals=[] if pending else ["target"],
+                                   extra={"retry_until": 8, "plan_pending": pending})
+
+        def step(self, dq, grip):
+            np.testing.assert_array_equal(dq, np.zeros(NJ))
+            self.step_no += 1
+            return True
+
+    looks = []
+    expert = Expert.__new__(Expert)
+    expert.w = World()
+    expert.kin = SimpleNamespace(fk=lambda _: (np.zeros(3), np.eye(3)))
+    expert.freeze = False
+
+    def execute(goals, kinds):
+        assert goals == ["target"]
+        kinds.append("recovered")
+        raise EpisodeOver
+
+    expert.execute_goals = execute
+    assert expert.run() == ["recovered"]
+    assert looks[:9] == list(range(9))
+    assert looks[-1] == 13
+
+
+@pytest.mark.parametrize("requires_relay", [False, True])
+def test_only_preparatory_scoped_bolt_grasp_waits_for_confirmation(requires_relay):
+    scene = SimpleNamespace(step=0, extra={"scope_confirm_until": 3}, goals=["target"])
+    expert = Expert.__new__(Expert)
+    expert.freeze = False
+    expert.for_hole = True
+    expert.pending_goals = list(scene.goals)
+    expert.needs_relay = lambda _: requires_relay
+
+    def step(dq, grip):
+        np.testing.assert_array_equal(dq, np.zeros(NJ))
+        assert grip == OPEN
+        scene.step += 1
+        return True
+
+    expert.w = SimpleNamespace(scene=scene, gripper=OPEN, step=step)
+    expert.confirm_bolt_relay("target")
+    assert scene.step == (3 if requires_relay else 0)
+
+
 def test_nut_release_slides_across_pad_away_from_pocket_before_lift():
     expert = Expert.__new__(Expert)
     pinch = np.array([.6, -.2, .11])

@@ -421,31 +421,37 @@ def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float 
     cv = contact_vertices(spec)
     comps = part_components(spec) if mobs else None
     flat_c = _flat_candidates(spec.across_flats) if spec.shape == "nut" else None
+    face_body = np.array([body["face_a"], body["face_b"]]) if spec.shape != "bolt" else None
+    prepared = []
+    for cam, kp, sig in vobs:
+        names = [k for k in kp if k != "flat" and (face_body is None or k not in ("face_a", "face_b"))]
+        main = (np.array([body[k] for k in names]), np.array([kp[k][:2] for k in names]),
+                np.array([math.sqrt(kp[k][2]) for k in names]) / sig) if names else None
+        fk = [k for k in ("face_a", "face_b") if k in kp] if face_body is not None else []
+        faces = (np.array([0 if k == "face_a" else 1 for k in fk]), np.array([kp[k][:2] for k in fk]),
+                 np.array([math.sqrt(kp[k][2]) for k in fk]) / sig) if fk else None
+        flat = (np.array(kp["flat"][:2]), math.sqrt(kp["flat"][2]), sig) if "flat" in kp else None
+        prepared.append((cam, main, faces, flat))
 
     def res(p):
         pos, R = _pose_from(spec, mode, p)
         out = []
-        for cam, kp, sig in vobs:
-            names = [k for k in kp if k != "flat" and not (spec.shape != "bolt" and k in ("face_a", "face_b"))]
-            if names:
-                pts = pos + np.array([body[k] for k in names]) @ R.T
-                uv = np.array([kp[k][:2] for k in names])
-                w = np.array([math.sqrt(kp[k][2]) for k in names]) / sig
+        for cam, main, faces, flat in prepared:
+            if main is not None:
+                local, uv, w = main
+                pts = pos + local @ R.T
                 out.append(((cam.project(pts) - uv) * w[:, None]).ravel())
-            if spec.shape != "bolt":
-                fk = [k for k in ("face_a", "face_b") if k in kp]
-                if fk:  # the nut/washer faces are symmetric: take the better of the two assignments
-                    pa = cam.project(pos + np.array([body["face_a"], body["face_b"]]) @ R.T)
-                    uvf = np.array([kp[k][:2] for k in fk])
-                    wf = np.array([math.sqrt(kp[k][2]) for k in fk]) / sig
-                    r1 = (pa[[0 if k == "face_a" else 1 for k in fk]] - uvf) * wf[:, None]
-                    r2 = (pa[[1 if k == "face_a" else 0 for k in fk]] - uvf) * wf[:, None]
-                    out.append((r1 if (r1 ** 2).sum() <= (r2 ** 2).sum() else r2).ravel())
-            if "flat" in kp:
+            if faces is not None:
+                i, uvf, wf = faces
+                pa = cam.project(pos + face_body @ R.T)
+                r1 = (pa[i] - uvf) * wf[:, None]
+                r2 = (pa[1 - i] - uvf) * wf[:, None]
+                out.append((r1 if (r1 ** 2).sum() <= (r2 ** 2).sum() else r2).ravel())
+            if flat is not None:
+                uvk, sqrt_conf, sig = flat
                 cand = cam.project(pos + flat_c @ R.T)
-                uvk = np.array(kp["flat"][:2])
                 j = int(np.argmin(np.sum((cand - uvk) ** 2, 1)))
-                out.append((cand[j] - uvk) * math.sqrt(kp["flat"][2]) / sig)
+                out.append((cand[j] - uvk) * sqrt_conf / sig)
         if on_table and mode in ("free", "edge"):
             if spec.shape == "bolt":
                 zh = (pos + cv["head"] @ R.T)[:, 2].min()

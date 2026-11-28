@@ -56,6 +56,7 @@ class CameraWorld(SimWorld):
         self.source = CameraScene(self.model, detector, sigma=sigma)
         self.kin = controller.Kinematics(self.model, self.tip)
         self.action_seconds = []
+        self.scene_seconds = []
 
     def capture(self, *args) -> CameraFrame:
         t0 = time.perf_counter()
@@ -71,7 +72,9 @@ class CameraWorld(SimWorld):
         self.action_start = time.perf_counter()
         start = self.capture(self.env.data, self.obs.joint_pos)
         goal = self.capture(self.env._goal_data, None)
+        t0 = time.perf_counter()
         self._scene = self.source.start(start, self.env.spec.sentence(), goal)
+        self.scene_seconds.append(time.perf_counter() - t0)
 
     @property
     def q(self) -> np.ndarray:
@@ -81,7 +84,9 @@ class CameraWorld(SimWorld):
     def scene(self):
         if self._scene.step != self.steps:
             frame = self.capture(self.env.data, self.q)
+            t0 = time.perf_counter()
             self._scene = self.source.update(frame, self.steps, self.kin.fk(self.q))
+            self.scene_seconds.append(time.perf_counter() - t0)
         return self._scene
 
     def look(self) -> None:
@@ -126,6 +131,8 @@ def run_episode(env, task: str, seed: int, level: str, noise: dict, profile: str
                     fixture_ok=world.source.current.extra["fixture_ok"], grasps=kinds,
                     placed="".join("Y" if env._goal_ok(g) else "n" for g in env.task.goals),
                     protective_stop=(result.limits or {}).get("protective_stop"),
+                    live_refreshes=len(world.scene_seconds), detector_batches=len(world.scene_seconds) + 1,
+                    scene_compute_s=round(sum(world.scene_seconds), 4),
                     timing=timing(world.action_seconds, budget, "synthetic_policy_compute", step_timing))
     finally:
         detector.close()

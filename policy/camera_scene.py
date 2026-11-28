@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+from collections import Counter
 from dataclasses import dataclass
 from itertools import combinations
 from typing import Mapping, Protocol
@@ -105,19 +106,21 @@ class CameraScene:
         self.side_cameras = {name: estimate.cams[i] for i, name in enumerate(CAMERAS) if name != "wrist"}
 
     def _plan(self, scene: SceneState) -> None:
-        goal_parts = None
-        if self.goal_detections is not None:
-            _, goal_scene = self._estimate(self.goal_detections, None)
-            goal_parts = list(goal_scene.parts.values())
         self.plan = instruction.understand(self.text, list(scene.parts.values()), scene.seats,
-                                           goal_parts=goal_parts, partial_scene=True)
-        scene.extra["scope_open"] = self.plan.scope_sensitive and not self.plan_committed
+                                          goal_parts=self.goal_parts, partial_scene=True)
+        scene.extra["scope_open"] = bool(self.plan.scope_kinds) and not self.plan_committed
         scene.goals = [] if scene.extra["scope_open"] and self.plan.missing_parts else self.plan.goals
+        scene.extra["plan_pending"] = not self.plan_committed and (not scene.goals or self.plan.missing_parts)
         if scene.extra["scope_open"] and self.plan.missing_parts:
             scene.extra["retry_until"] = self.scope_retry_until
         else:
             scene.extra["retry_until"] = (self.retry_until if not scene.goals or self.plan.missing_parts
-                                          or not scene.extra["fixture_ok"] or scene.extra["scope_open"] else 0)
+                                          or not scene.extra["fixture_ok"] or self.plan.scope_scan else 0)
+
+    def _fit_goal(self) -> None:
+        if self.goal_detections is not None:
+            _, goal = self._estimate(self.goal_detections, None)
+            self.goal_parts = list(goal.parts.values())
 
     def commit_plan(self) -> None:
         self.plan_committed = True
@@ -134,25 +137,48 @@ class CameraScene:
         self.scope_retry_until = step + SCOPE_RETRY_STEPS
         self.plan_committed = False
         self.goal_detections = None if goal is None else self.detector.detect(goal)
+        self.goal_parts = None
+        self._fit_goal()
         scene.step = step
+        scene.extra["scope_confirm_until"] = self.retry_until
         self._plan(scene)
         self.current = scene
         self.hand_anchor = None
         self.last_seen = {name: step for name in scene.parts}
         return scene
 
-    def _refresh_initial_scene(self, scene: SceneState, detections, joints, step: int) -> SceneState:
+    def _scope_evidence(self, scene: SceneState, detections, kinds: frozenset[str]) -> bool:
+        by_shape = Counter(p.spec.shape for p in scene.parts.values())
+        known = {p.spec.part_id for p in scene.parts.values()}
+        excess, novel = Counter(), Counter()
+        for ds in detections.values():
+            classes = [d.cls for d in ds if d.cls in geometry.KIT and d.conf >= .3 and d.kps
+                       and ("any" in kinds or geometry.KIT[d.cls].shape in kinds)]
+            counts = Counter(geometry.KIT[cls].shape for cls in classes)
+            excess.update({shape for shape, count in counts.items() if count > by_shape[shape]})
+            novel.update(set(classes) - known)
+        return any(count >= 2 for count in (*excess.values(), *novel.values()))
+
+    def _refresh_initial_scene(self, scene: SceneState, detections, joints, step: int,
+                               opening: bool, discover: frozenset[str]) -> SceneState:
         estimate, latest = self._estimate(detections, joints)
-        if estimate.wrist_fixture_ok or not scene.extra["fixture_ok"]:
+        upgraded = (estimate.wrist_fixture_ok and not scene.extra["wrist_fixture_ok"]
+                    or estimate.fixture_ok and not scene.extra["fixture_ok"])
+        if upgraded:
             self._set_side_cameras(estimate)
+            self._fit_goal()
             scene = SceneState(dict(scene.parts), latest.seats, scene.goals, scene.step,
                                {**scene.extra, **{k: latest.extra[k] for k in
                                   ("fixture_ok", "wrist_fixture_ok", "fixture_inliers", "side")}})
-        if not (scene.extra["scope_open"] or 0 < scene.extra["retry_until"] and step <= scene.extra["retry_until"]):
+        if not (opening or discover):
             return scene
         parts = dict(scene.parts)
         confidence = dict(scene.extra["conf"])
+        multiview = {p.name for p in estimate.parts if p.n_views >= 2}
         for p in latest.parts.values():
+            if not opening and (p.name not in multiview or
+                                not ({"any", p.spec.shape} & discover)):
+                continue
             near = [old for old in parts.values() if old.spec.shape == p.spec.shape
                     and np.linalg.norm(old.pos - p.pos) < .04]
             if near:
@@ -168,7 +194,8 @@ class CameraScene:
             confidence[name] = latest.extra["conf"][p.name]
             self.last_seen[name] = step
         scene = SceneState(parts, scene.seats, scene.goals, scene.step, {**scene.extra, "conf": confidence})
-        self._plan(scene)
+        if upgraded or parts.keys() != self.current.parts.keys():
+            self._plan(scene)
         return scene
 
     def _reacquire(self, part: PartState, views) -> geometry.PartFit | None:
@@ -225,10 +252,14 @@ class CameraScene:
         scene = self.current
         detections = self.detector.detect(frame)
         fx_views = {name for name, ds in detections.items() if any(d.cls == "fixture" for d in ds)}
-        if (scene.extra["scope_open"] or (0 < scene.extra["retry_until"] and step <= scene.extra["retry_until"])
+        opening = 0 < scene.extra["retry_until"] and step <= scene.extra["retry_until"]
+        kinds = frozenset({"any"}) if scene.extra["plan_pending"] else (
+            self.plan.scope_kinds if scene.extra["scope_open"] else frozenset())
+        discover = kinds if kinds and not opening and self._scope_evidence(scene, detections, kinds) else frozenset()
+        if (opening or discover
                 or (not scene.extra["wrist_fixture_ok"]
                     and ("wrist" in fx_views or (not scene.extra["fixture_ok"] and {"left", "right"} <= fx_views)))):
-            scene = self._refresh_initial_scene(scene, detections, frame.joints, step)
+            scene = self._refresh_initial_scene(scene, detections, frame.joints, step, opening, discover)
         cams = {"wrist": self.wrist.at(frame.joints), **self.side_cameras}
         tracked = list(scene.parts.values())
         # Use the last observed pose for stationary parts. The hand-relative pose is only a
