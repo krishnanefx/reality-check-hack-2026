@@ -201,6 +201,10 @@ def test_ref_export_audits_committed_tree_and_rejects_bad_ref(tmp_path: Path):
     bad = audit.run_audit(tmp_path, docker=False, ref="no-such-ref")
     assert _by_name(bad)["repo.git_ref"].status == "FAIL"
 
+    # Resolved ref must be pinned to an immutable 40-char SHA
+    pinned, err = audit._resolve_git_ref(tmp_path, "HEAD")
+    assert err is None and pinned is not None and len(pinned) == 40
+
 
 def test_staging_excludes_dotenv_and_weights(tmp_path: Path):
     import shutil
@@ -220,6 +224,14 @@ def test_staging_excludes_dotenv_and_weights(tmp_path: Path):
         assert not (staged / "weights" / "big.bin").exists()
     finally:
         shutil.rmtree(staged.parent, ignore_errors=True)
+
+    # Broken symlink must fail staging instead of being silently dropped
+    (tmp_path / "broken.py").symlink_to("does_not_exist.py")
+    try:
+        audit._stage_submission_host(tmp_path, exclude_dir=w)
+        raise AssertionError("expected ValueError for broken symlink")
+    except ValueError as exc:
+        assert "broken or escaping symlink" in str(exc)
 
 
 def test_docker_smoke_rejects_malformed_action(tmp_path: Path):

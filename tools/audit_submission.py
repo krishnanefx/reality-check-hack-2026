@@ -120,7 +120,7 @@ def _resolve_git_ref(repo: Path, ref: str | None) -> tuple[str | None, str | Non
         text=True,
     )
     if verify.returncode == 0:
-        return target, None
+        return verify.stdout.strip(), None
     if ref is None:
         # Unborn HEAD (fresh `git init` with no commits yet) -> audit working tree
         has_commits = subprocess.run(
@@ -542,7 +542,9 @@ def _write_example_safetensors(directory: Path) -> Path:
 
 
 def _stage_submission_host(repo: Path, exclude_dir: Path | None = None) -> Path:
-    """Stage submission on host excluding STAGING_IGNORED, gitignored files, secrets, and weights."""
+    """Stage submission on host excluding STAGING_IGNORED, gitignored files, secrets, and weights.
+    Raises ValueError if a tracked/staged symlink is broken or escapes the repository.
+    """
     staged = Path(tempfile.mkdtemp(prefix="rc-audit-sub-"))
     dest = staged / "submission"
     dest.mkdir()
@@ -576,9 +578,11 @@ def _stage_submission_host(repo: Path, exclude_dir: Path | None = None) -> Path:
                 try:
                     resolved_target = src.resolve(strict=True)
                     resolved_target.relative_to(repo_resolved)
-                except (OSError, ValueError):
-                    continue
-                if not resolved_target.is_file() or resolved_target.name in FORBIDDEN_NAMES or resolved_target.name.startswith(".env."):
+                except (OSError, ValueError) as exc:
+                    raise ValueError(f"broken or escaping symlink in submission: {rel} ({exc})") from exc
+                if not resolved_target.is_file():
+                    raise ValueError(f"symlink in submission does not resolve to a regular file: {rel}")
+                if resolved_target.name in FORBIDDEN_NAMES or resolved_target.name.startswith(".env."):
                     continue
                 copy_src = resolved_target
             elif src.is_file():
@@ -738,7 +742,7 @@ try:
     st, body, headers = req("POST", "/act", obs)
     if st != 200:
         raise SystemExit(f"/act returned HTTP {st}: {body}")
-    if body.get("episode_id") != "ro-audit-ep" or body.get("step") != 0:
+    if body.get("episode_id") != "ro-audit-ep" or type(body.get("step")) is not int or body.get("step") != 0:
         raise SystemExit(f"/act bad echo: {body}")
     low = {k.lower(): v for k, v in headers.items()}
     if low.get("x-rc-episode-id") != "ro-audit-ep" or low.get("x-rc-step") != "0":
@@ -771,7 +775,10 @@ def audit_docker_offline(
     temp_weights: Path | None = None
     staged_sub: Path | None = None
     try:
-        staged_sub = _stage_submission_host(repo, exclude_dir=weights)
+        try:
+            staged_sub = _stage_submission_host(repo, exclude_dir=weights)
+        except ValueError as exc:
+            return [CheckResult("docker", "FAIL", "stage_submission", str(exc))]
         if weights is None and entry_point == "policy.example:ExamplePolicy":
             temp_weights = Path(tempfile.mkdtemp(prefix="rc-audit-weights-"))
             _write_example_safetensors(temp_weights)
