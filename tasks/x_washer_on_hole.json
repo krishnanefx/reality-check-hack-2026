@@ -1,0 +1,47 @@
+{
+ "task_id": "x_washer_on_hole",
+ "kind": "tabletop",
+ "visibility": "public",
+ "description": "Our guess: the M33 washer lying flat over the M30 hole.",
+ "instructions": [
+  "Lay the washer flat over the largest hole.",
+  "Put the washer over the hole for the biggest bolt.",
+  "Place the washer on the largest hole."
+ ],
+ "parts": [
+  {
+   "id": "washer",
+   "part": "washer_m33",
+   "spawn": {
+    "xy": [
+     0.72,
+     -0.22
+    ],
+    "jitter": [
+     0.05,
+     0.05
+    ],
+    "yaw_deg": 0,
+    "yaw_jitter_deg": 30
+   }
+  }
+ ],
+ "goals": [
+  {
+   "part": "washer",
+   "seat": "bore_m30"
+  }
+ ],
+ "ordered": false,
+ "clutter": [
+  {
+   "part": "nut_m12"
+  },
+  {
+   "part": "nut_m16"
+  },
+  {
+   "part": "nut_m20"
+  }
+ ]
+}
