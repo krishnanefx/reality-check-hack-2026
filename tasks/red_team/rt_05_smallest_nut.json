@@ -1,0 +1,70 @@
+{
+  "task_id": "rt_05_smallest_nut",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "1",
+  "description": "Minimum across three pocket-compatible nuts, plus washer clutter.",
+  "instructions": [
+    "Only the smallest of the three hex nuts belongs in a recess. Fit it into its matching hexagon.",
+    "Leave the two bigger nuts out and seat the smallest one in the pocket made for it."
+  ],
+  "parts": [
+    {
+      "id": "small",
+      "part": "nut_m24",
+      "spawn": {
+        "xy": [0.94, 0.17],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 55,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "middle",
+      "part": "nut_m30",
+      "spawn": {
+        "xy": [0.72, -0.29],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 35,
+        "yaw_jitter_deg": 20,
+        "pose": "on_edge"
+      }
+    },
+    {
+      "id": "large",
+      "part": "nut_m36",
+      "spawn": {
+        "xy": [0.79, 0.4],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 20,
+        "yaw_jitter_deg": 20
+      }
+    }
+  ],
+  "goals": [
+    {"part": "small", "seat": "hex_m24"}
+  ],
+  "ordered": false,
+  "decoys": [
+    {
+      "part": "middle",
+      "not_in": [
+        "hex_m24",
+        "hex_m30",
+        "hex_m36"
+      ]
+    },
+    {
+      "part": "large",
+      "not_in": [
+        "hex_m24",
+        "hex_m30",
+        "hex_m36"
+      ]
+    }
+  ],
+  "clutter": [
+    {"part": "washer_m20"}
+  ],
+  "spawn_swap": true
+}

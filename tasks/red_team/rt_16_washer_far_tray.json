@@ -1,0 +1,50 @@
+{
+  "task_id": "rt_16_washer_far_tray",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "4",
+  "description": "Washer starts on the far side of the fixture.",
+  "instructions": [
+    "Return the large washer to the tray. Leave the standing bolt where it is.",
+    "Pick up the flat ring and deposit it in the catch tray; do not move the bolt."
+  ],
+  "parts": [
+    {
+      "id": "washer",
+      "part": "washer_m33",
+      "spawn": {
+        "xy": [0.79, 0.4],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 35,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "bolt",
+      "part": "bolt_m24x70",
+      "spawn": {
+        "xy": [0.93, -0.34],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 90,
+        "yaw_jitter_deg": 20,
+        "pose": "standing"
+      }
+    }
+  ],
+  "goals": [
+    {"part": "washer", "seat": "tray"}
+  ],
+  "ordered": false,
+  "decoys": [
+    {
+      "part": "bolt",
+      "not_in": [
+        "tray"
+      ]
+    }
+  ],
+  "clutter": [
+    {"part": "washer_m12"},
+    {"part": "washer_m20"}
+  ]
+}

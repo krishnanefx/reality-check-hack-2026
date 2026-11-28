@@ -1,0 +1,60 @@
+{
+  "task_id": "rt_24_four_allocation",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "4",
+  "description": "Four goals include a shared tray, a bore and a pocket.",
+  "instructions": [
+    "Seat the short bolt and the large nut in their matching hole and pocket. Put the longer bolt and the washer in the tray.",
+    "Fill the smallest bolt bore and the largest hex pocket with their corresponding parts; clear the remaining bolt and washer into the tray."
+  ],
+  "parts": [
+    {
+      "id": "short",
+      "part": "bolt_m16x50",
+      "spawn": {
+        "xy": [0.72, -0.29],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 90,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "long",
+      "part": "bolt_m24x70",
+      "spawn": {
+        "xy": [0.93, -0.34],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 0,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "nut",
+      "part": "nut_m36",
+      "spawn": {
+        "xy": [0.79, 0.4],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 27,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "washer",
+      "part": "washer_m33",
+      "spawn": {
+        "xy": [0.94, 0.17],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 15,
+        "yaw_jitter_deg": 20
+      }
+    }
+  ],
+  "goals": [
+    {"part": "short", "seat": "bore_m16"},
+    {"part": "nut", "seat": "hex_m36"},
+    {"part": "long", "seat": "tray"},
+    {"part": "washer", "seat": "tray"}
+  ],
+  "ordered": false
+}

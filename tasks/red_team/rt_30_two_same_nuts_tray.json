@@ -1,0 +1,57 @@
+{
+  "task_id": "rt_30_two_same_nuts_tray",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "2",
+  "description": "Both instances of the same size are goals; no instance-label ambiguity.",
+  "instructions": [
+    "Put both identical M24 nuts into the tray. Leave the washer alone.",
+    "Collect the pair of equally sized hex nuts in the catch tray, without picking up the washer."
+  ],
+  "parts": [
+    {
+      "id": "nut_a",
+      "part": "nut_m24",
+      "spawn": {
+        "xy": [0.72, -0.29],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 9,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "nut_b",
+      "part": "nut_m24",
+      "spawn": {
+        "xy": [0.79, 0.4],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 51,
+        "yaw_jitter_deg": 20,
+        "pose": "on_edge"
+      }
+    },
+    {
+      "id": "washer",
+      "part": "washer_m33",
+      "spawn": {
+        "xy": [0.9, -0.12],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 25,
+        "yaw_jitter_deg": 20
+      }
+    }
+  ],
+  "goals": [
+    {"part": "nut_a", "seat": "tray"},
+    {"part": "nut_b", "seat": "tray"}
+  ],
+  "ordered": false,
+  "decoys": [
+    {
+      "part": "washer",
+      "not_in": [
+        "tray"
+      ]
+    }
+  ]
+}
