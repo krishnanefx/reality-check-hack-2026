@@ -89,6 +89,21 @@ def test_sized_position_cue_uses_live_inventory_when_goal_detection_misses_bolt(
     assert [(g.part, g.seat) for g in plan.goals] == [("left", "bore_m24")]
 
 
+def test_sized_position_cue_does_not_count_assigned_bolt_in_remaining_inventory():
+    left = {"id": "left", "cls": "bolt_m24x70", "pos": [.55, .15, .02]}
+    right = {"id": "right", "cls": "bolt_m24x70", "pos": [.55, -.15, .02]}
+    for reference in ("M24 remaining bolt on the right", "remaining M24 bolt on the left"):
+        text = f"Put the left M24 bolt in the tray, then insert the {reference} into its matching hole."
+        plan = ins.understand(text, [left, right], {}, goal_parts=[left, right], partial_scene=True)
+        assert plan.ordered and not plan.missing_parts
+        assert [(g.part, g.seat) for g in plan.goals] == [("left", "tray"), ("right", "bore_m24")]
+
+    text = "Put the M24 bolt in the tray, then insert the remaining M24 bolt on the right into its matching hole."
+    plan = ins.understand(text, [left], {}, goal_parts=[left, right], partial_scene=True)
+    assert plan.ordered and plan.missing_parts
+    assert [(g.part, g.seat) for g in plan.goals] == [("left", "tray")]
+
+
 def test_goal_image_does_not_reference_a_bolt_missing_from_start():
     start = [{"id": "start-washer", "cls": "washer_m33", "pos": [.7, -.08, .003]}]
     goal = [{"id": "goal-washer", "cls": "washer_m33", "pos": [.7, -.18, .018]},

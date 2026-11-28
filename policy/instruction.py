@@ -330,7 +330,8 @@ class _Chunker:
                 continue
             if w in {"other", "another", "remaining", "rest", "next", "last", "final"} and (
                     i + 1 < n and (t[i + 1] in _KIND or (t[i + 1] in {"of", "one"}))
-                    or (i + 2 < n and t[i + 1] in {"two", "three"} and t[i + 2] in _KIND)):
+                    or (i + 2 < n and t[i + 2] in _KIND
+                        and (t[i + 1] in {"two", "three"} or re.fullmatch(r"m\d+", t[i + 1])))):
                 mods.append(("rest", True))
                 i += 1
                 continue
@@ -731,9 +732,12 @@ class _Resolver:
             self.penalty += 0.4
             self.notes.append(f"no part for {pr.kind}")
             return []
+        position_comparison = pr.near or pr.side
+        assigned = 0
         if pr.rest:
             left = [p for p in c if p.id not in self.used]
-            if left:
+            if left or (self.partial_scene and position_comparison):
+                assigned = sum(p.id in self.used and (not pr.msize or p.size == pr.msize) for p in c)
                 c = left
         if pr.msize:
             f = [p for p in c if p.size == pr.msize]
@@ -744,11 +748,10 @@ class _Resolver:
                 self.notes.append(f"no M{pr.msize} {pr.kind}")
                 self.missing_parts = True
         size_comparison = pr.comp and not pr.msize and (not multi or pr.count)
-        position_comparison = pr.near or pr.side
         key = (pr.kind, pr.msize)
         expected = max(self.live_sizes[key], self.expected_sizes[key]) if pr.msize and self.expected_sizes is not None else 0
         size_count = (3 if pr.comp == "mid" else 2) if size_comparison else 0
-        position_count = (expected or 2) if position_comparison else 0
+        position_count = max(1, (expected or 2) - assigned) if position_comparison else 0
         if (self.partial_scene and (size_count or position_count)
                 and len(c) < max(pr.count, size_count, position_count)):
             self.missing_parts = True
