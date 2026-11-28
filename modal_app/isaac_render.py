@@ -41,7 +41,11 @@ def _render(npzs: list[str], out: str, seed: int, max_frames: int) -> str:
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=6 * 3600)
     lines = [ln for ln in proc.stdout.splitlines() if ln.startswith("{")]
     if proc.returncode != 0 and not lines:
-        raise RuntimeError(f"render_replay exit {proc.returncode}\n{proc.stdout[-3000:]}\n{proc.stderr[-3000:]}")
+        text = proc.stdout + "\n" + proc.stderr
+        tb = [ln for ln in text.splitlines() if "py stderr]" in ln or ln.startswith(("Traceback", "  File", "    "))]
+        at = text.rfind("Traceback (most recent call last)")
+        raise RuntimeError(f"render_replay exit {proc.returncode}\n" + (text[at:at + 5000] if at >= 0 else "")
+                           + "\n--- kit stderr lines ---\n" + "\n".join(tb[-60:]))
     return "\n".join(lines)
 
 
@@ -87,3 +91,14 @@ def main(test_npz: str = "", max_frames: int = 40, run: str = "", limit: int = 0
     print(f"{len(shards)} shards with poses", flush=True)
     for res in render_shard.starmap([(run, s, seed) for s in shards], return_exceptions=True, order_outputs=False):
         print(json.dumps(res if not isinstance(res, Exception) else {"error": repr(res)[:400]})[:600], flush=True)
+
+
+@app.function(image=image, cpu=2, memory=8192, timeout=600)
+def probe() -> str:
+    cmds = ["ls /isaac-sim/extscache | grep -i warp", "ls -la /isaac-sim/extscache/omni.warp.core-1.16.0+lx64/warp/_src/apic /isaac-sim/kit/python/lib/python3.12/site-packages/warp/_src/apic",
+            f"{PY} -c 'import warp, sys; print(warp.__file__, warp.config.version)' 2>&1 | tail -2",
+            "find / -path /proc -prune -o -type d -name apic -path '*warp*' -print 2>/dev/null | head",
+            "find / -path /proc -prune -o -type d -name 'warp' -path '*site-packages*' -print 2>/dev/null | head"]
+    out = "\n".join(f"$ {c}\n" + subprocess.run(c, shell=True, capture_output=True, text=True).stdout for c in cmds)
+    print(out, flush=True)
+    return out

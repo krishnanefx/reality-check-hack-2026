@@ -179,7 +179,7 @@ def _metrics_tail(path: Path, n: int = 12) -> list[dict]:
     return [{k: r[k] for k in keep if k in r} for r in rows[-n:]]
 
 
-@app.function(image=train_image, gpu=f"H100:{GPUS}", cpu=64.0, memory=512 * 1024, timeout=24 * 3600,
+@app.function(image=train_image, gpu=f"H100:{GPUS}", cpu=32.0, memory=256 * 1024, timeout=24 * 3600,
               volumes={"/flux": flux}, secrets=[hf_secret], retries=modal.Retries(max_retries=1, initial_delay=30.0))
 def train(run: str, config: str = "flux/ur12e_train.json", steps: int | None = None, tag: str = "") -> list:
     from flux import resolve_config

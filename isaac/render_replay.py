@@ -37,16 +37,27 @@ def parse() -> argparse.Namespace:
     ap.add_argument("--out", required=True)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--max-frames", type=int, default=0)
-    ap.add_argument("--subframes", type=int, default=1)
+    ap.add_argument("--subframes", type=int, default=2, help="app updates per rendered frame")
     ap.add_argument("--quality", type=int, default=95)
     return ap.parse_args()
 
 
 def main() -> None:
     args = parse()
-    from isaacsim import SimulationApp
+    # Import the complete pip copy of warp (kit/python site-packages) before Kit adds omni.warp.core's
+    # extscache copy to sys.path; replicator's annotator readback otherwise hits a missing warp._src.apic file.
+    import warp  # noqa: F401
+    import warp._src.apic  # noqa: F401
+    from isaaclab.app import AppLauncher
 
-    app = SimulationApp({"headless": True, "width": W, "height": H, "renderer": "RaytracedLighting"})
+    # Isaac Lab's headless *rendering* experience (as its camera tutorials use, gate G1): the default Isaac
+    # Sim experience leaves replicator annotators empty.
+    app = AppLauncher(headless=True, enable_cameras=True).app
+    import carb
+
+    settings = carb.settings.get_settings()
+    for key in ("/app/asyncRendering", "/app/asyncRenderingLowLatency", "/omni/replicator/asyncRendering"):
+        settings.set(key, False)
     import omni.replicator.core as rep
     import omni.usd
     from PIL import Image
@@ -167,19 +178,24 @@ def main() -> None:
     rps, annots = {}, {}
     for name, (cam, _) in cams.items():
         rps[name] = rep.create.render_product(str(cam.GetPath()), (W, H))
-        annots[name] = rep.AnnotatorRegistry.get_annotator("rgb")
+        annots[name] = rep.AnnotatorRegistry.get_annotator("rgb", device="cpu")
         annots[name].attach([rps[name]])
-    try:
-        rep.orchestrator.set_capture_on_play(False)
-    except Exception:
-        pass
+    import omni.timeline
+
+    omni.timeline.get_timeline_interface().play()  # nothing simulates: the stage has no physics layer
+    for _ in range(5):
+        app.update()
 
     def render() -> dict:
-        try:
-            rep.orchestrator.step(rt_subframes=args.subframes, delta_time=0.0, pause_timeline=True)
-        except TypeError:
-            rep.orchestrator.step(rt_subframes=args.subframes)
-        return {n: np.asarray(a.get_data()) for n, a in annots.items()}
+        # As Isaac Lab's RTX cameras do: pump the app (synchronous rendering, set below) and read annotators.
+        for _ in range(args.subframes):
+            app.update()
+        for _ in range(60):  # a new render product returns empty buffers for its first few frames
+            imgs = {n: np.asarray(a.get_data()) for n, a in annots.items()}
+            if all(i.size and i.ndim == 3 for i in imgs.values()):
+                return imgs
+            app.update()
+        raise RuntimeError(f"annotators still empty: { {n: i.shape for n, i in imgs.items()} }")
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -214,7 +230,7 @@ def main() -> None:
         zf = zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED)
         t0, blank = time.time(), 0
         for t in range(frames + 1):
-            ft = min(t, frames - 1)  # t == 0 is rendered twice: the first render warms the new look up
+            ft = max(0, t - 1)  # frame 0 is rendered twice: the first (t == 0) warms the new look up
             wmat = {}
             for n in order:
                 if n not in src_of:
@@ -235,7 +251,7 @@ def main() -> None:
                 cams[str(name)][1].Set(Gf.Matrix4d(*[float(v) for row in rows for v in row]))
             imgs = render()
             if t == 0:
-                for _ in range(3):
+                for _ in range(10):
                     imgs = render()
                 continue
             for name, img in imgs.items():
