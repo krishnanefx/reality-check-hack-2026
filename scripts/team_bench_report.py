@@ -47,7 +47,7 @@ def main(names):
     for n in names:
         for r in rows(n):
             tables[n].setdefault(r["task"], []).append(r)
-    tasks = list(dict.fromkeys(t for n in names for t in tables[n]))
+    tasks = sorted({t for n in names for t in tables[n]}, key=lambda t: (t.startswith("var_"), t))
     print(f"{'task':32s} {'expert':>6s} " + " ".join(f"{n:>22s}" for n in names))
     for t in tasks:
         cells = []
