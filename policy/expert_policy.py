@@ -19,7 +19,6 @@ from __future__ import annotations
 import json
 import os
 import queue
-import sys
 import threading
 import time
 import traceback
@@ -62,8 +61,8 @@ class _ActLog:
     def _write(record: str | Exception) -> None:
         if isinstance(record, Exception):
             record = "".join(traceback.format_exception(record)).rstrip()
-        # Keep the policy writer off the SDK's synchronous stdout stream.
-        print(record, file=sys.stderr, flush=True)
+        # A blocked daemon must not hold Python's buffered stderr lock during shutdown.
+        os.write(2, (record + "\n").encode("utf-8", errors="backslashreplace"))
 
     def _drain(self) -> None:
         while True:

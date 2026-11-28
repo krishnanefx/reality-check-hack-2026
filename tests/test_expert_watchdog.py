@@ -1,7 +1,9 @@
 """Exercise the expert's real request/worker handoff without weights or a simulator."""
 import io
 import json
+import os
 import queue
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -310,3 +312,50 @@ def test_act_returns_even_if_timing_sink_is_blocked_and_queue_is_full(monkeypatc
         if thread.ident is not None:
             thread.join(1)
     assert drained.wait(1)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="tests a POSIX stderr pipe")
+def test_process_can_exit_with_a_full_stderr_pipe():
+    program = """
+import os
+import resource
+import sys
+import threading
+import time
+
+from policy.expert_policy import _ActLog
+
+resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+sys.stderr = open(2, "w", encoding="utf-8", closefd=False)
+os.set_blocking(2, False)
+for fill in (b"x" * 4096, b"x"):
+    try:
+        while True:
+            os.write(2, fill)
+    except BlockingIOError:
+        pass
+os.set_blocking(2, True)
+
+entered = threading.Event()
+write = _ActLog._write
+
+
+def marked_write(record):
+    entered.set()
+    write(record)
+
+
+_ActLog._write = staticmethod(marked_write)
+log = _ActLog()
+log.emit("this write cannot complete")
+assert entered.wait(1)
+time.sleep(0.1)
+"""
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join((str(ROOT), str(ROOT / "rc_sdk"))))
+    with subprocess.Popen([sys.executable, "-c", program], env=env, stderr=subprocess.PIPE) as child:
+        try:
+            # Do not drain the pipe: the policy's daemon must not prevent the interpreter from exiting.
+            assert child.wait(timeout=5) == 0
+        finally:
+            if child.poll() is None:
+                child.kill()
