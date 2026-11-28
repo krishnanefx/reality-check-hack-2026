@@ -99,3 +99,13 @@ def share(run: str, repo: str, private: bool = True) -> dict:
     res = {"repo": repo, "run": run, "shards": len(done), "sha": sha}
     print(json.dumps(res), flush=True)
     return res
+
+
+@app.function(image=image, secrets=[hf_secret], timeout=20 * 3600, cpu=1.0)
+def share_after(run: str, repo: str, call_id: str) -> dict:
+    """Wait for a datagen FunctionCall (run_plan) to finish, then share its run (unattended)."""
+    try:
+        modal.FunctionCall.from_id(call_id).get(timeout=19 * 3600)
+    except Exception as err:  # failed/cancelled: share whatever finished
+        print(f"[share_after] {call_id} ended: {type(err).__name__}: {err}"[:300], flush=True)
+    return share.remote(run=run, repo=repo, private=False)
