@@ -115,7 +115,7 @@ def _resolve_git_ref(repo: Path, ref: str | None) -> tuple[str | None, str | Non
         return None, None
     target = ref if ref is not None else "HEAD"
     verify = subprocess.run(
-        ["git", "-C", str(repo), "rev-parse", "--verify", f"{target}^{{tree}}"],
+        ["git", "--no-replace-objects", "-C", str(repo), "rev-parse", "--verify", f"{target}^{{tree}}"],
         capture_output=True,
         text=True,
     )
@@ -124,7 +124,7 @@ def _resolve_git_ref(repo: Path, ref: str | None) -> tuple[str | None, str | Non
     if ref is None:
         # Unborn HEAD (fresh `git init` with no commits yet) -> audit working tree
         has_commits = subprocess.run(
-            ["git", "-C", str(repo), "rev-parse", "--verify", "HEAD"],
+            ["git", "--no-replace-objects", "-C", str(repo), "rev-parse", "--verify", "HEAD"],
             capture_output=True,
         )
         if has_commits.returncode != 0:
@@ -137,7 +137,7 @@ def _export_git_ref(repo: Path, ref: str) -> Path:
     out_dir = Path(tempfile.mkdtemp(prefix="rc-audit-ref-"))
     try:
         ls = subprocess.run(
-            ["git", "-C", str(repo), "ls-tree", "-r", "-z", ref],
+            ["git", "--no-replace-objects", "-C", str(repo), "ls-tree", "-r", "-z", ref],
             capture_output=True,
             check=True,
         )
@@ -154,7 +154,7 @@ def _export_git_ref(repo: Path, ref: str) -> Path:
         symlinks: list[Path] = []
         if items:
             cat = subprocess.Popen(
-                ["git", "-C", str(repo), "cat-file", "--batch"],
+                ["git", "--no-replace-objects", "-C", str(repo), "cat-file", "--batch"],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
             )
@@ -203,7 +203,7 @@ def _iter_repo_entries(repo: Path, ref: str | None = None) -> tuple[list[tuple[s
         raise ValueError(err)
     if resolved is not None:
         proc = subprocess.run(
-            ["git", "-C", str(repo), "ls-tree", "-r", "-l", "-z", resolved],
+            ["git", "--no-replace-objects", "-C", str(repo), "ls-tree", "-r", "-l", "-z", resolved],
             capture_output=True,
         )
         if proc.returncode != 0:
@@ -660,7 +660,8 @@ def _stage_submission_host(repo: Path, exclude_dir: Path | None = None) -> Path:
         for root, dirs, files in os.walk(dest):
             os.chmod(root, 0o755)
             for fn in files:
-                os.chmod(Path(root) / fn, 0o644)
+                p = Path(root) / fn
+                os.chmod(p, 0o755 if (p.stat().st_mode & 0o111) else 0o644)
         return dest
     except Exception:
         shutil.rmtree(staged, ignore_errors=True)
