@@ -50,6 +50,26 @@ def test_move_stops_when_joint_target_cannot_converge():
     assert not actions
 
 
+def test_move_gives_up_on_negligible_but_nonzero_ik_progress():
+    expert = Expert.__new__(Expert)
+    expert.params, expert.held = DEFAULT_PARAMS, None
+    joints = np.zeros(NJ)
+    count = 0
+
+    def step(dq, grip):
+        nonlocal count
+        joints[:] += dq
+        count += 1
+        return True
+
+    expert.w = SimpleNamespace(target=joints, q=joints, step=step)
+    expert.kin = SimpleNamespace(ik=lambda *_: np.ones(NJ), safe_step=lambda *_: np.full(NJ, 1e-5))
+    expert.cmd, expert.R = np.zeros(3), np.eye(3)
+    with pytest.raises(Stuck):
+        expert.move(expert.cmd, expert.R, OPEN)
+    assert 1 <= count <= 61
+
+
 @pytest.mark.parametrize("obstruction", [None, .10])
 def test_contact_guard_allows_tracking_lag_but_backs_off_a_blocked_descent(obstruction):
     expert = Expert.__new__(Expert)

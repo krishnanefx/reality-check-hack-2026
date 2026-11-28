@@ -57,6 +57,8 @@ TRANSIT_Z = 0.30            # pinch height for travelling over the fixture and t
 FIXTURE_CLEARANCE = 0.004
 BLOCKED_LAG = 0.035
 HOLD_FLANGE_LEAD = 0.03
+MOVE_PROGRESS_RAD = 0.001
+MOVE_STALL_STEPS = 60
 ON_BASE_DRIFT = 0.03
 VMAX = 0.012                 # m per step of the commanded pinch point (0.24 m/s)
 OPEN, CLOSED = 1.0, 0.0
@@ -701,6 +703,7 @@ class Expert:
         """Drive the pinch point to `target` and the gripper to `R_goal`; False when the episode ended."""
         w = self.w
         n_iter = 0
+        best_residual, no_progress = math.inf, 0
         vmax = self.params.translation_per_step
         if self.held and grip == self.free_g:
             self.held = None  # fingers open (or, for the inside grip, close): the part is free
@@ -722,6 +725,14 @@ class Expert:
             at_waypoint = dist <= vmax and rest == 0.0
             if at_waypoint and np.abs(dq).max() < 1e-6 and np.abs(q_des - w.target).max() >= 0.01:
                 raise Stuck
+            if at_waypoint:
+                residual = float(np.abs(q_des - w.target).max())
+                if residual < best_residual - MOVE_PROGRESS_RAD:
+                    best_residual, no_progress = residual, 0
+                else:
+                    no_progress += 1
+                if no_progress >= MOVE_STALL_STEPS:
+                    raise Stuck
             if not np.any(dq) and hold:
                 dq = self.kin.hold_step(w.target, w.q)
             if not w.step(dq, grip):
