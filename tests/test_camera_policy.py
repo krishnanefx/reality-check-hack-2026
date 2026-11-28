@@ -13,7 +13,7 @@ import mujoco
 import numpy as np
 import pytest
 
-from scripts.selftest import check_action, request, sample_observation
+from scripts.selftest import check_action, make_server, request, sample_observation
 from rc_sdk.server import PolicyServer, import_policy
 
 from policy import expert_policy, geometry as G
@@ -154,7 +154,8 @@ def _camera_world(model, source, logs):
                         queue.Queue(), queue.Queue(), threading.Event(), SimpleNamespace(emit=logs.append))
 
 
-def test_slow_opening_fit_resumes_same_camera_episode(tmp_path, monkeypatch):
+@pytest.mark.parametrize("http", [False, True])
+def test_slow_opening_fit_resumes_same_camera_episode(tmp_path, monkeypatch, http):
     _arm_weights(tmp_path)
     monkeypatch.setenv("RC_WEIGHTS_DIR", str(tmp_path))
     monkeypatch.delenv("RC_ORACLE_URL", raising=False)
@@ -185,25 +186,46 @@ def test_slow_opening_fit_resumes_same_camera_episode(tmp_path, monkeypatch):
     monkeypatch.setattr(CameraObservationSource, "__call__", observe)
     monkeypatch.setattr(expert_policy.controller, "Expert", Expert)
     policy = _manifest_policy()
-    policy.load()
     obs = sample_observation()
     obs["proprio"]["gripper"] = expert_policy.controller.OPEN
     hold = {"type": "joint_delta", "values": [0.] * 6, "gripper": obs["proprio"]["gripper"]}
+    server = make_server(lambda: policy) if http else None
+    if server is None:
+        policy.load()
+        act = policy.act
+    else:
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        server.start_load()
+        thread.start()
+
+        def act(envelope):
+            status, reply, _ = request(port, "POST", "/act", envelope)
+            assert status == 200, reply
+            assert (reply["episode_id"], reply["step"]) == (envelope["episode_id"], envelope["step"])
+            return reply["action"]
 
     try:
-        assert policy.act(obs) == hold
+        if server is not None:
+            assert server.ready.wait(5)
+        assert act(obs) == hold
         assert entered.is_set()
-        assert policy.act(obs) == hold
-        assert policy.act({**obs, "step": 1}) == hold
+        assert act(obs) == hold
+        assert act({**obs, "step": 1}) == hold
         assert policy.episodes[obs["episode_id"]].stopped is None
         release.set()
-        assert policy.act({**obs, "step": 2})["values"] == [.01] * 6
-        assert policy.act({**obs, "step": 3})["values"] == [.02] * 6
+        assert act({**obs, "step": 2})["values"] == [.01] * 6
+        assert act({**obs, "step": 3})["values"] == [.02] * 6
+        assert act({**obs, "step": 1}) == hold
         assert finished.is_set()
         assert fit_times[0] > expert_policy.ACTION_TIMEOUT_S
         assert observations == [0, 3]
     finally:
         release.set()
+        if server is not None:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
         if policy.worker is not None:
             policy.worker.stop()
             policy.worker.thread.join(timeout=2)
