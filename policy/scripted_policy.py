@@ -317,17 +317,22 @@ class RCScriptedPolicy(Policy):
                     parts[index] = p
                 continue
             index = min(distances, key=distances.__getitem__, default=None)
-            if index is not None and distances[index] < 0.02:
+            if index is not None and distances[index] < 0.05:
                 old = parts[index]
+                close = distances[index] < 0.02
+                old_size = part_size(old.part_id)
                 requested = RCScriptedPolicy._requested_sizes(named[p.kind], main_sizes[p.kind])
-                if (p.size in requested and part_size(old.part_id) not in requested
+                if ((close or (p.kind == "nut" and old_size in main_sizes[p.kind]))
+                        and p.size in requested and old_size not in requested
                         and not any(parts[i].part_id == p.part_id for i in peers)):
                     p_score = getattr(p, "class_probs", {}).get(p.part_id, p.confidence)
                     old_score = getattr(old, "class_probs", {}).get(old.part_id, old.confidence)
-                    if len(old.views) == 1 or p_score > old_score:
+                    if p_score > old_score or (close and len(old.views) == 1):
                         p.name = old.name
                         parts[index] = p
-                    continue
+                        continue
+                    if close:
+                        continue
             if sum(part_size(parts[i].part_id) in main_sizes[p.kind] for i in peers) < len(named[p.kind]):
                 p.name = f"wrist{len(parts)}_{p.part_id}"
                 parts.append(p)
