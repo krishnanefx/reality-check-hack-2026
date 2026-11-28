@@ -1054,11 +1054,18 @@ class Expert:
         kinds = {seats[g.seat].kind for g in goals}
         return {"hex_pocket", "hole_vertical"} <= kinds <= {"hex_pocket", "hole_vertical", "tray"}
 
+    def _short_fixture_transits(self) -> bool:
+        goals, seats = self.env.task.goals, self.env.seats
+        if len(goals) != 2 or any(g.seat not in seats for g in goals):
+            return False
+        assignments = {(self.part(g.part).shape, seats[g.seat].kind) for g in goals}
+        return assignments == {("bolt", "hole_vertical"), ("nut", "hex_pocket")}
+
     def _nut_to_pocket(self, name, seat):
         part = self.part(name)
         seats = self.env.seats
         goals = self.env.task.goals
-        retime = self._dense_fixture_plan() or 1 <= len(goals) <= 2 and all(
+        retime = self._dense_fixture_plan() or self._short_fixture_transits() or 1 <= len(goals) <= 2 and all(
             g.seat in seats and seats[g.seat].kind == "hex_pocket" for g in goals)
         pos, rot = self.pose(name)
         finger = self.finger_choice(unit(np.array([rot[0, 0], rot[1, 0], 0.0])), at=pos)
