@@ -1445,7 +1445,8 @@ class Expert:
         p[2] = max(p[2], pad_tip_z + tip_for_gap(part.across_flats))
         centre_depth = tip_for_gap(part.across_flats) - (p[2] - pos[2])
         cands = [rot_axis(UP, k * math.pi / 3.0) @ base_f for k in range(3)]
-        if q_start is not None:
+        near_fixture_body = self.env.fixture_pose.distance(pos[:2]) < tip_for_gap(0.0) + 0.02
+        if q_start is not None or near_fixture_body:
             finger = self.finger_choice(base_f, at=pos, q_start=q_start)
         else:
             finger = self._select_clear_finger(name, pos, cands, part.across_flats, depth=centre_depth)
