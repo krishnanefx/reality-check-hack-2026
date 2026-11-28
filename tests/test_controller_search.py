@@ -36,7 +36,7 @@ def test_washer_grasp_uses_per_episode_parameters():
     assert expert.grasp_for("washer", 0)[0][2] == 0.030
 
 
-@pytest.mark.parametrize(("options", "start"), [({}, 30), ({"holdout_seed_start": 6}, 6)])
+@pytest.mark.parametrize(("options", "start"), [({}, 150), ({"holdout_seed_start": 6}, 6)])
 def test_search_scores_winner_and_defaults_only_on_disjoint_holdout(monkeypatch, tmp_path, options, start):
     monkeypatch.setattr(search, "require_kit", lambda: None)
     output = tmp_path / "new" / "nested" / "report.json"

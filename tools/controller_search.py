@@ -22,7 +22,7 @@ KIT_ENGINE = Path(os.environ.get("RC_KIT_ENGINE", Path.home() / "Downloads/reali
 PUBLIC_TASKS = ("bolt_to_tray", "bolt_and_nut_to_fixture")
 PACK_DIR = REPO / "tasks"
 MAX_STEPS = 1200
-HOLDOUT_SEED_START = 30
+HOLDOUT_SEED_START = 150
 CONDITIONS = {"eval-noisy": ("eval", 1.0), "eval-clean": ("eval", 0.0),
               "public-noisy": ("public", 1.0), "public-clean": ("public", 0.0)}
 NOISE_SIGMA = {
