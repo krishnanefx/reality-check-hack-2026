@@ -38,6 +38,7 @@ TOPPLE_MIN_DIST = float(os.environ.get("RC_TOPPLE_MIN", "0.25"))
 NUT_PINCH_Z = float(os.environ.get("RC_NUT_Z", "0.03"))
 WASHER_PINCH_Z = float(os.environ.get("RC_WASHER_Z", "0.04"))
 TRANSIT_Z = 0.30            # pinch height for travelling over the fixture and the bolts standing in it
+ON_BASE_DRIFT = 0.03
 VMAX = 0.012                 # m per step of the commanded pinch point (0.24 m/s)
 OPEN, CLOSED = 1.0, 0.0
 ARM_BODIES = ("forearm_link", "wrist_1_link", "wrist_2_link", "wrist_3_link")
@@ -158,6 +159,7 @@ class Expert:
         self.verbose = False
         self.free_g = OPEN
         self.name = ""
+        self._standing_base_start_xy: dict[str, np.ndarray] = {}
 
     @property
     def sc(self) -> SceneState:
@@ -193,7 +195,12 @@ class Expert:
         self.cmd, self.R = self.kin.fk(np.array(self.w.target))
         kinds: list[str] = []
         try:
-            for goal in list(self.sc.goals):
+            scene = self.sc
+            self._standing_base_start_xy = {
+                goal.on: scene.part_pose(goal.on)[0][:2]
+                for goal in scene.goals if not goal.seat and goal.on in scene.parts
+            }
+            for goal in list(scene.goals):
                 self.name = goal.part
                 done = False
                 for _ in range(2):
@@ -601,14 +608,14 @@ class Expert:
             self._go(self.cmd + [err[0], err[1], 0.0], R, hold_g, hold=2)
         bottom = self.sc.part_pose(name)[0][2] - 0.5 * part.thickness
         self._go(self.cmd + [0, 0, z_bottom - bottom], R, hold_g, hold=3)
-        self._go(self.cmd, R, self.free_g, hold=12)
+        self._go(self.cmd, R, self.free_g, hold=8)
         err = self.sc.part_pose(name)[0][:2] - self.cmd[:2]  # centre the closed fingers in the hole before lifting
         if np.linalg.norm(err) < 0.006:
             self._go(self.cmd + [err[0], err[1], 0.0], R, self.free_g, hold=3)
         release = self.cmd.copy()
         # Clear the inner rim with the closed fingers before lifting at transit speed.
         for lift in (0.003, 0.006, 0.009, 0.012, 0.018, 0.025):
-            self._go(release + [0, 0, lift], R, self.free_g, hold=3 if lift <= 0.009 else 0)
+            self._go(release + [0, 0, lift], R, self.free_g)
         self._go(release + [0, 0, 0.12], R, self.free_g)
 
     def settle_washer(self, name: str, rest_z: float) -> None:
@@ -637,24 +644,35 @@ class Expert:
             if seat is not None:
                 xy, release_z, servo_tol, centre_tol = seat.xy, seat.top_z + 0.003, 0.002, 0.005
             else:
-                pts = self.sc.bolt_points(goal.on)
-                if -pts["axis"][2] < flat:
+                scene = self.sc
+                if not self.standing_base_ok(scene, goal.on, flat):
                     return False
+                pts = scene.bolt_points(goal.on)
                 xy, release_z, servo_tol = pts["tip"][:2], pts["tip"][2] + 0.012, 0.0015
                 centre_tol = 0.5 * (part.hole - self.sc.spec(goal.on).diameter) + 0.0005
             self.drop_washer_over(xy, release_z, servo_tol, name, hold_g, self.R)
-            self.settle_washer(name, self.sc.seated_pose(goal)[2])
             scene = self.sc
+            if seat is None and not self.standing_base_ok(scene, goal.on, flat):
+                return False
+            self.settle_washer(name, scene.seated_pose(goal)[2])
+            scene = self.sc
+            if seat is None and not self.standing_base_ok(scene, goal.on, flat):
+                return False
             target = scene.seated_pose(goal)
             pos, rot = scene.part_pose(name)
-            if seat is None and -scene.bolt_points(goal.on)["axis"][2] < flat:
-                return False
             if (np.linalg.norm(pos[:2] - target[:2]) <= centre_tol
                     and abs(pos[2] - target[2]) <= 0.002 and abs(rot[2, 2]) >= flat):
                 return True
             if attempt == 0 and not self.regrasp_washer(goal, pos, hold_g):
                 return False
         return False
+
+    def standing_base_ok(self, scene: SceneState, base: str, flat: float) -> bool:
+        start = self._standing_base_start_xy.get(base)
+        post = scene.parts.get(base)
+        return (start is not None and post is not None and -post.R[2, 0] >= flat
+                and np.linalg.norm(post.pos[:2] - start) <= ON_BASE_DRIFT
+                and base not in scene.extra.get("robot_contacts", ()))
 
     def regrasp_washer(self, goal, pos, hold_g: float) -> bool:
         part = self.sc.spec(self.name)

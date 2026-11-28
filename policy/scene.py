@@ -184,4 +184,6 @@ def scene_from_env(env) -> SceneState:
     active = set(getattr(env, "active_clutter", ()) or ())
     task_parts = {tp.name for tp in env.task.parts}
     parts = {n: p for n, p in parts.items() if n in task_parts or n in active}
-    return SceneState(parts, seats, goals, int(env.step_count))
+    bases = {g.on for g in goals if not g.seat and g.on}
+    extra = {"robot_contacts": sorted(bases & env._contact_parts())} if bases else {}
+    return SceneState(parts, seats, goals, int(env.step_count), extra)
