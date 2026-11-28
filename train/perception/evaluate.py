@@ -53,7 +53,9 @@ def mask_iou(pm: np.ndarray, gm: np.ndarray) -> np.ndarray:
 
 def run(weights, data, limit=0, workers=6, device=None, score_thresh=0.3):
     detector = det.Detector(weights, device=device, score_thresh=score_thresh)
-    samples = D.list_samples(data, limit or None)
+    samples = D.list_samples(data)
+    if limit:  # an even stride through the sorted list covers every task/profile/seed
+        samples = samples[::max(1, len(samples) // limit)][:limit]
     dl = torch.utils.data.DataLoader(SampleSet(samples), batch_size=None, shuffle=False, num_workers=workers, prefetch_factor=4 if workers else None)
     gts, preds, kps, poses, times = [], [], [], [], []
     for n, (cams, meta, name) in enumerate(dl):

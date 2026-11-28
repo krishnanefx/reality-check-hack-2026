@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import data as D  # noqa: E402
 
 det = D.det
+LICENCES = {"architecture": "torchvision Mask R-CNN ResNet-50-FPN v2 (BSD-3-Clause)", "init_weights": "torchvision MaskRCNN_ResNet50_FPN_V2 COCO_V1 (BSD-3-Clause; trained on COCO train2017); fine-tuned on our own simulator renders", "keypoint_and_pose_heads": "trained from scratch on our own simulator renders"}
 
 
 class EMA:
@@ -84,7 +85,7 @@ def main():
     def save(it):
         torch.save({"net": net.state_dict(), "ema": ema.m.state_dict(), "opt": opt.state_dict(), "it": it}, ck.with_suffix(".tmp"))
         os.replace(ck.with_suffix(".tmp"), ck)
-        det.export_weights(ema.m, out / "perception", {"train": {"iters": it, "bs": args.bs, "samples": len(samples)}})
+        det.export_weights(ema.m, out / "perception", {"train": {"iters": it, "bs": args.bs, "samples": len(samples)}, "licences": LICENCES})
 
     gen = torch.Generator().manual_seed(1234 + it0)
     sampler = torch.utils.data.RandomSampler(ds, replacement=True, num_samples=(n_iter - it0) * args.bs, generator=gen)
