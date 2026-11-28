@@ -798,6 +798,80 @@ class Expert:
         _, R = self.ik.fk(self.q if q_start is None else q_start)
         return finger if float(R[:, 1] @ finger) >= 0 else -finger
 
+    def _grasp_clearance(self, name: str | None, centre: np.ndarray, finger: np.ndarray,
+                         gap: float) -> float:
+        """Min horizontal clearance (m) from the two open finger pads to non-target parts and fixture."""
+        y_dir = np.asarray(finger[:2], float)
+        nrm = float(np.linalg.norm(y_dir))
+        if nrm < 1e-9:
+            return -1.0
+        y_dir = y_dir / nrm
+        pad_r = 0.5 * gap + 0.014
+        p_plus = centre[:2] + y_dir * pad_r
+        p_minus = centre[:2] - y_dir * pad_r
+        fp = self.env.fixture_pose
+        min_d = min(fp.distance(p_plus), fp.distance(p_minus)) - 0.015
+        for n in self.env._parts:
+            if n == name:
+                continue
+            op, Rp = self.pose(n)
+            if name is None and float(np.linalg.norm(op[:2] - centre[:2])) < 0.005:
+                continue
+            if op[2] > 0.14:
+                continue
+            p = self.part(n)
+            if p.shape == "bolt":
+                r_other = 0.5 * (p.length if abs(Rp[2, 0]) < 0.6 else p.across_flats * 1.15)
+            elif p.shape == "nut":
+                r_other = 0.5 * p.across_flats * 1.15
+            else:
+                r_other = 0.5 * p.outer_diameter
+            d_p = min(float(np.linalg.norm(op[:2] - p_plus)),
+                      float(np.linalg.norm(op[:2] - p_minus))) - r_other - 0.015
+            if d_p < min_d:
+                min_d = d_p
+        return min_d
+
+    def _select_clear_finger(self, name: str | None, centre: np.ndarray, candidates: list[np.ndarray],
+                             width: float, depth: float = 0.016, floor: float = TABLE_CLEAR,
+                             approach: float = 0.07, optimize_j6: bool = True,
+                             *, q_start=None) -> np.ndarray:
+        """Choose among candidate antipodal finger directions: maximize clearance from distractors/fixture
+        when tight (< 15 mm), and among clear reachable directions minimize wrist-3 travel."""
+        if not candidates:
+            return self.finger_choice(np.array([1.0, 0.0, 0.0]), at=centre, q_start=q_start)
+        q0 = self.q if q_start is None else q_start
+        gap = min(0.125, width + 0.035)
+        fp = self.env.fixture_pose
+        near_fixture = float(np.hypot(centre[0] - fp.x, centre[1] - fp.y)) < 0.20
+        away = np.array([centre[0] - fp.x, centre[1] - fp.y, 0.0])
+        clear_thresh = 0.015
+        scored = []
+        for idx, base_f in enumerate(candidates):
+            clr = self._grasp_clearance(name, centre, base_f, gap)
+            for sgn in (1.0, -1.0):
+                f = sgn * base_f
+                R = topdown(f)
+                p = self.grasp_tcp(centre, R, width, depth, floor=floor)
+                ok1, _ = self._wrist_ok(p, R, q_start=q0)
+                ok2, _ = self._wrist_ok(p - R[:, 2] * approach, R, q_start=q0)
+                if not (ok1 and ok2):
+                    continue
+                q, _ = self.ik.solve(q0, p, R, iters=200)
+                j6_cost = abs(float(q[5]) - float(q0[5])) if optimize_j6 else float(idx)
+                cam_ok = True
+                if near_fixture:
+                    cam = np.array([f[1], -f[0], 0.0])
+                    cam_ok = float(cam @ away) >= 0.0
+                scored.append((clr >= clear_thresh, cam_ok, clr, j6_cost, f))
+        if not scored:
+            return self.finger_choice(candidates[0], at=centre, q_start=q_start)
+        clear_ones = [s for s in scored if s[0]]
+        if clear_ones:
+            cam_clear = [s for s in clear_ones if s[1]] or clear_ones
+            return min(cam_clear, key=lambda s: s[3])[4]
+        return max(scored, key=lambda s: (s[2], -s[3]))[4]
+
     # ------------------------------------------------------------------ pick / place
 
     def _pick(self, name: str, R: np.ndarray, centre: np.ndarray, width: float,
@@ -1226,9 +1300,29 @@ class Expert:
         fp = self.env.fixture_pose
         u = np.array([pos[0] - fp.x, pos[1] - fp.y, 0.0])  # clamp on the side away from the fixture
         u = unit(u) if np.linalg.norm(u) > 1e-6 else np.array([0.0, -1.0, 0.0])
-        R = topdown(self.finger_choice(u, at=pos))
-        centre = pos + u * 0.5 * (d_in + r_out)
-        return R, centre, r_out - d_in
+        width = r_out - d_in
+        gap = min(0.125, width + 0.035)
+        best_u = u
+        best_c = pos + u * 0.5 * (d_in + r_out)
+        best_f = self.finger_choice(u, at=pos)
+        if self._grasp_clearance(name, best_c, best_f, gap) < 0.015:
+            best_score = (-1e9, -1e9)
+            for k in range(12):
+                th = k * (math.pi / 6.0)
+                uk = rot_axis(UP, th) @ u
+                ck = pos + uk * 0.5 * (d_in + r_out)
+                fk = self.finger_choice(uk, at=pos)
+                Rk = topdown(fk)
+                if not self._grasp_reachable(Rk, ck, width, depth=0.004, floor=0.0015, approach=0.07):
+                    continue
+                clr = self._grasp_clearance(name, ck, fk, gap)
+                # Prefer angles away from the fixture among clear candidates.
+                score = (min(clr, 0.025), float(uk @ u))
+                if score > best_score:
+                    best_score = score
+                    best_u, best_c, best_f = uk, ck, fk
+        R = topdown(best_f)
+        return R, best_c, width
 
     def _bolt_lying_to_tray(self, name, goal, slot, slots):
         R, centre, width = self._bolt_lying_grasp(name)
@@ -1298,8 +1392,10 @@ class Expert:
         part = self.part(name)
         pos, rot = self.pose(name)
         if part.shape == "nut":
-            finger = self.finger_choice(unit(np.array([rot[0, 0], rot[1, 0], 0.0])), at=pos)
+            base_f = unit(np.array([rot[0, 0], rot[1, 0], 0.0]))
+            cands = [rot_axis(UP, k * math.pi / 3.0) @ base_f for k in range(3)]
             width = part.across_flats
+            finger = self._select_clear_finger(name, pos, cands, width, depth=0.010)
         else:
             _, R0 = self.tcp()
             finger = self.finger_choice(R0[:, 1], at=pos)
@@ -1338,22 +1434,26 @@ class Expert:
         z = seat.floor_z + 0.5 * part.across_flats + 0.012
         yield from self._place(name, np.array([p_goal[0], p_goal[1], z]), Rp)
 
-    def _nut_pocket_grasp(self, part, seat, pos, rot, *, q_start=None):
-        finger = self.finger_choice(unit(np.array([rot[0, 0], rot[1, 0], 0.0])), at=pos, q_start=q_start)
-        R = topdown(finger)
+    def _nut_pocket_grasp(self, part, seat, pos, rot, *, q_start=None, name: str | None = None):
         depth_in_pocket = seat.top_z - seat.floor_z
         # Hold it by its top so the pads stay above the fixture's top face once the nut is seated.
         bottom = pos[2] - 0.5 * part.thickness
         pad_tip_z = bottom + depth_in_pocket + 0.006
-        p = self.grasp_tcp(pos, R, part.across_flats)
+        base_f = unit(np.array([rot[0, 0], rot[1, 0], 0.0]))
+        R_ref = topdown(base_f)
+        p = self.grasp_tcp(pos, R_ref, part.across_flats)
         p[2] = max(p[2], pad_tip_z + tip_for_gap(part.across_flats))
         centre_depth = tip_for_gap(part.across_flats) - (p[2] - pos[2])
+        cands = [rot_axis(UP, k * math.pi / 3.0) @ base_f for k in range(3)]
+        finger = self._select_clear_finger(name, pos, cands, part.across_flats, depth=centre_depth,
+                                           q_start=q_start)
+        R = topdown(finger)
         return R, centre_depth
 
     def _nut_to_pocket(self, name, seat):
         part = self.part(name)
         pos, rot = self.pose(name)
-        R, centre_depth = self._nut_pocket_grasp(part, seat, pos, rot)
+        R, centre_depth = self._nut_pocket_grasp(part, seat, pos, rot, name=name)
         yield from self._pick(name, R, pos, part.across_flats, depth=centre_depth)
         _, Rp = self.pose(name)
         # Seated: flats on the pocket's (60° symmetry), centred, bottom just above the floor.
