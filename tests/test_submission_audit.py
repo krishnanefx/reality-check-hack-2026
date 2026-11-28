@@ -1,0 +1,72 @@
+"""Unit tests for tools/audit_submission.py."""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+
+import audit_submission as audit  # noqa: E402
+
+
+def _by_name(results):
+    return {f"{r.section}.{r.name}": r for r in results}
+
+
+def test_current_repo_passes_non_strict():
+    res = audit.run_audit(ROOT, docker=False, strict_entry=False)
+    by = _by_name(res)
+    assert all(r.status != "FAIL" for r in res), [r for r in res if r.status == "FAIL"]
+    assert by["manifest.contract"].status == "PASS"
+    assert by["manifest.schema_version"].status == "PASS"
+    assert by["manifest.starter_entry_point"].status == "WARN"
+    assert by["static.forbidden_imports"].status == "PASS"
+    assert by["static.third_party_imports"].status == "PASS"
+    assert by["static.bundled_assets"].status == "PASS"
+
+
+def test_strict_entry_flags_starter_policy():
+    res = audit.run_audit(ROOT, docker=False, strict_entry=True)
+    by = _by_name(res)
+    assert by["manifest.starter_entry_point"].status == "FAIL"
+
+
+def test_manifest_rejects_bad_schema_and_shadowing(tmp_path: Path):
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"contract": "v0", "schema_version": 2, "entry_point": "policy.foo:Bar", "port": 9000})
+    )
+    (tmp_path / "torch").mkdir()
+    (tmp_path / "torch" / "__init__.py").write_text("")
+    res, _ = audit.audit_manifest(tmp_path)
+    by = _by_name(res)
+    assert by["manifest.schema_version"].status == "FAIL"
+    assert by["manifest.port"].status == "FAIL"
+    assert by["manifest.shadowing"].status == "FAIL"
+
+
+def test_static_detects_forbidden_import_and_online_hazard(tmp_path: Path):
+    pdir = tmp_path / "policy"
+    pdir.mkdir()
+    (pdir / "bad.py").write_text(
+        "import rc_engine\n"
+        "from pathlib import Path\n"
+        "x = Path(__file__).with_name('does_not_exist.json')\n"
+        "def load():\n"
+        "    return foo(pretrained=True)\n"
+    )
+    res = audit.audit_policy_static(tmp_path)
+    by = _by_name(res)
+    assert by["static.forbidden_imports"].status == "FAIL"
+    assert by["static.bundled_assets"].status == "FAIL"
+    assert by["static.offline_weight_hazards"].status == "WARN"
+
+
+def test_weights_dir_checks_archives_and_files(tmp_path: Path):
+    (tmp_path / "model.safetensors").write_bytes(b"ok")
+    (tmp_path / "extra.zip").write_bytes(b"zip")
+    res = audit.audit_weights_dir(tmp_path, "policy.example:ExamplePolicy")
+    by = _by_name(res)
+    assert by["weights.no_archives"].status == "FAIL"
+    assert by["weights.example_weights"].status == "PASS"

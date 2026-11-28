@@ -1,0 +1,489 @@
+"""Pre-submission audit for the Reality Check judged image (`rc-policy-v13`).
+
+Checks everything that can fail a judged submission and burn a 60-minute cooldown:
+  1. Repository limits & hygiene (<=200 MB, <=2000 files, <=20 MB/file, no committed weights/secrets/videos).
+  2. manifest.json schema, entry_point grammar, dummy-entry warning, and reserved-module shadowing.
+  3. Static AST scan of policy/*.py: imports vs rc-policy-v13 image packages, forbidden simulator/dev imports,
+     network imports, offline weight-loading hazards, and bundled data files.
+  4. Optional --weights DIR layout check (no archives, expected files present).
+  5. Optional --docker offline run inside the pinned judged image (--network none, :ro mounts):
+     rc_runtime --selfcheck, isolated import of every policy/* module, and selftest.py.
+
+Usage:
+    python3 tools/audit_submission.py
+    python3 tools/audit_submission.py --weights /path/to/weights
+    python3 tools/audit_submission.py --docker
+    python3 tools/audit_submission.py --docker --strict-entry --json
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+DEFAULT_IMAGE = (
+    "ghcr.io/lucasucal/rc-policy@"
+    "sha256:2f1c2229eb45fd94bba7bdaf0bee623246d96f2664f24396ff41adc872842f99"
+)
+
+MAX_REPO_BYTES = 200 * 1024 * 1024
+MAX_FILE_BYTES = 20 * 1024 * 1024
+MAX_REPO_FILES = 2000
+
+ENTRY_POINT_RE = re.compile(
+    r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$"
+)
+MODULE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$")
+PATH_PART_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.\-]*$")
+
+FORBIDDEN_EXTS = {
+    ".safetensors", ".pt", ".pth", ".ckpt", ".mjb", ".onnx", ".mp4", ".mov", ".avi", ".key",
+}
+FORBIDDEN_NAMES = {".env"}
+ARCHIVE_EXTS = {".zip", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar"}
+
+# Verified present in ghcr.io/lucasucal/rc-policy@sha256:2f1c2229... (rc-policy-v13)
+IMAGE_PACKAGES = frozenset({
+    "rc_sdk", "rc_runtime",
+    "torch", "torchvision", "torchaudio", "timm", "cv2", "scipy", "mujoco",
+    "safetensors", "PIL", "numpy", "transformers", "lerobot", "accelerate",
+    "huggingface_hub", "ultralytics", "onnxruntime", "albumentations",
+    "einops", "sklearn", "fastapi", "uvicorn", "yaml", "packaging",
+    "pydantic", "starlette", "httpx", "requests", "tqdm", "matplotlib",
+})
+FORBIDDEN_POLICY_IMPORTS = frozenset({
+    "rc_engine", "rc_runner", "tools", "expert", "scripts", "tests", "examples",
+})
+NETWORK_MODULES = frozenset({
+    "urllib", "requests", "httpx", "aiohttp", "http", "socket", "ftplib",
+})
+ALWAYS_RESERVED = frozenset({"rc_sdk", "rc_runtime"})
+STAGING_IGNORED = frozenset({
+    "rc_sdk", "Dockerfile", "Dockerfile.legacy", ".git", ".venv", "__pycache__", "scripts", "examples",
+})
+
+
+@dataclass
+class CheckResult:
+    section: str
+    status: str  # PASS | WARN | FAIL
+    name: str
+    detail: str
+
+
+def _entry_kind(value: object) -> str:
+    if not isinstance(value, str) or not value:
+        raise ValueError("entry_point must be a non-empty string")
+    if ":" in value:
+        if ENTRY_POINT_RE.fullmatch(value):
+            return "class"
+        raise ValueError('class entry_point must look like "package.module:Attr"')
+    if "/" in value or value.endswith(".py") or "\\" in value:
+        if value.startswith("/") or re.match(r"^[A-Za-z]:", value):
+            raise ValueError("absolute paths are not allowed")
+        parts = value.split("/")
+        if "\\" in value or any(p in ("", ".", "..") for p in parts) or not all(PATH_PART_RE.match(p) for p in parts):
+            raise ValueError("program path must stay inside the repository")
+        if not value.endswith(".py"):
+            raise ValueError("program path must end in .py")
+        return "file"
+    if MODULE_RE.fullmatch(value):
+        return "module"
+    raise ValueError("entry_point must be 'package.module:Attr', a dotted module path, or a relative .py path")
+
+
+def audit_repo_limits(repo: Path) -> list[CheckResult]:
+    results: list[CheckResult] = []
+    files: list[Path] = []
+    for root, dirs, filenames in os.walk(repo):
+        dirs[:] = [d for d in dirs if d not in (".git", ".venv", "__pycache__")]
+        for fn in filenames:
+            files.append(Path(root) / fn)
+
+    total_bytes = sum(p.stat().st_size for p in files)
+    largest = max(files, key=lambda p: p.stat().st_size) if files else None
+    largest_bytes = largest.stat().st_size if largest else 0
+
+    status_count = "FAIL" if len(files) > MAX_REPO_FILES else "PASS"
+    results.append(CheckResult("repo", status_count, "file_count", f"{len(files)} / {MAX_REPO_FILES} files"))
+
+    status_size = "FAIL" if total_bytes > MAX_REPO_BYTES else "PASS"
+    results.append(
+        CheckResult("repo", status_size, "repo_size", f"{total_bytes / (1024 * 1024):.2f} MiB / 200 MiB")
+    )
+
+    status_max = "FAIL" if largest_bytes > MAX_FILE_BYTES else "PASS"
+    largest_rel = str(largest.relative_to(repo)) if largest else "(none)"
+    results.append(
+        CheckResult(
+            "repo", status_max, "max_file_size",
+            f"{largest_bytes / (1024 * 1024):.2f} MiB / 20 MiB ({largest_rel})",
+        )
+    )
+
+    bad_files = []
+    for p in files:
+        rel = p.relative_to(repo)
+        if p.name in FORBIDDEN_NAMES or p.name.startswith(".env.") or p.suffix.lower() in FORBIDDEN_EXTS:
+            bad_files.append(str(rel))
+    if bad_files:
+        results.append(CheckResult("repo", "FAIL", "forbidden_files", f"found: {', '.join(sorted(bad_files)[:10])}"))
+    else:
+        results.append(CheckResult("repo", "PASS", "forbidden_files", "no weights, secrets, or videos in tree"))
+    return results
+
+
+def audit_manifest(repo: Path, strict_entry: bool = False) -> tuple[list[CheckResult], dict | None]:
+    results: list[CheckResult] = []
+    mpath = repo / "manifest.json"
+    if not mpath.is_file():
+        return [CheckResult("manifest", "FAIL", "exists", "manifest.json missing at repo root")], None
+    try:
+        manifest = json.loads(mpath.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [CheckResult("manifest", "FAIL", "parse", f"invalid JSON: {exc}")], None
+
+    if not isinstance(manifest, dict):
+        return [CheckResult("manifest", "FAIL", "schema", "manifest must be a JSON object")], None
+
+    if manifest.get("contract") != "v0":
+        results.append(CheckResult("manifest", "FAIL", "contract", f"expected 'v0', got {manifest.get('contract')!r}"))
+    else:
+        results.append(CheckResult("manifest", "PASS", "contract", "contract='v0'"))
+
+    entry = manifest.get("entry_point")
+    try:
+        kind = _entry_kind(entry)
+        results.append(CheckResult("manifest", "PASS", "entry_point_syntax", f"{entry!r} ({kind})"))
+    except ValueError as exc:
+        results.append(CheckResult("manifest", "FAIL", "entry_point_syntax", str(exc)))
+        kind = None
+
+    if kind == "class":
+        sv = manifest.get("schema_version")
+        if type(sv) is not int or sv != 3:
+            results.append(CheckResult("manifest", "FAIL", "schema_version", f"expected int 3, got {sv!r}"))
+        else:
+            results.append(CheckResult("manifest", "PASS", "schema_version", "schema_version=3"))
+
+    if "port" in manifest and (type(manifest["port"]) is not int or manifest["port"] != 8080):
+        results.append(CheckResult("manifest", "FAIL", "port", f"port must be 8080 or omitted, got {manifest['port']!r}"))
+    else:
+        results.append(CheckResult("manifest", "PASS", "port", f"port={manifest.get('port', 8080)}"))
+
+    if "weights" in manifest and manifest["weights"] is not None and not isinstance(manifest["weights"], dict):
+        results.append(CheckResult("manifest", "FAIL", "weights_field", "weights must be an object or omitted"))
+
+    if entry == "policy.example:ExamplePolicy":
+        results.append(
+            CheckResult(
+                "manifest",
+                "FAIL" if strict_entry else "WARN",
+                "starter_entry_point",
+                "still points to starter dummy policy.example:ExamplePolicy (scores 0)",
+            )
+        )
+
+    # Shadowing check for top-level importable packages/modules not stripped by staging
+    shadowed = []
+    for p in sorted(repo.iterdir()):
+        if p.name.startswith(".") or p.name in STAGING_IGNORED:
+            continue
+        is_pkg = p.is_dir() and (p / "__init__.py").is_file()
+        is_mod = p.is_file() and p.suffix == ".py"
+        if not (is_pkg or is_mod):
+            continue
+        name = p.stem if is_mod else p.name
+        if name in ALWAYS_RESERVED or name in IMAGE_PACKAGES or name in sys.stdlib_module_names:
+            shadowed.append(name)
+    if shadowed:
+        results.append(CheckResult("manifest", "FAIL", "shadowing", f"top-level packages shadow image/stdlib: {shadowed}"))
+    else:
+        results.append(CheckResult("manifest", "PASS", "shadowing", "no importable top-level package shadows image/stdlib"))
+
+    return results, manifest
+
+
+def _collect_policy_ast(policy_dir: Path) -> dict[str, ast.Module]:
+    trees: dict[str, ast.Module] = {}
+    for p in sorted(policy_dir.rglob("*.py")):
+        rel = str(p.relative_to(policy_dir.parent))
+        trees[rel] = ast.parse(p.read_text(encoding="utf-8"), filename=rel)
+    return trees
+
+
+def audit_policy_static(repo: Path) -> list[CheckResult]:
+    results: list[CheckResult] = []
+    policy_dir = repo / "policy"
+    if not policy_dir.is_dir():
+        return [CheckResult("static", "FAIL", "policy_dir", "policy/ directory missing")]
+
+    trees = _collect_policy_ast(policy_dir)
+    stdlib = sys.stdlib_module_names
+    forbidden_hits: list[str] = []
+    unknown_pkgs: dict[str, list[str]] = {}
+    network_hits: list[str] = []
+    missing_assets: list[str] = []
+    offline_hazards: list[str] = []
+
+    for rel, tree in trees.items():
+        # Collect imports
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    top = alias.name.split(".", 1)[0]
+                    _classify_import(rel, top, stdlib, forbidden_hits, unknown_pkgs, network_hits)
+            elif isinstance(node, ast.ImportFrom):
+                if node.level > 0:
+                    continue  # relative import within policy/
+                if node.module:
+                    top = node.module.split(".", 1)[0]
+                    _classify_import(rel, top, stdlib, forbidden_hits, unknown_pkgs, network_hits)
+
+            # Check Path(__file__).with_name("...") references
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "with_name":
+                if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+                    asset = (repo / rel).parent / node.args[0].value
+                    if not asset.exists():
+                        missing_assets.append(f"{rel} -> {node.args[0].value}")
+
+            # Check pretrained=True / weights="DEFAULT" / from_pretrained without offline guard
+            if isinstance(node, ast.Call):
+                for kw in node.keywords:
+                    if kw.arg == "pretrained" and isinstance(kw.value, ast.Constant) and kw.value.value is True:
+                        offline_hazards.append(f"{rel}:{node.lineno} pretrained=True")
+                    if kw.arg in ("weights", "weights_backbone") and isinstance(kw.value, ast.Constant):
+                        if isinstance(kw.value.value, str) and kw.value.value.upper() == "DEFAULT":
+                            offline_hazards.append(f"{rel}:{node.lineno} {kw.arg}='DEFAULT'")
+                if isinstance(node.func, ast.Attribute) and node.func.attr == "from_pretrained":
+                    has_local = any(
+                        kw.arg == "local_files_only" and isinstance(kw.value, ast.Constant) and kw.value.value is True
+                        for kw in node.keywords
+                    )
+                    if not has_local:
+                        offline_hazards.append(f"{rel}:{node.lineno} from_pretrained() without local_files_only=True")
+
+    if forbidden_hits:
+        results.append(CheckResult("static", "FAIL", "forbidden_imports", "; ".join(sorted(set(forbidden_hits)))))
+    else:
+        results.append(CheckResult("static", "PASS", "forbidden_imports", f"0 forbidden imports across {len(trees)} files"))
+
+    if unknown_pkgs:
+        detail = "; ".join(f"{pkg} ({', '.join(sorted(set(files)))})" for pkg, files in sorted(unknown_pkgs.items()))
+        results.append(CheckResult("static", "WARN", "third_party_imports", f"not in verified rc-policy-v13 list: {detail}"))
+    else:
+        results.append(CheckResult("static", "PASS", "third_party_imports", "all third-party imports are in rc-policy-v13"))
+
+    if network_hits:
+        results.append(
+            CheckResult("static", "WARN", "network_imports", f"network modules imported (must not run in judging): {', '.join(sorted(set(network_hits)))}")
+        )
+    else:
+        results.append(CheckResult("static", "PASS", "network_imports", "no network modules imported in policy/"))
+
+    if missing_assets:
+        results.append(CheckResult("static", "FAIL", "bundled_assets", f"missing: {', '.join(missing_assets)}"))
+    else:
+        results.append(CheckResult("static", "PASS", "bundled_assets", "all Path(__file__).with_name() assets exist"))
+
+    if offline_hazards:
+        results.append(CheckResult("static", "WARN", "offline_weight_hazards", "; ".join(offline_hazards)))
+    else:
+        results.append(CheckResult("static", "PASS", "offline_weight_hazards", "no unguarded online weight downloads detected"))
+
+    # Check if ExpertPolicy still requires RC_ORACLE_URL
+    ep_path = policy_dir / "expert_policy.py"
+    if ep_path.is_file():
+        ep_text = ep_path.read_text(encoding="utf-8")
+        if "no scene source: set RC_ORACLE_URL" in ep_text:
+            results.append(
+                CheckResult(
+                    "static", "WARN", "expert_policy_oracle_only",
+                    "policy/expert_policy.py still requires RC_ORACLE_URL in load() (cannot run in judged image yet)",
+                )
+            )
+    return results
+
+
+def _classify_import(
+    rel: str,
+    top: str,
+    stdlib: frozenset[str],
+    forbidden_hits: list[str],
+    unknown_pkgs: dict[str, list[str]],
+    network_hits: list[str],
+) -> None:
+    if top == "policy":
+        return
+    if top in FORBIDDEN_POLICY_IMPORTS:
+        forbidden_hits.append(f"{rel} imports {top}")
+    if top in NETWORK_MODULES:
+        network_hits.append(f"{rel}:{top}")
+    if top not in stdlib and top not in IMAGE_PACKAGES and top not in FORBIDDEN_POLICY_IMPORTS:
+        unknown_pkgs.setdefault(top, []).append(rel)
+
+
+def audit_weights_dir(weights: Path, entry_point: str | None) -> list[CheckResult]:
+    results: list[CheckResult] = []
+    if not weights.is_dir():
+        return [CheckResult("weights", "FAIL", "exists", f"{weights} is not a directory")]
+    files = [p for p in weights.rglob("*") if p.is_file()]
+    if not files:
+        return [CheckResult("weights", "FAIL", "non_empty", f"{weights} is empty")]
+
+    archives = [str(p.relative_to(weights)) for p in files if p.suffix.lower() in ARCHIVE_EXTS]
+    if archives:
+        results.append(CheckResult("weights", "FAIL", "no_archives", f"archives forbidden in /weights: {archives[:5]}"))
+    else:
+        results.append(CheckResult("weights", "PASS", "no_archives", f"{len(files)} files, no archives"))
+
+    if entry_point == "policy.example:ExamplePolicy":
+        ok = (weights / "model.safetensors").is_file()
+        results.append(CheckResult("weights", "PASS" if ok else "FAIL", "example_weights", "model.safetensors present" if ok else "model.safetensors missing"))
+    elif entry_point and "expert_policy" in entry_point:
+        ok = (weights / "arm" / "arm.mjb").is_file()
+        results.append(CheckResult("weights", "PASS" if ok else "FAIL", "arm_mjb", "arm/arm.mjb present" if ok else "arm/arm.mjb missing"))
+    return results
+
+
+def audit_docker_offline(repo: Path, image: str, weights: Path | None, entry_point: str | None) -> list[CheckResult]:
+    results: list[CheckResult] = []
+    if shutil.which("docker") is None:
+        return [CheckResult("docker", "FAIL", "docker_cli", "docker not found in PATH")]
+
+    temp_weights: Path | None = None
+    try:
+        if weights is None and entry_point == "policy.example:ExamplePolicy":
+            temp_weights = Path(tempfile.mkdtemp(prefix="rc-audit-weights-"))
+            sys.path.insert(0, str(repo / "scripts"))
+            from make_example_weights import write_example_weights  # noqa: PLC0415
+
+            write_example_weights(temp_weights)
+            os.chmod(temp_weights, 0o755)
+            for p in temp_weights.rglob("*"):
+                os.chmod(p, 0o644 if p.is_file() else 0o755)
+            weights_mount = temp_weights
+        else:
+            weights_mount = weights
+
+        base_cmd = [
+            "docker", "run", "--rm", "--platform", "linux/amd64", "--network", "none",
+            "-v", f"{repo.resolve()}:/submission:ro",
+            "--tmpfs", "/scratch:rw,size=512m",
+        ]
+        if weights_mount is not None:
+            base_cmd += ["-v", f"{weights_mount.resolve()}:/weights:ro"]
+
+        # 1. rc_runtime --selfcheck
+        sc = subprocess.run(
+            base_cmd + ["--entrypoint", "python3", image, "-I", "-m", "rc_runtime", "--selfcheck", "--submission", "/submission"],
+            capture_output=True, text=True, timeout=120,
+        )
+        ok_sc = sc.returncode == 0 and '"ok": true' in sc.stdout
+        results.append(
+            CheckResult(
+                "docker", "PASS" if ok_sc else "FAIL", "rc_runtime_selfcheck",
+                (sc.stdout.strip().splitlines()[-1] if sc.stdout.strip() else sc.stderr.strip()[-200:]),
+            )
+        )
+
+        # 2. Isolated import of all policy/*.py modules
+        mods = [
+            "policy" if p.stem == "__init__" else f"policy.{p.stem}"
+            for p in sorted((repo / "policy").glob("*.py"))
+        ]
+        imp_code = (
+            "import importlib, json, sys\n"
+            "sys.path.append('/submission')\n"
+            f"mods = {mods!r}\n"
+            "out = {}\n"
+            "for m in mods:\n"
+            "    try:\n"
+            "        importlib.import_module(m)\n"
+            "        out[m] = 'OK'\n"
+            "    except Exception as e:\n"
+            "        out[m] = f'FAIL: {type(e).__name__}: {e}'\n"
+            "print(json.dumps(out))\n"
+        )
+        imp = subprocess.run(
+            base_cmd + ["--entrypoint", "python3", image, "-I", "-c", imp_code],
+            capture_output=True, text=True, timeout=120,
+        )
+        if imp.returncode == 0:
+            parsed = json.loads(imp.stdout.strip().splitlines()[-1])
+            failed = {k: v for k, v in parsed.items() if v != "OK"}
+            if failed:
+                results.append(CheckResult("docker", "FAIL", "policy_imports", json.dumps(failed)))
+            else:
+                results.append(CheckResult("docker", "PASS", "policy_imports", f"all {len(parsed)} policy/* modules imported offline"))
+        else:
+            results.append(CheckResult("docker", "FAIL", "policy_imports", imp.stderr.strip()[-300:]))
+
+        # 3. scripts/selftest.py inside judged image
+        if weights_mount is not None:
+            st = subprocess.run(
+                base_cmd + ["--entrypoint", "python3", image, "-I", "/submission/scripts/selftest.py", "--weights", "/weights"],
+                capture_output=True, text=True, timeout=180,
+            )
+            last_line = (st.stdout.strip().splitlines() or [""])[-1]
+            ok_st = st.returncode == 0 and last_line == "ALL PASS"
+            results.append(CheckResult("docker", "PASS" if ok_st else "FAIL", "selftest", last_line or st.stderr.strip()[-200:]))
+    finally:
+        if temp_weights is not None:
+            shutil.rmtree(temp_weights, ignore_errors=True)
+    return results
+
+
+def run_audit(
+    repo: Path,
+    weights: Path | None = None,
+    docker: bool = False,
+    image: str = DEFAULT_IMAGE,
+    strict_entry: bool = False,
+) -> list[CheckResult]:
+    results: list[CheckResult] = []
+    results.extend(audit_repo_limits(repo))
+    m_res, manifest = audit_manifest(repo, strict_entry=strict_entry)
+    results.extend(m_res)
+    results.extend(audit_policy_static(repo))
+    entry = manifest.get("entry_point") if manifest else None
+    if weights is not None:
+        results.extend(audit_weights_dir(weights, entry))
+    if docker:
+        results.extend(audit_docker_offline(repo, image, weights, entry))
+    return results
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parent.parent)
+    parser.add_argument("--weights", type=Path, default=None, help="optional local weights directory to audit")
+    parser.add_argument("--docker", action="store_true", help="run offline checks inside the pinned judged image")
+    parser.add_argument("--image", default=os.environ.get("RC_IMAGE", DEFAULT_IMAGE))
+    parser.add_argument("--strict-entry", action="store_true", help="fail if manifest.json still points to ExamplePolicy")
+    parser.add_argument("--json", action="store_true", help="emit JSON output")
+    args = parser.parse_args(argv)
+
+    results = run_audit(args.repo, args.weights, args.docker, args.image, args.strict_entry)
+    fails = [r for r in results if r.status == "FAIL"]
+    warns = [r for r in results if r.status == "WARN"]
+
+    if args.json:
+        print(json.dumps({"ok": not fails, "fails": len(fails), "warns": len(warns), "results": [asdict(r) for r in results]}, indent=2))
+    else:
+        for r in results:
+            print(f"[{r.status:4s}] {r.section}.{r.name}: {r.detail}")
+        print(f"\nSummary: {len(results) - len(fails) - len(warns)} PASS, {len(warns)} WARN, {len(fails)} FAIL")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
