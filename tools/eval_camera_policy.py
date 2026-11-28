@@ -92,8 +92,11 @@ class CameraWorld(SimWorld):
     def look(self) -> None:
         _ = self.scene
 
-    def commit_plan(self) -> None:
-        self.source.commit_plan()
+    def commit_plan(self, part: str) -> None:
+        self.source.commit_plan(part)
+
+    def finish_goal(self) -> None:
+        self.source.finish_goal()
 
     def step(self, dq: np.ndarray, grip: float) -> bool:
         if grip != self.grip_command:

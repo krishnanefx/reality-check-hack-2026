@@ -75,8 +75,11 @@ class CameraObservationSource:
             return self.scene.start(live, obs["instruction"], _wire_frame(obs["goal"], None), step=int(obs["step"]))
         return self.scene.update(live, int(obs["step"]), self.kin.fk(q))
 
-    def commit_plan(self) -> None:
-        self.scene.commit_plan()
+    def commit_plan(self, part: str | None = None) -> None:
+        self.scene.commit_plan(part)
+
+    def finish_goal(self) -> None:
+        self.scene.finish_goal()
 
 
 class CameraScene:
@@ -89,6 +92,7 @@ class CameraScene:
         self.hand_anchor: tuple | None = None
         self.last_seen: dict[str, int] = {}
         self.plan_committed = False
+        self.active_part: str | None = None
 
     def _estimate(self, detections, joints):
         est = geometry.Estimator(self.arm_model)
@@ -127,12 +131,16 @@ class CameraScene:
             _, goal = self._estimate(self.goal_detections, None)
             self.goal_parts = list(goal.parts.values())
 
-    def commit_plan(self) -> None:
+    def commit_plan(self, part: str | None = None) -> None:
         if self.current is not None and self.current.extra["plan_pending"]:
+            self.active_part = part
             return
         self.plan_committed = True
         if self.current is not None:
             self.current.extra["scope_open"] = False
+
+    def finish_goal(self) -> None:
+        self.active_part = None
 
     def start(self, frame: CameraFrame, text: str, goal: CameraFrame | None = None, *, step: int = 0) -> SceneState:
         if frame.joints is None:
@@ -142,6 +150,7 @@ class CameraScene:
         self.text = text
         self.opening_frames = 0
         self.plan_committed = False
+        self.active_part = None
         self.goal_detections = None if goal is None else self.detector.detect(goal)
         self.goal_parts = None
         self._fit_goal()
@@ -190,7 +199,8 @@ class CameraScene:
                     and np.linalg.norm(old.pos - p.pos) < .04]
             if near:
                 prev = min(near, key=lambda old: np.linalg.norm(old.pos - p.pos))
-                if p.spec == prev.spec or latest.extra["conf"][p.name] <= confidence.get(prev.name, 0.):
+                if (prev.name == self.active_part or p.spec == prev.spec
+                        or latest.extra["conf"][p.name] <= confidence.get(prev.name, 0.)):
                     continue
                 del parts[prev.name]
                 confidence.pop(prev.name, None)

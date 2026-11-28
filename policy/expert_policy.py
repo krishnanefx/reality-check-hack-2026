@@ -180,9 +180,13 @@ class _PolicyWorld:
         if isinstance(self.source, CameraObservationSource):
             _ = self.scene
 
-    def commit_plan(self) -> None:
+    def commit_plan(self, part: str) -> None:
         if isinstance(self.source, CameraObservationSource):
-            self.source.commit_plan()
+            self.source.commit_plan(part)
+
+    def finish_goal(self) -> None:
+        if isinstance(self.source, CameraObservationSource):
+            self.source.finish_goal()
 
     def wrist_rgb(self) -> np.ndarray | None:
         import cv2

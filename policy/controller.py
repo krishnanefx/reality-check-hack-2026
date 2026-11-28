@@ -407,7 +407,7 @@ class Expert:
                     goal.on: scene.part_pose(goal.on)[0][:2]
                     for goal in goals if not goal.seat and goal.on in scene.parts
                 }
-                self.pending_goals = list(scene.goals) if scene.extra.get("scope_open") else None
+                self.pending_goals = list(scene.goals) if scene.extra.get("scope_open") or scene.extra.get("plan_pending") else None
                 try:
                     if scene.extra.get("plan_pending"):
                         self.execute_goals(goals[:1], kinds)
@@ -426,27 +426,34 @@ class Expert:
     def execute_goals(self, goals: list, kinds: list[str]) -> None:
         for goal in goals:
             self.name = goal.part
-            done = False
-            for _ in range(2):
-                try:
-                    done = self.pick_and_place(goal, kinds)
-                    break
-                except Stuck:
-                    kinds.append("stuck")
-                    self.held = None
-                    self.free_g = OPEN
-                    try:  # let go of whatever we hold, back off upward, and plan the goal again
-                        self.cmd, self.R = self.kin.fk(self.w.target)
-                        self._go(self.cmd, self.R, OPEN, hold=8)
-                        self._go(np.array([self.cmd[0], self.cmd[1], max(self.cmd[2], 0.30)]), self.R, OPEN)
-                    except Stuck:
-                        pass
+            try:
+                done = self.execute_goal(goal, kinds)
+            finally:
+                finish = getattr(self.w, "finish_goal", None)
+                if finish is not None:
+                    finish()
             if not done:
                 break
 
+    def execute_goal(self, goal, kinds: list[str]) -> bool:
+        for _ in range(2):
+            try:
+                return self.pick_and_place(goal, kinds)
+            except Stuck:
+                kinds.append("stuck")
+                self.held = None
+                self.free_g = OPEN
+                try:  # let go of whatever we hold, back off upward, and plan the goal again
+                    self.cmd, self.R = self.kin.fk(self.w.target)
+                    self._go(self.cmd, self.R, OPEN, hold=8)
+                    self._go(np.array([self.cmd[0], self.cmd[1], max(self.cmd[2], 0.30)]), self.R, OPEN)
+                except Stuck:
+                    pass
+        return False
+
     def commit_plan(self) -> None:
         if self.pending_goals is not None:
-            self.w.commit_plan()
+            self.w.commit_plan(self.name)
             self.pending_goals = None
 
     # ---------------------------------------------------------------- planning

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from types import SimpleNamespace
 
 import mujoco
 import numpy as np
@@ -9,6 +10,7 @@ import pytest
 
 from policy import geometry as G
 from policy.camera_scene import CAMERAS, CameraFrame, CameraScene
+from policy.controller import Expert
 from policy.fixture_geom import FixturePose, NOMINAL_XY, NOMINAL_YAW, fixture_points, seats_for
 from policy.scene import PartState
 from tools.eval_geometry import LEVELS, corrupt_dets
@@ -190,6 +192,44 @@ def test_missing_relative_bolt_does_not_hide_an_independent_nut_goal():
     refreshed = source.update(_frame(1), 20)
     assert not refreshed.extra["plan_pending"]
     assert {goal.seat for goal in refreshed.goals} == {"hex_m30", "bore_m16"}
+
+
+def test_provisional_grasp_survives_nearby_class_correction():
+    detector = ImageDetector()
+    source = _camera_scene(detector)
+    cams = {"wrist": source.wrist.at(np.zeros(6)), "left": G.side_nominal("left"), "right": G.side_nominal("right")}
+    pose = FixturePose(*NOMINAL_XY, NOMINAL_YAW)
+    fixture = {k: fixture_points(pose, v[None])[0] for k, v in G.FIXTURE_LOCAL.items()}
+
+    def part(cam, cls, x, points, label):
+        spec = G.KIT[cls]
+        return _detect(cam, cls, {k: np.array([x, -.13, spec.lying_radius]) + v
+                                  for k, v in points(spec).items()}, label)
+
+    detector.scenes[0] = {
+        name: [_detect(cam, "fixture", fixture), part(cam, "bolt_m24x70", .59, G.bolt_body_points, "lying"),
+               part(cam, "nut_m30", .68, G.nut_body_points, "flat")]
+        for name, cam in cams.items()
+    }
+    detector.scenes[1] = {
+        name: [*ds[:-1], part(cams[name], "nut_m24", .68, G.nut_body_points, "flat")]
+        for name, ds in detector.scenes[0].items()
+    }
+    start = source.start(_frame(0), "Seat the smaller bolt in its matching hole and the nut in its matching hex pocket.")
+    goal, = start.goals
+    assert start.extra["plan_pending"]
+    start.extra["conf"][goal.part] = 0.
+    expert = Expert.__new__(Expert)
+    expert.freeze, expert.name, expert.pending_goals = False, goal.part, start.goals.copy()
+    expert.w = SimpleNamespace(scene=start, commit_plan=source.commit_plan)
+    expert.commit_plan()
+
+    expert.w.scene = source.update(_frame(1), 20)
+    assert not expert.lifted(goal.part, start.parts[goal.part].pos[2])
+    assert expert.w.scene.extra["plan_pending"]
+    source.finish_goal()
+    corrected = source.update(_frame(1), 21)
+    assert goal.part not in corrected.parts
 
 
 def test_each_nut_opening_scan_counts_frames_not_skipped_actions():
