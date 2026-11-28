@@ -3,13 +3,14 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from policy.controller import CLOSED, OPEN, Expert
+from policy.controller import CLOSED, DEFAULT_PARAMS, OPEN, Expert
 from policy.scene import Goal, PartSpec, PartState, SceneState, Seat
 
 
 @pytest.fixture
 def washer_controller():
     expert = Expert.__new__(Expert)
+    expert.params = DEFAULT_PARAMS
     expert.name, expert.free_g = "washer", CLOSED
     expert.held, expert.freeze = None, False
     expert.R = np.eye(3)

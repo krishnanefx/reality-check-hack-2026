@@ -14,6 +14,7 @@ only numpy and mujoco, both in the judged image.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 import mujoco
 import numpy as np
@@ -42,6 +43,22 @@ ON_BASE_DRIFT = 0.03
 VMAX = 0.012                 # m per step of the commanded pinch point (0.24 m/s)
 OPEN, CLOSED = 1.0, 0.0
 ARM_BODIES = ("forearm_link", "wrist_1_link", "wrist_2_link", "wrist_3_link")
+
+
+@dataclass(frozen=True)
+class ControllerParams:
+    leaning_depths: tuple[float, ...] = LEAN_DEPTHS
+    vertical_depth: float = 0.030
+    tray_shank_fraction: float = 0.35
+    washer_grasp_z: float = WASHER_PINCH_Z
+    pad_floor: float = PAD_FLOOR
+    lift_z: float = 0.22
+    bolt_release_above: float = RELEASE_ABOVE
+    translation_per_step: float = VMAX
+    held_rotation_per_step: float = ROT_RATE_HELD
+
+
+DEFAULT_PARAMS = ControllerParams()
 
 
 def rot_down(yaw: float) -> np.ndarray:
@@ -143,15 +160,15 @@ class Expert:
     """Pick-and-place from Cartesian waypoints for the pinch point, re-planned from the scene when a grasp
     misses."""
 
-    LIFT_Z = 0.22
     MAX_ATTEMPTS = 5
 
-    def __init__(self, world, freeze_inhand: bool = False) -> None:
+    def __init__(self, world, freeze_inhand: bool = False, *, params: ControllerParams = DEFAULT_PARAMS) -> None:
         """`freeze_inhand`: after a grasp, the held part's pose is taken from the hand (its pose in the fingers
         at the moment they closed) instead of the live scene, and a grasp counts as held from the measured
         gripper opening. That is all a camera policy can know while the part is in the fingers."""
         self.w = world
         self.freeze = freeze_inhand
+        self.params = params
         self.held: str | None = None
         self._rel = None
         self.kin = Kinematics(world.model, world.tip)
@@ -160,6 +177,7 @@ class Expert:
         self.free_g = OPEN
         self.name = ""
         self._standing_base_start_xy: dict[str, np.ndarray] = {}
+        self._wrist_camera = None
 
     @property
     def sc(self) -> SceneState:
@@ -235,15 +253,15 @@ class Expert:
                 top = pts["tip"] if pts["tip"][2] > pts["head"][2] else pts["head"]
                 down = pts["centre"] - top
                 down /= np.linalg.norm(down)
-                depth = LEAN_DEPTHS[attempt % len(LEAN_DEPTHS)] if down[2] >= -0.95 else 0.03
-                depth = min(depth, max(0.012, (top[2] - PAD_FLOOR) / max(-down[2], 0.3)))  # short bolts
+                depth = self.params.leaning_depths[attempt % len(self.params.leaning_depths)] if down[2] >= -0.95 else self.params.vertical_depth
+                depth = min(depth, max(0.012, (top[2] - self.params.pad_floor) / max(-down[2], 0.3)))  # short bolts
                 g = top + down * depth
                 if down[2] < -0.95:
                     return g, rot_down(ref_yaw), "vertical"
                 if (attempt % 2 == 1) != (down[2] > -0.94):  # a tilted hand can't get its fingers down beside a low shank: pinch the
                     # shank near its top end with the hand upright, fingers across its horizontal run
                     g = top + down * (0.02 + 0.015 * (attempt // 2))
-                    g[2] = max(g[2], PAD_FLOOR + 0.005)
+                    g[2] = max(g[2], self.params.pad_floor + 0.005)
                     h = axis[:2] / max(np.linalg.norm(axis[:2]), 1e-6)
                     return g, rot_down(nearest_yaw(math.atan2(h[1], h[0]) + math.pi / 2, ref_yaw)), "leaning_v"
                 # leaning: approach along the shank, fingers across it, horizontal
@@ -253,15 +271,15 @@ class Expert:
                 # hold the head, so the shank sticks out to go into the hole once the wrist turns it upright
                 g = pts["head"].copy()
             else:
-                g = pts["under_head"] + 0.35 * (pts["tip"] - pts["under_head"])
-            g[2] = max(g[2], PAD_FLOOR)  # pads reach the table here; lower only jams the fingers
+                g = pts["under_head"] + self.params.tray_shank_fraction * (pts["tip"] - pts["under_head"])
+            g[2] = max(g[2], self.params.pad_floor)  # pads reach the table here; lower only jams the fingers
             yaw = nearest_yaw(math.atan2(axis[1], axis[0]) + math.pi / 2, ref_yaw)
             return g, rot_down(yaw), "lying"
         pos, R = self.sc.part_pose(name)
         if part.shape == "washer":
             # Too thin to pinch from above: the finger housings reach the table first. Inside grip:
             # lower the closed fingers into the hole, then open them against its inner rim.
-            return np.array([pos[0], pos[1], WASHER_PINCH_Z]), rot_down(ref_yaw), "inside"
+            return np.array([pos[0], pos[1], self.params.washer_grasp_z]), rot_down(ref_yaw), "inside"
         yaw = nearest_yaw(math.atan2(R[1, 0], R[0, 0]), ref_yaw)  # a nut: pinch across two flats
         return np.array([pos[0], pos[1], max(pos[2], NUT_PINCH_Z)]), rot_down(yaw), "flat"
 
@@ -284,7 +302,7 @@ class Expert:
         pos, Rp = self.sc.part_pose(name)
         if part.shape == "nut":
             yaw = nearest_yaw(math.atan2(Rp[1, 2], Rp[0, 2]), ref_yaw)  # pads on its two faces
-            g, R_g = np.array([pos[0], pos[1], max(pos[2] + 0.008, PAD_FLOOR)]), rot_down(yaw)
+            g, R_g = np.array([pos[0], pos[1], max(pos[2] + 0.008, self.params.pad_floor)]), rot_down(yaw)
             turn_axis, turn = 0, math.radians(65)  # about the hand's x: the nut's faces turn toward up/down
         else:
             # From straight above (a hand tilted along the shank runs into the fixture it leans on): pads
@@ -294,7 +312,7 @@ class Expert:
             down = pts["centre"] - top
             down /= np.linalg.norm(down)
             g = top + down * (0.012 + 0.008 * attempt)
-            g[2] = max(g[2], PAD_FLOOR)
+            g[2] = max(g[2], self.params.pad_floor)
             side = np.cross(down, [0.0, 0.0, 1.0])
             yaw = math.atan2(side[1], side[0]) if np.linalg.norm(side) > 0.1 else ref_yaw
             R_g = rot_down(nearest_yaw(yaw, ref_yaw))
@@ -336,7 +354,7 @@ class Expert:
                     if best is None or score < best[0]:
                         best = (score, R2, R1)
             if best is not None and best[1] is not None:
-                self._go(self.cmd, best[2], CLOSED, hold=3, rot_rate=ROT_RATE_HELD)
+                self._go(self.cmd, best[2], CLOSED, hold=3, rot_rate=self.params.held_rotation_per_step)
         else:
             u = R_g[:, turn_axis]
             for ang in (turn, -turn):  # whichever way keeps the hand reachable
@@ -346,7 +364,7 @@ class Expert:
                 err = float(np.linalg.norm(p - self.cmd))
                 if best is None or err < best[0]:
                     best = (err, R2)
-        self._go(self.cmd, best[1], CLOSED, hold=5, rot_rate=ROT_RATE_HELD)
+        self._go(self.cmd, best[1], CLOSED, hold=5, rot_rate=self.params.held_rotation_per_step)
         low = self.lowest_below_pinch(name)
         self._go(np.array([self.cmd[0], self.cmd[1], low + 0.012]), best[1], CLOSED, hold=3)
         self._go(self.cmd, best[1], OPEN, hold=15)
@@ -354,7 +372,7 @@ class Expert:
         off = float((self.sc.part_pose(name)[0] - self.kin.fk(self.w.q)[0]) @ self.R[:, 1])
         side = self.R[:, 1] * (0.045 if off > 0 else -0.045)
         self._go(self.cmd + [side[0], side[1], 0.0], best[1], OPEN, hold=3)
-        self._go(np.array([self.cmd[0], self.cmd[1], self.LIFT_Z]), best[1], OPEN)
+        self._go(np.array([self.cmd[0], self.cmd[1], self.params.lift_z]), best[1], OPEN)
         self._go(self.cmd, rot_down(ref_yaw), OPEN, hold=10)
         return True
 
@@ -404,12 +422,13 @@ class Expert:
         """Drive the pinch point to `target` and the gripper to `R_goal`; False when the episode ended."""
         w = self.w
         n_iter = 0
+        vmax = self.params.translation_per_step
         if self.held and grip == self.free_g:
             self.held = None  # fingers open (or, for the inside grip, close): the part is free
         while True:
             delta = target - self.cmd
             dist = float(np.linalg.norm(delta))
-            self.cmd = target.copy() if dist <= VMAX else self.cmd + delta / dist * VMAX
+            self.cmd = target.copy() if dist <= vmax else self.cmd + delta / dist * vmax
             self.R, rest = rot_step(self.R, R_goal, rot_rate)
             q_des = self.kin.ik(w.target, self.cmd, self.R)
             dq = np.clip(q_des - w.target, -STEP_CLAMP, STEP_CLAMP)
@@ -418,7 +437,7 @@ class Expert:
             n_iter += 1
             if n_iter > 250:
                 raise Stuck
-            if dist <= VMAX and rest == 0.0 and np.abs(q_des - w.target).max() < 0.01:
+            if dist <= vmax and rest == 0.0 and np.abs(q_des - w.target).max() < 0.01:
                 break
         for _ in range(hold):
             if not w.step(np.zeros(NJ), grip):
@@ -439,6 +458,30 @@ class Expert:
     def _go(self, *args, **kw) -> None:
         if not self.move(*args, **kw):
             raise EpisodeOver
+
+    def look_at_nut(self, planned_yaw: float) -> float | None:
+        from .perception import fit_flat_nut_yaw
+
+        view = self.wrist_view()
+        if view is None:
+            return None
+        centre, _ = self.sc.part_pose(self.name)
+        yaw = fit_flat_nut_yaw(*view, centre, self.sc.spec(self.name))
+        if yaw is None:
+            return None
+        delta = wrap(6 * (yaw - planned_yaw)) / 6
+        return planned_yaw + delta if abs(delta) <= math.radians(18) else None
+
+    def wrist_view(self):
+        wrist_rgb = getattr(self.w, "wrist_rgb", None)
+        img = wrist_rgb() if wrist_rgb is not None else None
+        if img is None:
+            return None
+        from .perception import WristCameraModel
+
+        if self._wrist_camera is None:
+            self._wrist_camera = WristCameraModel(self.w.model)
+        return img, self._wrist_camera.at(self.w.q)
 
     def pick_and_place(self, goal, kinds: list[str]) -> bool:
         name = self.name
@@ -462,10 +505,14 @@ class Expert:
             z0 = self.sc.part_pose(name)[0][2]
             self.transit(g_pos, R_g, self.free_g)
             self._go(g_pos - approach * 0.10, R_g, self.free_g)
+            if kind == "flat" and seat0 is not None and seat0.kind == "hex_pocket":
+                yaw = self.look_at_nut(math.atan2(R_g[1, 1], R_g[0, 1]))
+                if yaw is not None:
+                    R_g = rot_down(yaw)
             self._go(g_pos, R_g, self.free_g, hold=3)
             self._go(g_pos, R_g, hold_g, hold=15)
             self.grab(name)
-            self._go(np.array([g_pos[0], g_pos[1], self.LIFT_Z]), R_g, hold_g)
+            self._go(np.array([g_pos[0], g_pos[1], self.params.lift_z]), R_g, hold_g)
             if self.lifted(name, z0, inside=kind == "inside"):
                 break
             self._go(self.cmd, self.R, self.free_g, hold=5)  # missed: let go and re-plan from what we see now
@@ -486,7 +533,7 @@ class Expert:
             place_R = rot_down(nearest_yaw(seat.yaw, ref_yaw))  # bolt along the tray's long side
         else:
             place_R = rot_down(ref_yaw)
-        above = np.array([seat_pos[0], seat_pos[1], self.LIFT_Z])
+        above = np.array([seat_pos[0], seat_pos[1], self.params.lift_z])
         self._go(above, place_R, hold_g, hold=5)
         floor = seat.floor_z if seat is not None else seat_pos[2]
         release_z = floor + self.lowest_below_pinch(name) + 0.012
@@ -503,7 +550,7 @@ class Expert:
         yaw = cur + wrap(6 * (seat.flat_normal_yaw - cur)) / 6  # the nearest of the six flat normals
         R = rot_down(yaw)
         hover = seat.top_z + 0.06
-        self._go(np.array([seat.xy[0], seat.xy[1], max(self.LIFT_Z, hover)]), R, hold_g, hold=3)
+        self._go(np.array([seat.xy[0], seat.xy[1], max(self.params.lift_z, hover)]), R, hold_g, hold=3)
         for _ in range(3):  # servo the nut's centre onto the pocket axis
             err = np.array(seat.xy) - self.sc.part_pose(name)[0][:2]
             self._go(self.cmd + [err[0], err[1], 0.0], R, hold_g, hold=2)
@@ -565,7 +612,7 @@ class Expert:
             if abs(tilt) < 0.03:
                 break
             R = axis_rot(y, tilt) @ R
-            self._go(self.cmd, R, CLOSED, hold=4, rot_rate=ROT_RATE_HELD)
+            self._go(self.cmd, R, CLOSED, hold=4, rot_rate=self.params.held_rotation_per_step)
         return R
 
     def place_standing(self, goal, seat, hold_g: float) -> bool:
@@ -580,7 +627,7 @@ class Expert:
             if R is None:
                 return False
         self._go(np.array([self.cmd[0], self.cmd[1], 0.30]), self.R, hold_g)
-        self._go(np.array([pos[0], pos[1], 0.30]), R, hold_g, hold=5, rot_rate=ROT_RATE_HELD)
+        self._go(np.array([pos[0], pos[1], 0.30]), R, hold_g, hold=5, rot_rate=self.params.held_rotation_per_step)
         R = self.fix_tilt(R, -1)
         for _ in range(2):
             err = np.array(pos[:2]) - self.sc.bolt_points(name)["centre"][:2]
@@ -595,7 +642,7 @@ class Expert:
         """Washer held by the inside grip: centre it on `xy` (servoed on its live pose), lower it until its
         underside is `z_bottom`, close the fingers so it falls free, and back off."""
         part = self.sc.spec(name)
-        self._go(np.array([xy[0], xy[1], self.LIFT_Z]), R, hold_g, hold=3)
+        self._go(np.array([xy[0], xy[1], self.params.lift_z]), R, hold_g, hold=3)
         for _ in range(4):
             err = np.array(xy) - self.sc.part_pose(name)[0][:2]
             if np.linalg.norm(err) < tol:
@@ -683,13 +730,13 @@ class Expert:
             clear = 0.5 * (part.outer_diameter + bolt.across_flats) + 0.005
             if np.linalg.norm(pos[:2] - pts["under_head"][:2]) < clear:
                 return False
-        grasp = np.array([pos[0], pos[1], pos[2] - 0.5 * part.thickness + WASHER_PINCH_Z])
+        grasp = np.array([pos[0], pos[1], pos[2] - 0.5 * part.thickness + self.params.washer_grasp_z])
         R = self.R
         self.transit(grasp, R, self.free_g)
         self._go(grasp, R, self.free_g, hold=3)
         self._go(grasp, R, hold_g, hold=15)
         self.grab(self.name)
-        self._go(np.array([grasp[0], grasp[1], max(self.LIFT_Z, grasp[2] + 0.06)]), R, hold_g)
+        self._go(np.array([grasp[0], grasp[1], max(self.params.lift_z, grasp[2] + 0.06)]), R, hold_g)
         if self.lifted(self.name, pos[2], inside=True):
             return True
         self._go(self.cmd, R, self.free_g, hold=5)
@@ -704,7 +751,7 @@ class Expert:
         if R is None:
             return False
         self._go(np.array([self.cmd[0], self.cmd[1], 0.30]), self.R, hold_g)
-        self._go(np.array([seat.xy[0], seat.xy[1], 0.30]), R, hold_g, hold=5, rot_rate=ROT_RATE_HELD)
+        self._go(np.array([seat.xy[0], seat.xy[1], 0.30]), R, hold_g, hold=5, rot_rate=self.params.held_rotation_per_step)
         R = self.fix_tilt(R, +1)
         for _ in range(4):  # servo the shank (tip and bearing face) onto the hole axis
             pts = self.sc.bolt_points(name)
@@ -722,7 +769,7 @@ class Expert:
         else:
             rest = seat.top_z - SceneState.head_sink(self.sc.spec(name), seat)  # bearing face when seated
         uh = self.sc.bolt_points(name)["under_head"][2]
-        self._go(self.cmd + [0, 0, (rest + RELEASE_ABOVE) - uh], R, hold_g, hold=3)
+        self._go(self.cmd + [0, 0, (rest + self.params.bolt_release_above) - uh], R, hold_g, hold=3)
         self._go(self.cmd, R, OPEN, hold=12)
         self._go(self.cmd + [0, 0, 0.10], R, OPEN)
         return True

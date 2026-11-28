@@ -129,8 +129,8 @@ class SimWorld:
         self.tip = self.model.site(GRIPPERFRAME).id
         self.noise = noise or Noise()
 
-    def reset(self, seed: int, max_steps: int, recorder=None) -> None:
-        prof = getattr(self.env, "profile_name", "public")
+    def reset(self, seed: int, max_steps: int, recorder=None, *, profile: str | None = None) -> None:
+        prof = profile if profile is not None else getattr(self.env, "profile_name", "public")
         self.obs = self.env.reset(seed, {"profile": prof} if prof != "public" else None)
         self.last = None
         self.steps, self.max_steps, self.recorder = 0, max_steps, recorder
@@ -156,6 +156,10 @@ class SimWorld:
             if self._draw is not None:
                 self._scene = Noise.apply(self._scene, self._draw)
         return self._scene
+
+    def wrist_rgb(self) -> np.ndarray:
+        img = self.obs.images.get("wrist")
+        return img if img is not None else self.env._grab(self.env.data, "wrist", (640, 360))
 
     def step(self, dq: np.ndarray, grip: float) -> bool:
         before = self.obs
