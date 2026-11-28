@@ -563,8 +563,27 @@ class Expert:
         self._go(self.cmd, R, self.free_g, hold=12)
         self._go(self.cmd + [0, 0, 0.12], R, self.free_g)
 
+    def settle_washer(self, name: str, rest_z: float, centre_xy=None) -> None:
+        """A washer that landed tilted or wedged: press its high rim down with the closed fingers."""
+        part = self.sc.spec(name)
+        R0 = rot_down(0.0)
+        for _ in range(2):
+            pos, Rw = self.sc.part_pose(name)
+            n = Rw[:, 2] if Rw[2, 2] > 0 else -Rw[:, 2]
+            bad = n[2] < math.cos(math.radians(6)) or abs(pos[2] - rest_z) > 0.0015
+            if not bad:
+                return
+            h = n[:2] / max(np.linalg.norm(n[:2]), 1e-6)
+            spot = pos[:2] - h * 0.5 * (part.hole + part.outer_diameter) * 0.5 if np.linalg.norm(n[:2]) > 0.02 \
+                else pos[:2] + np.array([0.5 * (part.hole + part.outer_diameter) * 0.5, 0.0])
+            self._go(np.array([spot[0], spot[1], 0.30]), R0, CLOSED)
+            self._go(np.array([spot[0], spot[1], pos[2] + 0.5 * part.thickness + 0.03]), R0, CLOSED, hold=2)
+            self._go(np.array([spot[0], spot[1], pos[2] + 0.5 * part.thickness + 0.026]), R0, CLOSED, hold=6)
+            self._go(np.array([spot[0], spot[1], 0.30]), R0, CLOSED)
+
     def place_washer_on_hole(self, goal, seat, hold_g: float) -> bool:
         self.drop_washer_over(seat.xy, seat.top_z + 0.003, 0.002, self.name, hold_g, self.R)
+        self.settle_washer(self.name, seat.top_z + 0.5 * self.sc.spec(self.name).thickness)
         return True
 
     def place_on_bolt(self, goal, hold_g: float) -> bool:
@@ -573,6 +592,7 @@ class Expert:
         xy = pts["tip"][:2] if pts["tip"][2] > pts["head"][2] else pts["head"][:2]
         top = max(pts["tip"][2], pts["head"][2])
         self.drop_washer_over(xy, top + 0.012, 0.0015, self.name, hold_g, self.R)
+        self.settle_washer(self.name, pts["under_head"][2] + 0.5 * self.sc.spec(self.name).thickness)
         return True
 
     def place_in_hole(self, goal, seat, hold_g: float) -> bool:
