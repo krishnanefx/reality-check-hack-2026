@@ -51,9 +51,9 @@ class MeasuredExpert(controller.Expert):
             R = controller.rot_down(yaw_of(R, 1) + self.bias)
         return pos, R, kind
 
-    def look_at_nut(self, planned_yaw):
+    def look_at_nut(self, *args, **kwargs):
         self.looks += 1
-        yaw = super().look_at_nut(planned_yaw)
+        yaw = super().look_at_nut(*args, **kwargs)
         self.fixed += yaw is not None
         return yaw
 

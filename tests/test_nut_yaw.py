@@ -66,3 +66,21 @@ def test_policy_world_rejects_corrupt_wrist_frames(monkeypatch):
     _, encoded = cv2.imencode(".jpg", img)
     world.obs = {"images": {"wrist": base64.b64encode(encoded).decode()}}
     assert np.allclose(world.wrist_rgb()[0, 0], (140, 90, 30), atol=2)
+
+
+def test_benchmark_forwards_archived_wrist_look_signature(monkeypatch):
+    pytest.importorskip("rc_engine")
+    from tools.eval_nut_yaw import MeasuredExpert
+
+    calls = []
+
+    def archived_look(self, pos, R, hold_g):
+        calls.append((pos, R, hold_g))
+        return 0.0
+
+    monkeypatch.setattr(controller.Expert, "look_at_nut", archived_look)
+    expert = MeasuredExpert.__new__(MeasuredExpert)
+    expert.looks = expert.fixed = 0
+    assert expert.look_at_nut("pos", "R", hold_g=controller.OPEN) == 0.0
+    assert calls == [("pos", "R", controller.OPEN)]
+    assert (expert.looks, expert.fixed) == (1, 1)
