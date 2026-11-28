@@ -15,7 +15,10 @@ from scripts.selftest import check_action, request, sample_observation
 from rc_sdk.server import PolicyServer, import_policy
 
 from policy import geometry as G
+from policy.camera_scene import CameraObservationSource
+from policy.expert_policy import _PolicyWorld
 from policy.fixture_geom import FixturePose, NOMINAL_XY, NOMINAL_YAW, fixture_points
+from policy.scene import SceneState
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -53,7 +56,8 @@ def test_manifest_requires_detector_weights_without_oracle(tmp_path, monkeypatch
         policy.load()
 
 
-def test_manifest_drives_controller_from_detector_output_without_oracle(tmp_path, monkeypatch):
+@pytest.mark.parametrize("transient_failure", [False, True])
+def test_manifest_drives_controller_from_detector_output_without_oracle(tmp_path, monkeypatch, transient_failure):
     model = _arm_weights(tmp_path)
     monkeypatch.setenv("RC_WEIGHTS_DIR", str(tmp_path))
     monkeypatch.delenv("RC_ORACLE_URL", raising=False)
@@ -81,6 +85,8 @@ def test_manifest_drives_controller_from_detector_output_without_oracle(tmp_path
         def __call__(self, images):
             calls.append(set(images))
             assert all(img.dtype == np.uint8 and img.shape == (360, 640, 3) for img in images.values())
+            if transient_failure and len(calls) == 3:
+                raise RuntimeError("transient detector failure")
             detections = {name: [detected(name, "fixture", fixture)] for name in images}
             if len(calls) > 1:
                 for name in images:
@@ -124,3 +130,57 @@ def test_manifest_drives_controller_from_detector_output_without_oracle(tmp_path
         if getattr(policy, "episode", None) is not None:
             policy.episode.stop()
             policy.episode.thread.join(timeout=2)
+
+
+def test_camera_error_caches_last_good_scene_only_for_failed_step(tmp_path, capsys):
+    model = _arm_weights(tmp_path)
+    good = SceneState({}, {}, [], 0, {"observed": ["part"]})
+    recovered = SceneState({}, {}, [], 2, {"observed": ["part"]})
+    calls = []
+
+    class Source(CameraObservationSource):
+        def __init__(self):
+            pass
+
+        def __call__(self, obs):
+            calls.append(obs["step"])
+            if obs["step"] == 1:
+                raise ValueError("invalid detector output")
+            return good if obs["step"] == 0 else recovered
+
+    world = _PolicyWorld(model, model.site("gripperframe").id, Source(), sample_observation())
+    assert world.scene is good
+    world.obs = {**world.obs, "step": 1}
+    stale = world.scene
+    assert stale.step == 1 and stale.parts is good.parts and stale.extra["observed"] == []
+    assert world.scene is stale
+    assert good.step == 0 and good.extra["observed"] == ["part"]
+    world.obs = {**world.obs, "step": 2}
+    assert world.scene is recovered and calls == [0, 1, 2]
+    assert "camera perception failed at step 1; will retry" in capsys.readouterr().err
+
+
+def test_camera_error_before_first_good_scene_holds_one_step(tmp_path):
+    model = _arm_weights(tmp_path)
+    good = SceneState({}, {}, [], 1)
+
+    class Source(CameraObservationSource):
+        def __init__(self):
+            pass
+
+        def __call__(self, obs):
+            if obs["step"] == 0:
+                raise ValueError("cannot decode frame")
+            return good
+
+    world = _PolicyWorld(model, model.site("gripperframe").id, Source(), sample_observation())
+
+    def step(dq, grip):
+        np.testing.assert_array_equal(dq, np.zeros(6))
+        assert grip == 1.
+        assert world.obs["step"] == 0
+        world.obs = {**world.obs, "step": 1}
+        return True
+
+    world.step = step
+    assert world.scene is good

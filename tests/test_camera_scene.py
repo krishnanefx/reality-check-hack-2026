@@ -5,6 +5,7 @@ import math
 
 import mujoco
 import numpy as np
+import pytest
 
 from policy import geometry as G
 from policy.camera_scene import CAMERAS, CameraFrame, CameraScene
@@ -70,6 +71,38 @@ def test_fit_fixture_requires_separated_keypoints():
     points = {"seat_bore_m16": fixture_points(pose, G.FIXTURE_LOCAL["seat_bore_m16"][None])[0]}
     view = G.View("left", cam, [_detect(cam, "fixture", points)], True)
     assert not G.fit_fixture([view, view, view]).ok
+
+
+@pytest.mark.parametrize("text,shape,classes,expected", [
+    ("Insert the smaller bolt into its matching hole.", "bolt",
+     ["bolt_m24x70", "bolt_m16x50"], {"bolt_m16x50"}),
+    ("Put each nut into its matching pocket.", "nut", ["nut_m30", "nut_m24"], {"nut_m24", "nut_m30"}),
+])
+def test_scope_discovery_rebinds_before_contact(text, shape, classes, expected):
+    detector = ImageDetector()
+    source = _camera_scene(detector)
+    cams = {"wrist": source.wrist.at(np.zeros(6)), "left": G.side_nominal("left"), "right": G.side_nominal("right")}
+    pose = FixturePose(*NOMINAL_XY, NOMINAL_YAW)
+    fixture = {k: fixture_points(pose, v[None])[0] for k, v in G.FIXTURE_LOCAL.items()}
+    body_points = G.bolt_body_points if shape == "bolt" else G.nut_body_points
+    for frame in range(3):
+        detector.scenes[frame] = {}
+        for name, cam in cams.items():
+            ds = [_detect(cam, "fixture", fixture)]
+            for i, cls in enumerate(classes if frame == 1 else classes[:1]):
+                spec = G.KIT[cls]
+                z = spec.lying_radius
+                body = {k: np.array([.49 + .13 * i, -.13, z]) + v for k, v in body_points(spec).items()}
+                ds.append(_detect(cam, cls, body, "lying" if shape == "bolt" else "flat"))
+            detector.scenes[frame][name] = ds
+    start = source.start(_frame(0), text)
+    assert start.extra["scope_open"] and start.extra["retry_until"] > 0
+    if shape == "bolt":
+        assert not start.goals
+    refreshed = source.update(_frame(1), 16)
+    assert {refreshed.parts[g.part].spec.part_id for g in refreshed.goals} == expected
+    source.commit_plan()
+    assert source.update(_frame(2), 30).goals == refreshed.goals
 
 
 def test_displaced_nut_reacquired_only_with_multiple_views():

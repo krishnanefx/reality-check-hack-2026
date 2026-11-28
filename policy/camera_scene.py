@@ -15,6 +15,7 @@ from .scene import PartState, SceneState
 
 CAMERAS = ("wrist", "left", "right")
 START_RETRY_STEPS = 3
+SCOPE_RETRY_STEPS = 8
 REACQUIRE_AFTER_STEPS = 8
 
 
@@ -73,6 +74,9 @@ class CameraObservationSource:
             return self.scene.start(live, obs["instruction"], _wire_frame(obs["goal"], None), step=int(obs["step"]))
         return self.scene.update(live, int(obs["step"]), self.kin.fk(q))
 
+    def commit_plan(self) -> None:
+        self.scene.commit_plan()
+
 
 class CameraScene:
     def __init__(self, arm_model, detector: Detector, sigma: float = 2., min_conf: float = .2) -> None:
@@ -83,6 +87,7 @@ class CameraScene:
         self.wrist = geometry.WristCameraModel(arm_model)
         self.hand_anchor: tuple | None = None
         self.last_seen: dict[str, int] = {}
+        self.plan_committed = False
 
     def _estimate(self, detections, joints):
         est = geometry.Estimator(self.arm_model)
@@ -104,10 +109,20 @@ class CameraScene:
         if self.goal_detections is not None:
             _, goal_scene = self._estimate(self.goal_detections, None)
             goal_parts = list(goal_scene.parts.values())
-        self.plan = instruction.understand(self.text, list(scene.parts.values()), scene.seats, goal_parts=goal_parts)
-        scene.goals = self.plan.goals
-        scene.extra["retry_until"] = (self.retry_until if not scene.goals or self.plan.missing_parts
-                                      or not scene.extra["fixture_ok"] else 0)
+        self.plan = instruction.understand(self.text, list(scene.parts.values()), scene.seats,
+                                           goal_parts=goal_parts, partial_scene=True)
+        scene.extra["scope_open"] = self.plan.scope_sensitive and not self.plan_committed
+        scene.goals = [] if scene.extra["scope_open"] and self.plan.missing_parts else self.plan.goals
+        if scene.extra["scope_open"] and self.plan.missing_parts:
+            scene.extra["retry_until"] = self.scope_retry_until
+        else:
+            scene.extra["retry_until"] = (self.retry_until if not scene.goals or self.plan.missing_parts
+                                          or not scene.extra["fixture_ok"] or scene.extra["scope_open"] else 0)
+
+    def commit_plan(self) -> None:
+        self.plan_committed = True
+        if self.current is not None:
+            self.current.extra["scope_open"] = False
 
     def start(self, frame: CameraFrame, text: str, goal: CameraFrame | None = None, *, step: int = 0) -> SceneState:
         if frame.joints is None:
@@ -116,6 +131,8 @@ class CameraScene:
         self._set_side_cameras(estimate)
         self.text = text
         self.retry_until = step + START_RETRY_STEPS
+        self.scope_retry_until = step + SCOPE_RETRY_STEPS
+        self.plan_committed = False
         self.goal_detections = None if goal is None else self.detector.detect(goal)
         scene.step = step
         self._plan(scene)
@@ -131,7 +148,7 @@ class CameraScene:
             scene = SceneState(dict(scene.parts), latest.seats, scene.goals, scene.step,
                                {**scene.extra, **{k: latest.extra[k] for k in
                                   ("fixture_ok", "wrist_fixture_ok", "fixture_inliers", "side")}})
-        if not (0 < scene.extra["retry_until"] and step <= scene.extra["retry_until"]):
+        if not (scene.extra["scope_open"] or 0 < scene.extra["retry_until"] and step <= scene.extra["retry_until"]):
             return scene
         parts = dict(scene.parts)
         confidence = dict(scene.extra["conf"])
@@ -208,7 +225,7 @@ class CameraScene:
         scene = self.current
         detections = self.detector.detect(frame)
         fx_views = {name for name, ds in detections.items() if any(d.cls == "fixture" for d in ds)}
-        if ((0 < scene.extra["retry_until"] and step <= scene.extra["retry_until"])
+        if (scene.extra["scope_open"] or (0 < scene.extra["retry_until"] and step <= scene.extra["retry_until"])
                 or (not scene.extra["wrist_fixture_ok"]
                     and ("wrist" in fx_views or (not scene.extra["fixture_ok"] and {"left", "right"} <= fx_views)))):
             scene = self._refresh_initial_scene(scene, detections, frame.joints, step)
@@ -220,9 +237,12 @@ class CameraScene:
         if hand is not None and self.hand_anchor is not None:
             old_pos, old_R, name = self.hand_anchor
             pos, R = hand
-            i = next(i for i, p in enumerate(tracked) if p.name == name)
-            turn = R @ old_R.T
-            seeds[i] = (pos + turn @ (tracked[i].pos - old_pos), turn @ tracked[i].R)
+            i = next((i for i, p in enumerate(tracked) if p.name == name), None)
+            if i is not None:
+                turn = R @ old_R.T
+                seeds[i] = (pos + turn @ (tracked[i].pos - old_pos), turn @ tracked[i].R)
+            else:
+                self.hand_anchor = None
         views = [[] for _ in tracked]
         for name, cam in cams.items():
             dets = [d for d in detections.get(name, []) if d.cls in geometry.KIT and d.conf >= .3]
