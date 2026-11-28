@@ -74,15 +74,24 @@ def check_render(mjb: Path, backend: str, n: int) -> dict:
     return {"MUJOCO_GL": backend, "ok": False, "error": (p.stderr or p.stdout).strip()[-600:]}
 
 
+IMPORT_CHILD = r"""
+import json, sys, time
+t = time.perf_counter()
+try:
+    mod = __import__(sys.argv[1])
+    print(json.dumps({"ok": True, "version": getattr(mod, "__version__", "?"), "import_s": time.perf_counter() - t}))
+except BaseException as e:
+    print(json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"}))
+"""
+
+
 def check_imports() -> dict:
+    """Each import in its own fresh interpreter, before anything else in this run has loaded it."""
     out = {}
     for name in ("torchvision", "cv2", "scipy", "timm"):
-        t = time.perf_counter()
-        try:
-            mod = __import__(name)
-            out[name] = {"ok": True, "version": getattr(mod, "__version__", "?"), "import_s": time.perf_counter() - t}
-        except BaseException as e:
-            out[name] = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+        p = subprocess.run([sys.executable, "-c", IMPORT_CHILD, name], capture_output=True, text=True, timeout=600)
+        lines = [ln for ln in p.stdout.splitlines() if ln.startswith("{")]
+        out[name] = json.loads(lines[-1]) if lines else {"ok": False, "error": (p.stderr or p.stdout).strip()[-600:]}
     return out
 
 
@@ -93,6 +102,7 @@ def check_fit_fixture(sample: Path, mjb: Path, n: int) -> dict:
     import mujoco
 
     sys.path.insert(0, str(ROOT))
+    from policy.fixture_geom import FixturePose, seats_for
     from policy.perception import WristCameraModel, fit_fixture
 
     wcm = WristCameraModel(mujoco.MjModel.from_binary_path(str(mjb)))
@@ -106,12 +116,16 @@ def check_fit_fixture(sample: Path, mjb: Path, n: int) -> dict:
         pose, iou = fit_fixture(img, cam)
         dt = time.perf_counter() - t
         fp = lab["fixture_pose"]
+        fit_seats, true_seats = seats_for(pose), seats_for(FixturePose(fp["x"], fp["y"], fp["yaw"]))
+        bore_err = {k: 1000 * math.dist(fit_seats[k].xy, true_seats[k].xy)
+                    for k, v in true_seats.items() if v.kind == "hole_vertical"}
         dyaw = (pose.yaw - fp["yaw"] + math.pi) % (2 * math.pi) - math.pi
         rows.append({"sample": d.name, "fit_s": dt, "iou": iou,
                      "err_mm": 1000 * math.hypot(pose.x - fp["x"], pose.y - fp["y"]),
-                     "err_yaw_deg": math.degrees(dyaw)})
+                     "err_yaw_deg": math.degrees(dyaw), "bore_err_mm": bore_err,
+                     "max_bore_err_mm": max(bore_err.values())})
     ts = [r["fit_s"] for r in rows]
-    return {"n": len(rows), "total_s": sum(ts), "median_s": statistics.median(ts), "min_s": min(ts),
+    return {"ok": len(rows) == n, "n": len(rows), "total_s": sum(ts), "median_s": statistics.median(ts), "min_s": min(ts),
             "max_s": max(ts), "rows": rows}
 
 
@@ -136,13 +150,20 @@ def main() -> None:
         res["mujoco_load"] = check_mujoco_load(mjb)
     except BaseException as e:
         res["mujoco_load"] = {"ok": False, "error": f"{type(e).__name__}: {e}"}
-    res["render"] = {b: check_render(mjb, b, a.renders) for b in ("egl", "osmesa")}
     res["imports"] = check_imports()
+    res["render"] = {b: check_render(mjb, b, a.renders) for b in ("egl", "osmesa")}
     try:
         res["fit_fixture"] = check_fit_fixture(sample, mjb, a.fits)
     except BaseException as e:
         res["fit_fixture"] = {"ok": False, "error": f"{type(e).__name__}: {e}"}
     print(json.dumps(res, indent=1))
+    failed = [k for k, ok in [("mujoco_load", res["mujoco_load"]["ok"]),
+                              *((f"render.{b}", r["ok"]) for b, r in res["render"].items()),
+                              *((f"imports.{m}", r["ok"]) for m, r in res["imports"].items()),
+                              ("fit_fixture", res["fit_fixture"]["ok"])] if not ok]
+    if failed:
+        print("FAILED: " + ", ".join(failed), file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

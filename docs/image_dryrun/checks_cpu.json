@@ -13,148 +13,209 @@
  "mujoco_load": {
   "ok": true,
   "mujoco_version": "4.0.1",
-  "load_s": 0.05276592099994559,
+  "load_s": 0.08022159200004353,
   "nbody": 23,
   "njnt": 14,
   "ncam": 1,
   "has_wrist_camera": true
  },
- "render": {
-  "egl": {
-   "MUJOCO_GL": "egl",
-   "context_s": 0.19769246299983934,
-   "gl_vendor_renderer": "Mesa / llvmpipe (LLVM 20.1.2, 256 bits)",
-   "ok": true,
-   "shape": [
-    360,
-    640,
-    3
-   ],
-   "wrist_mean_pixel": 1.6619791666666666,
-   "free_cam_mean_pixel": 2.5453370949074072,
-   "free_cam_pixel_std": 13.294818791567007,
-   "n": 50,
-   "render_ms_median": 12.166965000005803,
-   "render_ms_min": 11.931388999983028,
-   "render_ms_max": 12.91844300021694
-  },
-  "osmesa": {
-   "MUJOCO_GL": "osmesa",
-   "context_s": 0.20087940600001275,
-   "gl_vendor_renderer": "Mesa / llvmpipe (LLVM 20.1.2, 256 bits)",
-   "ok": true,
-   "shape": [
-    360,
-    640,
-    3
-   ],
-   "wrist_mean_pixel": 1.6619791666666666,
-   "free_cam_mean_pixel": 2.5453370949074072,
-   "free_cam_pixel_std": 13.294818791567007,
-   "n": 50,
-   "render_ms_median": 12.191689499900349,
-   "render_ms_min": 11.8440549999832,
-   "render_ms_max": 12.875996999810013
-  }
- },
  "imports": {
   "torchvision": {
    "ok": true,
    "version": "0.29.1+cu130",
-   "import_s": 6.868157105000137
+   "import_s": 8.657387327999913
   },
   "cv2": {
    "ok": true,
    "version": "4.13.0",
-   "import_s": 0.029351858999916658
+   "import_s": 0.3290272269998695
   },
   "scipy": {
    "ok": true,
    "version": "1.18.1",
-   "import_s": 0.009283232000143471
+   "import_s": 0.3767099369999869
   },
   "timm": {
    "ok": true,
    "version": "1.0.31",
-   "import_s": 1.3187465409998822
+   "import_s": 8.840594131999978
+  }
+ },
+ "render": {
+  "egl": {
+   "MUJOCO_GL": "egl",
+   "context_s": 0.24593027399987477,
+   "gl_vendor_renderer": "Mesa / llvmpipe (LLVM 20.1.2, 256 bits)",
+   "ok": true,
+   "shape": [
+    360,
+    640,
+    3
+   ],
+   "wrist_mean_pixel": 1.6619791666666666,
+   "free_cam_mean_pixel": 2.5453370949074072,
+   "free_cam_pixel_std": 13.294818791567007,
+   "n": 50,
+   "render_ms_median": 12.525033999963853,
+   "render_ms_min": 12.268618000007336,
+   "render_ms_max": 13.085944999829735
+  },
+  "osmesa": {
+   "MUJOCO_GL": "osmesa",
+   "context_s": 0.23229327500007457,
+   "gl_vendor_renderer": "Mesa / llvmpipe (LLVM 20.1.2, 256 bits)",
+   "ok": true,
+   "shape": [
+    360,
+    640,
+    3
+   ],
+   "wrist_mean_pixel": 1.6619791666666666,
+   "free_cam_mean_pixel": 2.5453370949074072,
+   "free_cam_pixel_std": 13.294818791567007,
+   "n": 50,
+   "render_ms_median": 12.628511000002618,
+   "render_ms_min": 12.146878999828914,
+   "render_ms_max": 36.61893299999974
   }
  },
  "fit_fixture": {
+  "ok": true,
   "n": 10,
-  "total_s": 0.16776329300023463,
-  "median_s": 0.015954871999952047,
-  "min_s": 0.012378936000004614,
-  "max_s": 0.024644146000127876,
+  "total_s": 0.17702285000018492,
+  "median_s": 0.017228391499997997,
+  "min_s": 0.01278242000012142,
+  "max_s": 0.025311357999953543,
   "rows": [
    {
     "sample": "bolt_and_nut_to_fixture__eval__s0__roll117",
-    "fit_s": 0.014946919999829333,
+    "fit_s": 0.018770349000078568,
     "iou": 0.45807630797349785,
     "err_mm": 42.83645240496608,
-    "err_yaw_deg": -60.11181844868555
+    "err_yaw_deg": -60.11181844868555,
+    "bore_err_mm": {
+     "bore_m24": 85.02938082639712,
+     "bore_m16": 35.126573767424716,
+     "bore_m30": 97.58784251611449
+    },
+    "max_bore_err_mm": 97.58784251611449
    },
    {
     "sample": "bolt_and_nut_to_fixture__eval__s0__roll232",
-    "fit_s": 0.015566449000061766,
+    "fit_s": 0.01603397799999584,
     "iou": 0.5698267074413863,
     "err_mm": 14.488187645035918,
-    "err_yaw_deg": 2.8881815513144544
+    "err_yaw_deg": 2.8881815513144544,
+    "bore_err_mm": {
+     "bore_m24": 10.227535696071334,
+     "bore_m16": 14.348709077497277,
+     "bore_m30": 18.66223526703426
+    },
+    "max_bore_err_mm": 18.66223526703426
    },
    {
     "sample": "bolt_and_nut_to_fixture__eval__s1__roll134",
-    "fit_s": 0.016343294999842328,
+    "fit_s": 0.01712607400008892,
     "iou": 0.5216191531121864,
     "err_mm": 51.5813322349438,
-    "err_yaw_deg": -34.85468723361607
+    "err_yaw_deg": -34.85468723361607,
+    "bore_err_mm": {
+     "bore_m24": 59.457584097292866,
+     "bore_m16": 46.883249328190736,
+     "bore_m30": 77.48159418977612
+    },
+    "max_bore_err_mm": 77.48159418977612
    },
    {
     "sample": "bolt_and_nut_to_fixture__eval__s1__roll456",
-    "fit_s": 0.019735680000167122,
+    "fit_s": 0.02045747800002573,
     "iou": 0.49723639455782315,
     "err_mm": 43.097638340642746,
-    "err_yaw_deg": -56.97968723361604
+    "err_yaw_deg": -56.97968723361604,
+    "bore_err_mm": {
+     "bore_m24": 49.02748617629591,
+     "bore_m16": 36.73928981885658,
+     "bore_m30": 115.93015136893918
+    },
+    "max_bore_err_mm": 115.93015136893918
    },
    {
     "sample": "bolt_and_nut_to_fixture__eval__s2__goal",
-    "fit_s": 0.012378936000004614,
+    "fit_s": 0.01278242000012142,
     "iou": 0.8746087112065111,
     "err_mm": 3.65284328570647,
-    "err_yaw_deg": 0.5237513443308605
+    "err_yaw_deg": 0.5237513443308605,
+    "bore_err_mm": {
+     "bore_m24": 4.387279050859346,
+     "bore_m16": 3.712502478626115,
+     "bore_m30": 3.048956914851301
+    },
+    "max_bore_err_mm": 4.387279050859346
    },
    {
     "sample": "bolt_and_nut_to_fixture__eval__s2__look2",
-    "fit_s": 0.01641223199999331,
+    "fit_s": 0.017330708999907074,
     "iou": 0.9889716332215337,
     "err_mm": 1.5994249179094986,
-    "err_yaw_deg": -0.10124865566915152
+    "err_yaw_deg": -0.10124865566915152,
+    "bore_err_mm": {
+     "bore_m24": 1.5232401004427703,
+     "bore_m16": 1.5852839658630702,
+     "bore_m30": 1.6611512854579893
+    },
+    "max_bore_err_mm": 1.6611512854579893
    },
    {
     "sample": "bolt_and_nut_to_fixture__eval__s2__roll28",
-    "fit_s": 0.015439143000094191,
+    "fit_s": 0.015781499000013355,
     "iou": 0.9946137386556482,
     "err_mm": 1.4015937395356186,
-    "err_yaw_deg": -0.10124865566915152
+    "err_yaw_deg": -0.10124865566915152,
+    "bore_err_mm": {
+     "bore_m24": 1.377394083997907,
+     "bore_m16": 1.388184169149364,
+     "bore_m30": 1.4154198788831756
+    },
+    "max_bore_err_mm": 1.4154198788831756
    },
    {
     "sample": "bolt_and_nut_to_fixture__eval__s2__roll35",
-    "fit_s": 0.024644146000127876,
+    "fit_s": 0.025311357999953543,
     "iou": 0.9958666299255994,
     "err_mm": 1.207481095310595,
-    "err_yaw_deg": 0.523751344330886
+    "err_yaw_deg": 0.523751344330886,
+    "bore_err_mm": {
+     "bore_m24": 1.323362767084435,
+     "bore_m16": 1.2638972991586195,
+     "bore_m30": 1.6272475581730903
+    },
+    "max_bore_err_mm": 1.6272475581730903
    },
    {
     "sample": "bolt_and_nut_to_fixture__eval__s3__goal",
-    "fit_s": 0.014025545000095008,
+    "fit_s": 0.014495636999981798,
     "iou": 0.8287503172857263,
     "err_mm": 2.731248487923476,
-    "err_yaw_deg": -0.4566913870353804
+    "err_yaw_deg": -0.4566913870353804,
+    "bore_err_mm": {
+     "bore_m24": 2.112521086668203,
+     "bore_m16": 2.6803814098693137,
+     "bore_m30": 3.3079092592136807
+    },
+    "max_bore_err_mm": 3.3079092592136807
    },
    {
     "sample": "bolt_and_nut_to_fixture__eval__s3__roll104",
-    "fit_s": 0.018270947000019078,
+    "fit_s": 0.018933348000018668,
     "iou": 0.996892577293405,
     "err_mm": 2.141316138452549,
-    "err_yaw_deg": 0.16830861296468247
+    "err_yaw_deg": 0.16830861296468247,
+    "bore_err_mm": {
+     "bore_m24": 2.322173436518124,
+     "bore_m16": 2.1349118661459157,
+     "bore_m30": 1.9526504114734133
+    },
+    "max_bore_err_mm": 2.322173436518124
    }
   ]
  }
