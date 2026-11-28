@@ -61,7 +61,6 @@ DEFAULT_PARAMS = ControllerParams()
 
 
 def rot_down(yaw: float) -> np.ndarray:
-def rot_down(yaw: float) -> np.ndarray:
     """Site frame with z pointing down and the finger-opening axis (site y) at `yaw` in the table plane."""
     y = np.array([math.cos(yaw), math.sin(yaw), 0.0])
     z = np.array([0.0, 0.0, -1.0])

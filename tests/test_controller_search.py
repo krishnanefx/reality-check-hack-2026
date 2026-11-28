@@ -29,7 +29,7 @@ def test_washer_grasp_uses_per_episode_parameters():
     expert = Expert.__new__(Expert)
     expert.w = world
     expert.params = DEFAULT_PARAMS
-    assert expert.grasp_for("washer", 0)[0][2] == 0.028
+    assert expert.grasp_for("washer", 0)[0][2] == 0.027
     expert.params = replace(DEFAULT_PARAMS, washer_grasp_z=0.030)
     assert expert.grasp_for("washer", 0)[0][2] == 0.030
 

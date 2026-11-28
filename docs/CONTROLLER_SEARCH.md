@@ -35,3 +35,14 @@ The objective is the engine's full-episode finish rate, not partial credit. The 
 outcomes, timing, candidate parameters, and held-out per-task rates and confidence intervals. Recommend
 changing `policy/controller.py:DEFAULT_PARAMS` only if the held-out paired 95% bootstrap interval, clustered
 by seed across tasks, is above zero. Review per-task regressions before applying the winning overrides.
+
+## First sweep
+
+[Modal run](https://modal.com/apps/krish-adaik/main/ap-xHOxqpOhKlfAvLdX6GKj8M)
+tested the original defaults at commit `9544d82`. On held-out seeds 6–29, the selected
+configuration finished **192/312 (61.5%)** versus **181/312 (58.0%)** for the original
+defaults: **+3.5 percentage points** (paired 95% CI **+1.3 to +5.8 pp**). It finished
+one fewer episode each on the standing-bolt tray and washer-on-bolt proxy tasks, but
+improved overall and on both public tasks, so its parameters became the defaults.
+Use the original commit to reproduce this comparison; rerunning on the updated
+branch benchmarks against the newly tuned defaults.
