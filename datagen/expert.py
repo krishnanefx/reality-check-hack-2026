@@ -1445,8 +1445,10 @@ class Expert:
         p[2] = max(p[2], pad_tip_z + tip_for_gap(part.across_flats))
         centre_depth = tip_for_gap(part.across_flats) - (p[2] - pos[2])
         cands = [rot_axis(UP, k * math.pi / 3.0) @ base_f for k in range(3)]
-        finger = self._select_clear_finger(name, pos, cands, part.across_flats, depth=centre_depth,
-                                           q_start=q_start)
+        if q_start is not None:
+            finger = self.finger_choice(base_f, at=pos, q_start=q_start)
+        else:
+            finger = self._select_clear_finger(name, pos, cands, part.across_flats, depth=centre_depth)
         R = topdown(finger)
         return R, centre_depth
 
