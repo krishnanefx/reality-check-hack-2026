@@ -29,6 +29,7 @@ def test_washer_grasp_uses_per_episode_parameters():
     world = type("World", (), {"scene": SceneState({"washer": part}, {}, [])})()
     expert = Expert.__new__(Expert)
     expert.w = world
+    expert.freeze = False
     expert.params = DEFAULT_PARAMS
     assert expert.grasp_for("washer", 0)[0][2] == DEFAULT_PARAMS.washer_grasp_z
     expert.params = replace(DEFAULT_PARAMS, washer_grasp_z=0.030)
