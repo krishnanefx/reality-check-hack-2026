@@ -188,7 +188,8 @@ class Expert:
                 "limit": r.quality_limit,
                 "force_n": round(float(env.safety_peaks.get("tcp_force_n", 0.0)), 1),
                 "power_w": round(float(env.safety_peaks.get("power_w", 0.0)), 1),
-                "placed": "".join("Y" if env._goal_ok(g) else "n" for g in env.task.goals)}
+                "placed": "".join("Y" if env._goal_ok(g) else "n" for g in env.task.goals),
+                "stop": getattr(env, "protective_stop", None)}
 
 
 _EX: dict = {}
@@ -261,8 +262,9 @@ def main() -> None:
             rs = [r for r in rows if r["task"] == t and r["profile"] == pr]
             fails = sorted(r["seed"] for r in rs if not r["success"])
             over = sum(r.get("force_n", 0) > 150 for r in rs)
+            stops = [(r["seed"], (r.get("stop") or {}).get("limit")) for r in rs if r.get("stop")]
             print(f"SUMMARY {t} [{pr}]: {sum(r['success'] for r in rs)}/{len(rs)} success, mean score "
-                  f"{np.mean([r['score'] for r in rs]):.2f}  force>150N {over}/{len(rs)}  fails {fails}", flush=True)
+                  f"{np.mean([r['score'] for r in rs]):.2f}  force>150N {over}/{len(rs)}  fails {fails}  STOPS {len(stops)} {stops}", flush=True)
 
 
 if __name__ == "__main__":
