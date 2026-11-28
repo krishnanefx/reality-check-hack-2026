@@ -1,0 +1,59 @@
+{
+  "task_id": "rt_12_bolt_tray_nut_pocket",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "12",
+  "description": "Class-dependent destination; the unmentioned washer must stay clear.",
+  "instructions": [
+    "The nut belongs in its hexagonal nest. The bolt goes into the tray instead of a hole. Leave the washer out of both.",
+    "Use the tray for the bolt and the matching hex recess for the nut; leave the washer where it is."
+  ],
+  "parts": [
+    {
+      "id": "bolt",
+      "part": "bolt_m16x50",
+      "spawn": {
+        "xy": [0.94, 0.17],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 147,
+        "yaw_jitter_deg": 20,
+        "pose": "standing"
+      }
+    },
+    {
+      "id": "nut",
+      "part": "nut_m30",
+      "spawn": {
+        "xy": [0.64, 0.34],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 2,
+        "yaw_jitter_deg": 20,
+        "pose": "on_edge"
+      }
+    },
+    {
+      "id": "washer",
+      "part": "washer_m33",
+      "spawn": {
+        "xy": [0.93, -0.34],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 34,
+        "yaw_jitter_deg": 20
+      }
+    }
+  ],
+  "goals": [
+    {"part": "bolt", "seat": "tray"},
+    {"part": "nut", "seat": "hex_m30"}
+  ],
+  "ordered": false,
+  "decoys": [
+    {
+      "part": "washer",
+      "not_in": [
+        "tray",
+        "hex_m30"
+      ]
+    }
+  ]
+}

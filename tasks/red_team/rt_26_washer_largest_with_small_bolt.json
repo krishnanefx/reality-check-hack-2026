@@ -1,0 +1,44 @@
+{
+  "task_id": "rt_26_washer_largest_with_small_bolt",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "26",
+  "description": "Washer uses the unoccupied large bore while bolt uses the small bore.",
+  "instructions": [
+    "Center the washer on the widest round opening and insert the short bolt in the smallest hole. They go in different openings.",
+    "Put the washer over the largest bore and seat the bolt in the smallest bore, not through the washer."
+  ],
+  "parts": [
+    {
+      "id": "washer",
+      "part": "washer_m33",
+      "spawn": {
+        "xy": [0.77, 0.24],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 16,
+        "yaw_jitter_deg": 20,
+        "pose": "on_edge"
+      }
+    },
+    {
+      "id": "bolt",
+      "part": "bolt_m16x50",
+      "spawn": {
+        "xy": [0.9, -0.12],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 155,
+        "yaw_jitter_deg": 20,
+        "pose": "standing"
+      }
+    }
+  ],
+  "goals": [
+    {"part": "washer", "seat": "bore_m30"},
+    {"part": "bolt", "seat": "bore_m16"}
+  ],
+  "ordered": false,
+  "clutter": [
+    {"part": "washer_m16"},
+    {"part": "nut_m20"}
+  ]
+}

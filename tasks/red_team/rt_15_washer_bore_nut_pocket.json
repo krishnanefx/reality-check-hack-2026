@@ -1,0 +1,58 @@
+{
+  "task_id": "rt_15_washer_bore_nut_pocket",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "15",
+  "description": "Both goals share the fixture top; the small bolt is a decoy.",
+  "instructions": [
+    "Cap the largest round hole with the washer, and seat the medium hex nut in its own recess. Leave the bolt untouched.",
+    "Place the washer flat over the widest bore and fit the nut into the middle-sized hex pocket."
+  ],
+  "parts": [
+    {
+      "id": "washer",
+      "part": "washer_m33",
+      "spawn": {
+        "xy": [0.93, -0.34],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 0,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "nut",
+      "part": "nut_m30",
+      "spawn": {
+        "xy": [0.94, 0.17],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 9,
+        "yaw_jitter_deg": 20,
+        "pose": "on_edge"
+      }
+    },
+    {
+      "id": "bolt",
+      "part": "bolt_m16x50",
+      "spawn": {
+        "xy": [0.72, -0.29],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 141,
+        "yaw_jitter_deg": 20
+      }
+    }
+  ],
+  "goals": [
+    {"part": "washer", "seat": "bore_m30"},
+    {"part": "nut", "seat": "hex_m30"}
+  ],
+  "ordered": false,
+  "decoys": [
+    {
+      "part": "bolt",
+      "not_in": [
+        "bore_m30",
+        "hex_m30"
+      ]
+    }
+  ]
+}

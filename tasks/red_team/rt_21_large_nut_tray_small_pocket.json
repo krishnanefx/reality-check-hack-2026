@@ -1,0 +1,44 @@
+{
+  "task_id": "rt_21_large_nut_tray_small_pocket",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "21",
+  "description": "Two nuts split between tray and hex recess.",
+  "instructions": [
+    "Seat the smaller nut in its hex pocket and put the bigger nut in the tray.",
+    "Use the smallest hex recess for the small nut. The large nut belongs in the catch tray."
+  ],
+  "parts": [
+    {
+      "id": "small",
+      "part": "nut_m24",
+      "spawn": {
+        "xy": [0.64, 0.34],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 5,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "large",
+      "part": "nut_m36",
+      "spawn": {
+        "xy": [0.9, -0.12],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 22,
+        "yaw_jitter_deg": 20,
+        "pose": "on_edge"
+      }
+    }
+  ],
+  "goals": [
+    {"part": "small", "seat": "hex_m24"},
+    {"part": "large", "seat": "tray"}
+  ],
+  "ordered": false,
+  "clutter": [
+    {"part": "nut_m12"},
+    {"part": "washer_m12"}
+  ],
+  "spawn_swap": true
+}

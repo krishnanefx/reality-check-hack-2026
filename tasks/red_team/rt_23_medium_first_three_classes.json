@@ -1,0 +1,55 @@
+{
+  "task_id": "rt_23_medium_first_three_classes",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "23",
+  "description": "A hex goal precedes a bore, which precedes a tray goal.",
+  "instructions": [
+    "Start by seating the medium nut in the middle hex recess. Next insert the medium bolt in its own bore. Finish by dropping the washer in the tray.",
+    "In this order: medium hex recess with the nut; medium round hole with the bolt; tray with the washer."
+  ],
+  "parts": [
+    {
+      "id": "nut",
+      "part": "nut_m30",
+      "spawn": {
+        "xy": [0.94, 0.17],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 54,
+        "yaw_jitter_deg": 20,
+        "pose": "on_edge"
+      }
+    },
+    {
+      "id": "bolt",
+      "part": "bolt_m24x70",
+      "spawn": {
+        "xy": [0.72, -0.29],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 150,
+        "yaw_jitter_deg": 20,
+        "pose": "standing"
+      }
+    },
+    {
+      "id": "washer",
+      "part": "washer_m33",
+      "spawn": {
+        "xy": [0.77, 0.24],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 36,
+        "yaw_jitter_deg": 20
+      }
+    }
+  ],
+  "goals": [
+    {"part": "nut", "seat": "hex_m30"},
+    {"part": "bolt", "seat": "bore_m24"},
+    {"part": "washer", "seat": "tray"}
+  ],
+  "ordered": true,
+  "clutter": [
+    {"part": "washer_m16"},
+    {"part": "nut_m20"}
+  ]
+}

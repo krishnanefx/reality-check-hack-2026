@@ -1,0 +1,57 @@
+{
+  "task_id": "rt_10_two_nuts_tray",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "10",
+  "description": "Use a shared tray for two nuts rather than matching pockets.",
+  "instructions": [
+    "Collect both hex nuts in the catch tray, not the shaped pockets.",
+    "Put the two nuts together in the tray and leave the washer outside it."
+  ],
+  "parts": [
+    {
+      "id": "small",
+      "part": "nut_m24",
+      "spawn": {
+        "xy": [0.94, 0.17],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 15,
+        "yaw_jitter_deg": 20,
+        "pose": "on_edge"
+      }
+    },
+    {
+      "id": "middle",
+      "part": "nut_m30",
+      "spawn": {
+        "xy": [0.72, -0.29],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 57,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "washer",
+      "part": "washer_m33",
+      "spawn": {
+        "xy": [0.9, -0.12],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 10,
+        "yaw_jitter_deg": 20
+      }
+    }
+  ],
+  "goals": [
+    {"part": "small", "seat": "tray"},
+    {"part": "middle", "seat": "tray"}
+  ],
+  "ordered": false,
+  "decoys": [
+    {
+      "part": "washer",
+      "not_in": [
+        "tray"
+      ]
+    }
+  ]
+}

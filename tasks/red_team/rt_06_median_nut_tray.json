@@ -1,0 +1,63 @@
+{
+  "task_id": "rt_06_median_nut_tray",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "6",
+  "description": "Median size nut goes to tray, not to its pocket.",
+  "instructions": [
+    "Drop the middle-sized nut into the tray, not into a hexagonal recess. Leave the other nuts alone.",
+    "Move only the nut that is larger than one and smaller than the other into the catch tray."
+  ],
+  "parts": [
+    {
+      "id": "small",
+      "part": "nut_m24",
+      "spawn": {
+        "xy": [0.77, 0.24],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": -44,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "middle",
+      "part": "nut_m30",
+      "spawn": {
+        "xy": [0.9, -0.12],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 58,
+        "yaw_jitter_deg": 20,
+        "pose": "on_edge"
+      }
+    },
+    {
+      "id": "large",
+      "part": "nut_m36",
+      "spawn": {
+        "xy": [0.72, -0.29],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 29,
+        "yaw_jitter_deg": 20
+      }
+    }
+  ],
+  "goals": [
+    {"part": "middle", "seat": "tray"}
+  ],
+  "ordered": false,
+  "decoys": [
+    {
+      "part": "small",
+      "not_in": [
+        "tray"
+      ]
+    },
+    {
+      "part": "large",
+      "not_in": [
+        "tray"
+      ]
+    }
+  ],
+  "spawn_swap": true
+}

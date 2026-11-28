@@ -1,0 +1,49 @@
+{
+  "task_id": "rt_18_vertical_long_tray",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "18",
+  "description": "Reorient a long crosswise bolt upright in the tray.",
+  "instructions": [
+    "In the tray, set the long bolt head-down so its threaded shaft points upward.",
+    "Move the large bolt into the tray and leave it standing vertically on its head."
+  ],
+  "parts": [
+    {
+      "id": "long",
+      "part": "bolt_m30x100",
+      "spawn": {
+        "xy": [0.94, 0.17],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 90,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "nut",
+      "part": "nut_m36",
+      "spawn": {
+        "xy": [0.93, -0.34],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 20,
+        "yaw_jitter_deg": 20
+      }
+    }
+  ],
+  "goals": [
+    {
+      "part": "long",
+      "seat": "tray",
+      "pose": "standing"
+    }
+  ],
+  "ordered": false,
+  "decoys": [
+    {
+      "part": "nut",
+      "not_in": [
+        "tray"
+      ]
+    }
+  ]
+}

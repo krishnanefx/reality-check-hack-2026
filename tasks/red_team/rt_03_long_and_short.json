@@ -1,0 +1,59 @@
+{
+  "task_id": "rt_03_long_and_short",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "3",
+  "description": "Select both extreme bolt sizes, omit the medium one.",
+  "instructions": [
+    "Fill the biggest and smallest round holes with the corresponding bolts. Leave the middle hole empty.",
+    "Seat the shortest and the longest bolts in the bores that fit them; skip the medium bolt."
+  ],
+  "parts": [
+    {
+      "id": "short",
+      "part": "bolt_m16x50",
+      "spawn": {
+        "xy": [0.64, 0.34],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": -70,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "middle",
+      "part": "bolt_m24x70",
+      "spawn": {
+        "xy": [0.72, -0.29],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 96,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "long",
+      "part": "bolt_m30x100",
+      "spawn": {
+        "xy": [0.94, 0.17],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 40,
+        "yaw_jitter_deg": 20
+      }
+    }
+  ],
+  "goals": [
+    {"part": "short", "seat": "bore_m16"},
+    {"part": "long", "seat": "bore_m30"}
+  ],
+  "ordered": false,
+  "decoys": [
+    {
+      "part": "middle",
+      "not_in": [
+        "bore_m16",
+        "bore_m24",
+        "bore_m30"
+      ]
+    }
+  ],
+  "spawn_swap": true
+}

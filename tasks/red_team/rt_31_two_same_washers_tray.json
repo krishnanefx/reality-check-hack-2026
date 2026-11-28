@@ -1,0 +1,61 @@
+{
+  "task_id": "rt_31_two_same_washers_tray",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "31",
+  "description": "Count two identical washers with a confusable ring-shaped nut present.",
+  "instructions": [
+    "Collect the two thin flat washers in the tray. Leave the thicker hex nut out.",
+    "Put both M33 washers into the catch tray, but not the hex nut."
+  ],
+  "parts": [
+    {
+      "id": "ring_a",
+      "part": "washer_m33",
+      "spawn": {
+        "xy": [0.77, 0.24],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 12,
+        "yaw_jitter_deg": 20,
+        "pose": "on_edge"
+      }
+    },
+    {
+      "id": "ring_b",
+      "part": "washer_m33",
+      "spawn": {
+        "xy": [0.72, -0.29],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 31,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "nut",
+      "part": "nut_m36",
+      "spawn": {
+        "xy": [0.9, -0.12],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 23,
+        "yaw_jitter_deg": 20
+      }
+    }
+  ],
+  "goals": [
+    {"part": "ring_a", "seat": "tray"},
+    {"part": "ring_b", "seat": "tray"}
+  ],
+  "ordered": false,
+  "decoys": [
+    {
+      "part": "nut",
+      "not_in": [
+        "tray"
+      ]
+    }
+  ],
+  "clutter": [
+    {"part": "washer_m12"},
+    {"part": "nut_m12"}
+  ]
+}

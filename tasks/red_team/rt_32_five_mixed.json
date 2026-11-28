@@ -1,0 +1,73 @@
+{
+  "task_id": "rt_32_five_mixed",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "32",
+  "description": "Long-horizon sort uses one bore, two pockets, and a shared tray.",
+  "instructions": [
+    "Seat the medium bolt in its own hole and the smallest and largest nuts in their matching pockets. Put the short bolt and the washer in the tray.",
+    "Fill the medium round bore and the two extreme hex recesses with the parts that fit. Stow the small bolt and washer in the catch tray."
+  ],
+  "parts": [
+    {
+      "id": "short",
+      "part": "bolt_m16x50",
+      "spawn": {
+        "xy": [0.64, 0.34],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 38,
+        "yaw_jitter_deg": 20,
+        "pose": "standing"
+      }
+    },
+    {
+      "id": "medium",
+      "part": "bolt_m24x70",
+      "spawn": {
+        "xy": [0.93, -0.34],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 77,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "small_nut",
+      "part": "nut_m24",
+      "spawn": {
+        "xy": [0.72, -0.29],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 8,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "large_nut",
+      "part": "nut_m36",
+      "spawn": {
+        "xy": [0.77, 0.24],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 53,
+        "yaw_jitter_deg": 20,
+        "pose": "on_edge"
+      }
+    },
+    {
+      "id": "washer",
+      "part": "washer_m33",
+      "spawn": {
+        "xy": [0.9, -0.12],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 13,
+        "yaw_jitter_deg": 20
+      }
+    }
+  ],
+  "goals": [
+    {"part": "medium", "seat": "bore_m24"},
+    {"part": "small_nut", "seat": "hex_m24"},
+    {"part": "large_nut", "seat": "hex_m36"},
+    {"part": "short", "seat": "tray"},
+    {"part": "washer", "seat": "tray"}
+  ],
+  "ordered": false
+}

@@ -1,0 +1,77 @@
+{
+  "task_id": "rt_08_middle_pocket_only",
+  "kind": "tabletop",
+  "visibility": "hidden",
+  "wire_id": "8",
+  "description": "Explicit pocket size with another nut, bolt and washer visible.",
+  "instructions": [
+    "Seat the M30 nut in the medium hexagonal recess; leave the rest where they are.",
+    "Use the medium hex nut to fill the middle-sized pocket and do not move anything else."
+  ],
+  "parts": [
+    {
+      "id": "medium",
+      "part": "nut_m30",
+      "spawn": {
+        "xy": [0.77, 0.24],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 29,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "large",
+      "part": "nut_m36",
+      "spawn": {
+        "xy": [0.93, -0.34],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 48,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "washer",
+      "part": "washer_m33",
+      "spawn": {
+        "xy": [0.9, -0.12],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": 9,
+        "yaw_jitter_deg": 20
+      }
+    },
+    {
+      "id": "bolt",
+      "part": "bolt_m30x100",
+      "spawn": {
+        "xy": [0.72, -0.29],
+        "jitter": [0.012, 0.012],
+        "yaw_deg": -30,
+        "yaw_jitter_deg": 20
+      }
+    }
+  ],
+  "goals": [
+    {"part": "medium", "seat": "hex_m30"}
+  ],
+  "ordered": false,
+  "decoys": [
+    {
+      "part": "large",
+      "not_in": [
+        "hex_m30"
+      ]
+    },
+    {
+      "part": "washer",
+      "not_in": [
+        "hex_m30"
+      ]
+    },
+    {
+      "part": "bolt",
+      "not_in": [
+        "hex_m30"
+      ]
+    }
+  ]
+}
