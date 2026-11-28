@@ -32,6 +32,8 @@ RELEASE_ABOVE = 0.006        # let go of a bolt with its bearing face this far a
 import os
 USE_FRAME = os.environ.get("RC_FRAME", "1") == "1"
 FRAME_BONUS = float(os.environ.get("RC_FRAME_BONUS", "1.0"))
+USE_TOPPLE = os.environ.get("RC_TOPPLE", "1") == "1"
+TOPPLE_PAD = float(os.environ.get("RC_TOPPLE_PAD", "0.026"))
 TRANSIT_Z = 0.30            # pinch height for travelling over the fixture and the bolts standing in it
 VMAX = 0.012                 # m per step of the commanded pinch point (0.24 m/s)
 OPEN, CLOSED = 1.0, 0.0
@@ -338,8 +340,36 @@ class Expert:
         low = self.lowest_below_pinch(name)
         self._go(np.array([self.cmd[0], self.cmd[1], low + 0.012]), best[1], CLOSED, hold=3)
         self._go(self.cmd, best[1], OPEN, hold=15)
+        # The set-down part can lean on one open pad and ride up with it: slide the hand sideways off that pad first
+        off = float((self.sc.part_pose(name)[0] - self.kin.fk(self.w.q)[0]) @ self.R[:, 1])
+        side = self.R[:, 1] * (0.045 if off > 0 else -0.045)
+        self._go(self.cmd + [side[0], side[1], 0.0], best[1], OPEN, hold=3)
         self._go(np.array([self.cmd[0], self.cmd[1], self.LIFT_Z]), best[1], OPEN)
         self._go(self.cmd, rot_down(ref_yaw), OPEN, hold=10)
+        return True
+
+    def topple(self, name: str, ref_yaw: float) -> bool:
+        """A nut standing on a side flat: push its top over along its axis, away from the fixture, with the
+        closed fingers (skill adapted from Yubo Wang's planner, devin/flux-submission 412458f)."""
+        part = self.sc.spec(name)
+        pos, Rp = self.sc.part_pose(name)
+        axis = np.array([Rp[0, 2], Rp[1, 2], 0.0])
+        if np.linalg.norm(axis) < 0.2:
+            return False
+        axis /= np.linalg.norm(axis)
+        centre = np.mean([s.xy for s in self.sc.seats.values()], axis=0)
+        if axis[:2] @ (pos[:2] - centre) < 0:
+            axis = -axis  # fall away from the fixture
+        Rg = rot_down(nearest_yaw(math.atan2(axis[1], axis[0]), ref_yaw))
+        z = 0.75 * part.across_flats + TOPPLE_PAD
+        start = pos - axis * (0.5 * part.thickness + 0.02)
+        end = pos + axis * 0.02
+        self.free_g = OPEN
+        self._go(np.array([self.cmd[0], self.cmd[1], max(self.cmd[2], TRANSIT_Z)]), self.R, CLOSED)
+        self._go(np.array([start[0], start[1], max(z + 0.08, 0.2)]), Rg, CLOSED)
+        self._go(np.array([start[0], start[1], z]), Rg, CLOSED, hold=2)
+        self._go(np.array([end[0], end[1], z]), Rg, CLOSED, hold=4)
+        self._go(np.array([end[0], end[1], z + 0.10]), Rg, OPEN, hold=6)
         return True
 
     def lowest_below_pinch(self, name: str) -> float:
@@ -403,6 +433,10 @@ class Expert:
         self.for_stand = goal.pose == "standing" and seat0 is not None and seat0.kind == "tray"
         for attempt in range(self.MAX_ATTEMPTS):
             if self.needs_relay(name):
+                if USE_TOPPLE and self.sc.spec(name).shape == "nut" and attempt < 2:
+                    kinds.append("topple")
+                    self.topple(name, ref_yaw)
+                    continue
                 kinds.append("relay")
                 self.relay(name, ref_yaw, attempt)
                 continue
