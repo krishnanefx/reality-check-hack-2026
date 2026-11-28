@@ -31,7 +31,10 @@ BASE_REPO = "black-forest-labs/flux-3-action-base"
 HF_REPO = "HiPeople/reality_check"  # public, ungated: what the judged run mounts at /weights
 IGNORE = ["**/__pycache__", "**/*.pyc"]
 GPUS = 8
-GPU_TYPE = os.environ.get("RC_TRAIN_GPU", "H100")  # "B200": ~2x the H100's bf16 throughput (sm_100, CUDA 12.8)
+# RC_TRAIN_GPU: "H100" (8.65 s/step here), "B200" (6.5 s/step, 1.58x the price), or a fallback list "B200,H100"
+# (Modal takes the first type with capacity).
+GPU_TYPES = [g.strip() for g in os.environ.get("RC_TRAIN_GPU", "H100").split(",") if g.strip()]
+TRAIN_GPU = [f"{g}:{8}" for g in GPU_TYPES] if len(GPU_TYPES) > 1 else f"{GPU_TYPES[0]}:8"
 SMOKE_STEPS = 50
 COMMIT_EVERY_S = 600
 
@@ -183,7 +186,7 @@ def _metrics_tail(path: Path, n: int = 12) -> list[dict]:
     return [{k: r[k] for k in keep if k in r} for r in rows[-n:]]
 
 
-@app.function(image=train_image, gpu=f"{GPU_TYPE}:{GPUS}", cpu=32.0, memory=256 * 1024, timeout=24 * 3600,
+@app.function(image=train_image, gpu=TRAIN_GPU, cpu=32.0, memory=256 * 1024, timeout=24 * 3600,
               volumes={"/flux": flux}, secrets=[hf_secret], retries=modal.Retries(max_retries=1, initial_delay=30.0))
 def train(run: str, config: str = "flux/ur12e_train.json", steps: int | None = None, tag: str = "",
           init: str = "") -> list:
