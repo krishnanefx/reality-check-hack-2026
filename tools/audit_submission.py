@@ -886,6 +886,8 @@ def run_audit(
         return [CheckResult("repo", "FAIL", "git_ref", ref_err)]
 
     results.extend(audit_repo_limits(repo, ref=resolved_ref))
+    if any(r.status == "FAIL" and r.name in ("repo_size", "file_count") for r in results):
+        return results
 
     exported_dir: Path | None = None
     try:
