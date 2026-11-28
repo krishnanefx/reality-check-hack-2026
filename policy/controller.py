@@ -34,6 +34,7 @@ USE_FRAME = os.environ.get("RC_FRAME", "1") == "1"
 FRAME_BONUS = float(os.environ.get("RC_FRAME_BONUS", "1.0"))
 USE_TOPPLE = os.environ.get("RC_TOPPLE", "1") == "1"
 TOPPLE_PAD = float(os.environ.get("RC_TOPPLE_PAD", "0.026"))
+TOPPLE_MIN_DIST = float(os.environ.get("RC_TOPPLE_MIN", "0.25"))
 TRANSIT_Z = 0.30            # pinch height for travelling over the fixture and the bolts standing in it
 VMAX = 0.012                 # m per step of the commanded pinch point (0.24 m/s)
 OPEN, CLOSED = 1.0, 0.0
@@ -348,6 +349,11 @@ class Expert:
         self._go(self.cmd, rot_down(ref_yaw), OPEN, hold=10)
         return True
 
+    def fixture_dist(self, name: str) -> float:
+        """Horizontal distance from part `name` to the nearest seat."""
+        pos = self.sc.part_pose(name)[0][:2]
+        return min(float(np.linalg.norm(pos - np.array(s.xy))) for s in self.sc.seats.values())
+
     def topple(self, name: str, ref_yaw: float) -> bool:
         """A nut standing on a side flat: push its top over along its axis, away from the fixture, with the
         closed fingers (skill adapted from Yubo Wang's planner, devin/flux-submission 412458f)."""
@@ -433,7 +439,7 @@ class Expert:
         self.for_stand = goal.pose == "standing" and seat0 is not None and seat0.kind == "tray"
         for attempt in range(self.MAX_ATTEMPTS):
             if self.needs_relay(name):
-                if USE_TOPPLE and self.sc.spec(name).shape == "nut" and attempt < 2:
+                if USE_TOPPLE and self.sc.spec(name).shape == "nut" and attempt < 2 and self.fixture_dist(name) > TOPPLE_MIN_DIST:
                     kinds.append("topple")
                     self.topple(name, ref_yaw)
                     continue
