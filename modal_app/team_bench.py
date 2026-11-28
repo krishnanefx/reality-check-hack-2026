@@ -9,6 +9,7 @@ sys.modules so the teammate's `policy`, `datagen`, `expert` and `rc_sdk` package
 
     modal run modal_app/team_bench.py --policy stanley --tasks bolt_to_tray --seeds 0
     modal run modal_app/team_bench.py --policy krishnan --tasks all --seeds 0-3 --per 2
+    modal run modal_app/team_bench.py --policy stanley --tasks all --seeds 0-15 --gpu any   # unpinned GPU
 
 Worktrees: RC_TEAM_WORKTREES (default ~/rc-work/worktrees/<name>, checked out at the pinned commit).
 Rows are printed as JSON lines and written to ~/rc-work/logs/team_bench_<policy>.jsonl locally.
@@ -114,10 +115,21 @@ def _load_policy(name: str):
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
     root = f"/opt/teams/{name}"
+    # A warm container may already hold another policy's packages (same names: policy, datagen, rc_sdk...):
+    # drop every other team root from sys.path and forget any module this root also defines.
+    sys.path[:] = [p for p in sys.path if not p.startswith("/opt/teams/")]
+    tops = {p.stem for d in (Path(root), Path(root, "rc_sdk")) if d.is_dir() for p in d.iterdir()
+            if p.is_dir() or p.suffix == ".py"}
+    for m in [m for m in sys.modules if m.split(".")[0] in tops]:
+        del sys.modules[m]
     sys.path[:0] = [root, f"{root}/rc_sdk"]
     entry = json.loads(Path(root, "manifest.json").read_text())["entry_point"]
     mod, _, cls = entry.partition(":")
-    policy = getattr(importlib.import_module(mod), cls)()
+    module = importlib.import_module(mod)
+    src = str(Path(module.__file__).resolve())
+    if not src.startswith(root + "/"):
+        raise RuntimeError(f"{name}: {mod} loaded from {src}, not from {root}")
+    policy = getattr(module, cls)()
     policy.load()
     return policy
 
@@ -213,16 +225,20 @@ ALL_TASKS = (
 
 
 @app.local_entrypoint()
-def main(policy: str = "stanley", tasks: str = "all", seeds: str = "0-3", profile: str = "public", per: int = 2):
+def main(policy: str = "stanley", tasks: str = "all", seeds: str = "0-3", profile: str = "public", per: int = 2,
+         gpu: str = "RTX-PRO-6000"):
+    """`--gpu` pins one GPU type (default: the judge's), because the same seed can score differently on
+    different GPU types; `--gpu any` allows the old fallback list (faster to schedule, noisier A/Bs)."""
     names = ALL_TASKS if tasks == "all" else tasks.split(",")
     groups = [names[i:i + per] for i in range(0, len(names), per)]
-    print(f"[bench] {policy}: {len(names)} tasks in {len(groups)} containers, seeds {seeds}", flush=True)
+    fn = bench if gpu == "any" else bench.with_options(gpu=gpu)
+    print(f"[bench] {policy}: {len(names)} tasks in {len(groups)} containers, seeds {seeds}, gpu {gpu}", flush=True)
     out = Path.home() / "rc-work/logs" / f"team_bench_{policy}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     rows = []
     args = [(policy, g, _seeds(seeds), profile) for g in groups]
     with out.open("a") as f:
-        for g, res in zip(groups, bench.starmap(args, return_exceptions=True)):
+        for g, res in zip(groups, fn.starmap(args, return_exceptions=True)):
             got = res if isinstance(res, list) else [{"policy": policy, "task": t, "error": repr(res)[:400]} for t in g]
             f.writelines(json.dumps(r) + "\n" for r in got)
             f.flush()
