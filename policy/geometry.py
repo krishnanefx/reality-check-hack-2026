@@ -183,6 +183,8 @@ def fit_fixture(views: list, thr_px: float = 7.0, rng_seed: int = 0) -> FixtureF
         score = float(np.sum(Wt * 0 + np.exp(-(e / thr_px) ** 2)))
         if score > best:
             best, best_p = score, p
+    if best_p is None:
+        return FixtureFit(FixturePose(*NOMINAL_XY, NOMINAL_YAW), 0, 0.0, False)
     p = best_p
     for _ in range(2):
         e = reproj(p)
@@ -297,6 +299,8 @@ def _pose_from(spec: PartSpec, mode: str, p: np.ndarray) -> tuple[np.ndarray, np
     if mode == "flat":
         yaw = p[2] if spec.shape == "nut" else 0.0
         return np.array([p[0], p[1], 0.5 * t]), rz(yaw)
+    if mode == "raised_flat":
+        return p[:3].copy(), rz(p[3] if spec.shape == "nut" else 0.0)
     if spec.shape == "nut":
         return p[:3].copy(), rz(p[3]) @ RX90 @ rz(p[4])
     return p[:3].copy(), rz(p[3]) @ RX90
@@ -403,9 +407,11 @@ class PartFit:
 
 
 def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float = 0.002, mobs: list | None = None,
-             init: np.ndarray | None = None) -> PartFit | None:
+             init: np.ndarray | None = None, *, on_table: bool = True) -> PartFit | None:
     """vobs: [(Camera, {kp: (u, v, w)}, sigma)]. Robust LS over the label's pose manifold with contact priors."""
     mode = MODES[spec.shape][label]
+    if not on_table:
+        mode = "free" if spec.shape == "bolt" else "raised_flat" if label == "flat" else "edge"
     body = bolt_body_points(spec) if spec.shape == "bolt" else nut_body_points(spec)
     vobs = [(c, {k: v for k, v in kp.items() if k in body and v[2] >= MIN_KP_CONF}, s) for c, kp, s in vobs]
     vobs = [v for v in vobs if v[1]]
@@ -440,7 +446,7 @@ def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float 
                 uvk = np.array(kp["flat"][:2])
                 j = int(np.argmin(np.sum((cand - uvk) ** 2, 1)))
                 out.append((cand[j] - uvk) * math.sqrt(kp["flat"][2]) / sig)
-        if mode in ("free", "edge"):
+        if on_table and mode in ("free", "edge"):
             if spec.shape == "bolt":
                 zh = (pos + cv["head"] @ R.T)[:, 2].min()
                 zs = (pos + cv["shank"] @ R.T)[:, 2].min()
@@ -455,6 +461,8 @@ def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float 
         if mobs:
             for cam, mo in mobs:
                 out.append(mask_residual(cam, mo, pos, R, comps))
+        if not on_table and init is not None:
+            out.append((p[:3] - init[:3]) / 0.08)
         return np.concatenate(out)
 
     inits = [init] if init is not None else _inits(spec, mode, label, vobs, body)
@@ -497,6 +505,28 @@ def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float 
 
 def _plane_pt(cam: Camera, uv, z: float) -> np.ndarray:
     return cam.to_plane(np.array([uv], float), z)[0]
+
+
+def update_part(part: PartState, seed: tuple[np.ndarray, np.ndarray], views: list) -> PartFit | None:
+    """Refit a tracked part without forcing contact with the table when the arm lifts it."""
+    if len(views) < 2:
+        return None
+    pos, R = seed
+    spec = part.spec
+    vobs = [(cam, d.kps, sig) for cam, d, sig in views]
+    if spec.shape == "bolt":
+        a = R[:, 0]
+        init = np.r_[pos, math.atan2(a[1], a[0]), math.asin(float(np.clip(a[2], -1, 1)))]
+        options = [("lying", init)]
+    else:
+        options = [("flat", np.r_[pos, math.atan2(R[1, 0], R[0, 0])])]
+        if any(d.pose_label == "on_edge" for _, d, _ in views):
+            edge_yaw = math.atan2(R[0, 2], -R[1, 2])
+            options.extend(("on_edge", np.r_[pos, yaw, 0.]) for yaw in (edge_yaw, edge_yaw + math.pi / 2))
+    fits = [fit_part(spec, label, vobs, init=init, on_table=False) for label, init in options]
+    valid = [f for f in fits if f is not None and f.rms_px < 6. and f.cost / f.n_obs < 9.
+             and -.01 <= f.pos[2] <= .7 and np.linalg.norm(f.pos - pos) < .16]
+    return min(valid, key=lambda f: f.cost) if valid else None
 
 
 def _inits(spec: PartSpec, mode: str, label: str, vobs: list, body: dict) -> list:
