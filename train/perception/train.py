@@ -52,6 +52,7 @@ def main():
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--min-size", type=int, default=540)
     ap.add_argument("--max-size", type=int, default=960)
+    ap.add_argument("--aug", default="v1")
     ap.add_argument("--no-coco", action="store_true")
     ap.add_argument("--save-every", type=int, default=1000)
     ap.add_argument("--max-iters", type=int, default=0)
@@ -60,7 +61,7 @@ def main():
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     samples = [s for d in args.train for s in D.list_samples(d, args.limit or None)]
-    ds = D.PerceptionData(samples, train=True)
+    ds = D.PerceptionData(samples, train=True, aug=args.aug)
     n_iter = args.max_iters or int(args.epochs * len(ds) / args.bs)
     print(f"{len(samples)} samples, {len(ds)} images, {n_iter} iterations of bs {args.bs}", flush=True)
     dev = torch.device(args.device)

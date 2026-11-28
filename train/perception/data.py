@@ -102,7 +102,8 @@ def photometric(img: np.ndarray, rng: random.Random, nrng: np.random.Generator) 
 
 # ---------------------------------------------------------------------------------------------- dataset
 class PerceptionData(torch.utils.data.Dataset):
-    def __init__(self, samples: list[Path], train: bool, cams=CAMS, seed: int = 0, aug_strength: float = 1.0) -> None:
+    def __init__(self, samples: list[Path], train: bool, cams=CAMS, seed: int = 0, aug_strength: float = 1.0, aug: str = "v1") -> None:
+        self.aug = aug
         self.items = [(s, c) for s in samples for c in cams]
         self.train, self.seed, self.strength = train, seed, aug_strength
 
@@ -141,7 +142,28 @@ class PerceptionData(torch.utils.data.Dataset):
                 a = rng.uniform(0.5, 1.0) if rng.random() < 0.8 else rng.uniform(0, 0.4)
                 x = np.where(pm[..., None], a * grey + (1 - a) * x, x)
                 img = np.ascontiguousarray(np.clip(x, 0, 255).astype(np.uint8))
-            img = photometric(img, rng, nrng)
+            if self.aug == "v2":  # widened with the measured sim-to-real gap (docs/REAL_CHECK.md): pale fixture, brighter, side-cam contrast
+                x = img.astype(np.float32)
+                if rng.random() < 0.6:  # desaturate / whiten the fixture (real median saturation 69-130 vs sim 160-180 of 255)
+                    fm = (seg == 2)[..., None]
+                    lum = (x @ np.array([0.3, 0.59, 0.11], np.float32))[..., None]
+                    a = rng.uniform(0.2, 0.75)
+                    tgt = lum * np.array([1, 1, 1], np.float32) + rng.uniform(0, 50)  # greyer and lighter
+                    x = np.where(fm, a * tgt + (1 - a) * x, x)
+                if rng.random() < 0.4:  # whole-image desaturation
+                    lum = (x @ np.array([0.3, 0.59, 0.11], np.float32))[..., None]
+                    a = rng.uniform(0.15, 0.7)
+                    x = a * lum + (1 - a) * x
+                if rng.random() < 0.6:  # real frames are brighter (+0..+36 luma) and, on the side cameras, higher contrast
+                    x = x + rng.uniform(0, 40)
+                    if cam != "wrist" or rng.random() < 0.3:
+                        c = rng.uniform(1.0, 1.9)
+                        x = (x - x.mean()) * c + x.mean()
+                img = np.ascontiguousarray(np.clip(x, 0, 255).astype(np.uint8))
+            if self.aug == "v2" and rng.random() < 0.1:
+                pass  # a clean (photometrically untouched) view stays in the mix
+            else:
+                img = photometric(img, rng, nrng)
         else:
             cut = []
             img = np.ascontiguousarray(img)
