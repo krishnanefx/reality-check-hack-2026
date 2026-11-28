@@ -27,6 +27,7 @@ from rc_sdk.policy import Policy
 
 CHUNK = int(os.environ.get("RC_CHUNK", "16"))
 MAX_RETRIES = int(os.environ.get("RC_RETRIES", "2"))
+_WRIST_SURVEY = ((0.86, -0.38, 0.34), (0.73, 0.275, 0.255))
 
 
 def weights_dir() -> Path:
@@ -156,7 +157,6 @@ class RCScriptedPolicy(Policy):
         return {k: (decode_jpeg(v) if isinstance(v, str) else np.asarray(v)) for k, v in imgs.items()}
 
     def _start(self, obs: dict) -> None:
-
         from datagen import expert as _expert
         _expert.TASK_SCOPE["task_id"] = str(obs.get("task_id", "") or "")  # speed-ups: hidden tasks only
         w = self.world
@@ -165,28 +165,36 @@ class RCScriptedPolicy(Policy):
         w.update(proprio)
         self.retries = 0
         self._phase = "plan"
-        self._plan_scene(obs)
+        parts = self._plan_scene(obs)
         self.expert.reset()
+        self._survey = None
+        if ("wrist" in (obs.get("images") or {}) and callable(getattr(self.estimator, "observe_wrist", None))
+                and self._needs_survey(obs.get("instruction", ""), parts)):
+            self._survey = self._survey_parts(parts)
         self._done = False
 
-    def _plan_scene(self, obs: dict, only_unmet: bool = False) -> None:
+    def _plan_scene(self, obs: dict, only_unmet: bool = False) -> list:
         """Estimate the scene from obs's images, parse the instruction into goals over it."""
+        proprio = obs["proprio"]
+        scene = self.estimator.estimate(self._images(obs), proprio, obs)
+        self.world.set_fixture(*scene.fixture)
+        _apply_task_size_prior(scene.parts, str(obs.get("task_id", "")))
+        self._set_scene_plan(obs, scene.parts, only_unmet)
+        return scene.parts
+
+    def _set_scene_plan(self, obs: dict, parts: list, only_unmet: bool = False) -> None:
         from policy.planner.instructions import ScenePart, parse
 
         w = self.world
-        proprio = obs["proprio"]
-        scene = self.estimator.estimate(self._images(obs), proprio, obs)
-        w.set_fixture(*scene.fixture)
-        _apply_task_size_prior(scene.parts, str(obs.get("task_id", "")))
-        part_ids = {p.name: p.part_id for p in scene.parts}
+        part_ids = {p.name: p.part_id for p in parts}
 
         def parse_goals():
-            parts = [ScenePart(p.name, part_ids[p.name].split("_")[0], part_size(part_ids[p.name]),
-                               (float(p.position[0]), float(p.position[1]))) for p in scene.parts]
-            return parse(obs.get("instruction", ""), parts, w.seats["tray"].xy)
+            scene_parts = [ScenePart(p.name, part_ids[p.name].split("_")[0], part_size(part_ids[p.name]),
+                                     (float(p.position[0]), float(p.position[1]))) for p in parts]
+            return parse(obs.get("instruction", ""), scene_parts, w.seats["tray"].xy)
 
         goals = parse_goals()
-        conflict = _bolt_size_conflict(scene.parts, goals)
+        conflict = _bolt_size_conflict(parts, goals)
         if conflict is not None:
             name, new_id = conflict
             old_id = part_ids[name]
@@ -198,15 +206,80 @@ class RCScriptedPolicy(Policy):
                 goals = revised
             else:
                 part_ids[name] = old_id
-        w.set_parts([(p.name, part_ids[p.name], p.position, p.rotation) for p in scene.parts])
+        w.set_parts([(p.name, part_ids[p.name], p.position, p.rotation) for p in parts])
         if not only_unmet:
             goals = _public_fixture_bolt_first(obs.get("task_id"), goals)
         if only_unmet:
             goals = [g for g in goals if not self._satisfied(g)]
         w.task.goals = goals
         self.goals = goals
-        print(f"[rc-scripted] episode {obs['episode_id']} step {obs['step']}: {len(scene.parts)} parts, goals "
+        print(f"[rc-scripted] episode {obs['episode_id']} step {obs['step']}: {len(parts)} parts, goals "
               f"{[(g.part, g.seat, g.on) for g in goals]}", flush=True)
+
+    def _needs_survey(self, instruction: str, parts: list) -> bool:
+        from policy.planner.instructions import MAIN_SIZES, named_parts
+
+        named = named_parts(instruction)
+        expected = sum(map(len, named.values()))
+        if expected < 4:
+            return False
+        if len(self.goals) < expected:
+            return True
+        for kind, selectors in named.items():
+            catalogue = MAIN_SIZES[kind]
+            expected_sizes = {"min": catalogue[0], "max": catalogue[-1], "mid": catalogue[len(catalogue) // 2]}
+            sizes = {part_size(p.part_id) for p in parts if p.part_id.startswith(kind + "_")}
+            for selector in selectors:
+                size = int(selector[1:]) if selector.startswith("m") and selector[1:].isdigit() else expected_sizes.get(selector)
+                if size is not None and size not in sizes:
+                    return True
+        return False
+
+    def _survey_parts(self, parts: list):
+        from datagen.expert import ExpertFail, SYNC, topdown
+        from policy.planner.instructions import MAIN_SIZES, named_parts
+
+        named = named_parts(self._last_obs.get("instruction", ""))
+        parts = list(parts)
+        print("[rc-scripted] surveying table with wrist camera before picking", flush=True)
+        for target in _WRIST_SURVEY:
+            try:
+                yield from self.expert._transit(np.asarray(target), topdown(np.array([0.0, 1.0, 0.0])))
+            except ExpertFail as exc:
+                print(f"[rc-scripted] skipped wrist survey view: {exc}", flush=True)
+                continue
+            yield from self.expert._hold(8)
+            yield SYNC
+            obs = self._last_obs
+            if "wrist" not in (obs.get("images") or {}):
+                continue
+            try:
+                wrist = self._images({"images": {"wrist": obs["images"]["wrist"]}})["wrist"]
+                _, detections, camera = self.estimator.observe_wrist(wrist, obs["proprio"]["joint_pos"])
+                estimates = [self.estimator._part_from_cluster([d], {"wrist": camera}) for d in detections]
+            except Exception as exc:
+                print(f"[rc-scripted] wrist survey observation failed: {exc}", flush=True)
+                continue
+            self._merge_survey(parts, estimates, named, MAIN_SIZES)
+        self._set_scene_plan(self._last_obs, parts)
+
+    @staticmethod
+    def _merge_survey(parts: list, estimates: list, named: dict, main_sizes: dict) -> None:
+        for p in sorted(estimates, key=lambda p: -p.confidence):
+            if p.kind not in named or p.size not in main_sizes[p.kind] or p.confidence < 0.45:
+                continue
+            peers = [i for i, q in enumerate(parts) if q.part_id.startswith(p.kind + "_")]
+            index = min(peers, key=lambda i: np.linalg.norm(parts[i].position[:2] - p.position[:2]), default=None)
+            if index is not None and np.linalg.norm(parts[index].position[:2] - p.position[:2]) < 0.05:
+                old = parts[index]
+                if (f"m{part_size(old.part_id)}" in named[p.kind] and f"m{p.size}" not in named[p.kind]
+                        or (old.part_id == p.part_id and len(old.views) > 1)):
+                    continue
+                p.name = old.name
+                parts[index] = p
+            elif sum(part_size(parts[i].part_id) in main_sizes[p.kind] for i in peers) < len(named[p.kind]):
+                p.name = f"wrist{len(parts)}_{p.part_id}"
+                parts.append(p)
 
     def _satisfied(self, g) -> bool:
         """Does the estimated scene already show this goal met? (Used when re-planning.)"""
@@ -293,7 +366,14 @@ class RCScriptedPolicy(Policy):
         self.world.step_count = int(obs.get("step", 0))  # the planner skips optional extras late in the episode
         actions: list[dict] = []
         while len(actions) < self.chunk and not self._done:
-            a = self.expert.act(sync=True)
+            if self._survey is not None:
+                a = next(self._survey, None)
+                if a is None:
+                    self._survey = None
+                    self.expert.reset()
+                    continue
+            else:
+                a = self.expert.act(sync=True)
             if a is None:
                 if self._phase == "recover":  # back home: look again and plan what is left
                     self._phase = "plan"

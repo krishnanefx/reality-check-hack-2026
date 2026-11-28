@@ -71,6 +71,54 @@ class Oracle:
         return self._jitter(*env.part_pose(name))
 
 
+def test_wrist_survey_replans_before_the_first_pick():
+    from datagen.expert import JointDelta
+    from policy.scripted_policy import RCScriptedPolicy
+
+    def part(name, part_id, xy, views=("left", "right")):
+        kind, size = part_id.split("_m")
+        return SimpleNamespace(name=name, part_id=part_id, kind=kind, size=int(size[:2]), position=np.array((*xy, 0.02)),
+                               rotation=np.eye(3), confidence=0.9, views=views)
+
+    initial = [part("short", "bolt_m16x50", (0.65, -0.43)), part("nut", "nut_m30", (0.72, 0.26)),
+               part("washer", "washer_m33", (0.87, 0.04))]
+    wrist = [[part("", "bolt_m16x50", (0.651, -0.43), ("wrist",)),
+              part("", "bolt_m24x70", (0.86, -0.47), ("wrist",))],
+             [part("", "nut_m36", (0.72, 0.26), ("wrist",))]]
+    seen = []
+
+    def observe_wrist(image, _joint_pos):
+        seen.append(int(image[0, 0]))
+        return [], wrist[len(seen) - 1], None
+
+    p = RCScriptedPolicy()
+    p.world = SimpleNamespace(target=np.zeros(6), reset_episode=lambda *a, **kw: None, update=lambda _: None,
+                              set_fixture=lambda *a: None, set_parts=lambda _: None, apply=lambda _: None,
+                              seats={"tray": SimpleNamespace(xy=(0.6, 0.1))}, task=SimpleNamespace())
+    p.estimator = SimpleNamespace(estimate=lambda *a: SimpleNamespace(parts=initial, fixture=(0.6, 0, 0)),
+                                  observe_wrist=observe_wrist, _part_from_cluster=lambda parts, _: parts[0])
+    p.safety = SimpleNamespace(safe_step=lambda _q, values: values)
+    wait = JointDelta((0.0,) * 6, 1.0)
+    picked = []
+
+    def pick(*, sync):
+        picked.append([(g.part, g.seat) for g in p.goals])
+        return wait
+
+    p.expert = SimpleNamespace(reset=lambda: None, _transit=lambda *_: iter([wait]),
+                               _hold=lambda _: iter([wait]), act=pick)
+    p.chunk, p._episode = 16, None
+    obs = {"episode_id": "four", "step": 0, "proprio": {"joint_pos": [0.0] * 6},
+           "instruction": "Seat the short bolt and the large nut in their matching hole and pocket. "
+                          "Put the longer bolt and the washer in the tray."}
+    for i in range(3):
+        p.act({**obs, "step": i * 2, "images": {"wrist": [[i]]}})
+    assert seen == [1, 2]
+    assert picked[0] == [("short", "bore_m16"), ("nut", "hex_m36"),
+                         ("wrist3_bolt_m24x70", "tray"), ("washer", "tray")]
+    assert not p._needs_survey("Insert the M24 bolt and seat the M36 nut.", initial)
+
+
 PROFILE = {"profile": "public"}
 
 
