@@ -1,0 +1,67 @@
+{
+ "task_id": "hx_washer_tray_bolt_hole",
+ "kind": "tabletop",
+ "visibility": "hidden",
+ "wire_id": "2",
+ "instructions": [
+  "Put the washer in the tray and the bolt in the hole that matches its size."
+ ],
+ "clutter": [
+  {
+   "part": "nut_m12"
+  },
+  {
+   "part": "nut_m16"
+  }
+ ],
+ "description": "Our hidden-style practice task.",
+ "parts": [
+  {
+   "id": "washer",
+   "part": "washer_m33",
+   "spawn": {
+    "xy": [
+     0.7,
+     -0.16
+    ],
+    "jitter": [
+     0.04,
+     0.025
+    ],
+    "yaw_deg": 0,
+    "yaw_jitter_deg": 30
+   }
+  },
+  {
+   "id": "bolt",
+   "part": "bolt_m16x50",
+   "spawn": {
+    "xy": [
+     0.7,
+     -0.33
+    ],
+    "jitter": [
+     0.04,
+     0.025
+    ],
+    "yaw_deg": 0,
+    "yaw_jitter_deg": 30,
+    "pose": {
+     "lying": 7,
+     "leaning": 3
+    }
+   }
+  }
+ ],
+ "goals": [
+  {
+   "part": "washer",
+   "seat": "tray"
+  },
+  {
+   "part": "bolt",
+   "seat": "bore_m16"
+  }
+ ],
+ "ordered": false
+}
