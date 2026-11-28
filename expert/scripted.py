@@ -129,8 +129,8 @@ class SimWorld:
         self.tip = self.model.site(GRIPPERFRAME).id
         self.noise = noise or Noise()
 
-    def reset(self, seed: int, max_steps: int, recorder=None) -> None:
-        prof = getattr(self.env, "profile_name", "public")
+    def reset(self, seed: int, max_steps: int, recorder=None, *, profile: str | None = None) -> None:
+        prof = profile if profile is not None else getattr(self.env, "profile_name", "public")
         self.obs = self.env.reset(seed, {"profile": prof} if prof != "public" else None)
         self.last = None
         self.steps, self.max_steps, self.recorder = 0, max_steps, recorder
