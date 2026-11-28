@@ -217,7 +217,7 @@ def main(plan_name: str = "smoke", run: str = "smoke1", poses: bool = False, rea
         for res in dump_poses.starmap([(run, n) for n in names], return_exceptions=True, order_outputs=False):
             print(json.dumps(res if not isinstance(res, Exception) else {"error": repr(res)[:300]}), flush=True)
         return
-    jobs = plan(plan_name)
+    jobs = [j for j in plan(plan_name) if not only or j[0] in only.split(",")]  # --only t1,t2: those tasks
     args = [(t, seeds, prof, run, f"{t}__{seeds[0]}_{seeds[-1]}__{prof}" + (f"__n{noise:g}" if noise else ""), noise)
             for t, seeds, prof, noise in jobs]
     print(f"{len(args)} shards, {sum(len(a[1]) for a in args)} seeds", flush=True)
