@@ -26,7 +26,6 @@ import shutil
 import struct
 import subprocess
 import sys
-import tarfile
 import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -134,22 +133,27 @@ def _resolve_git_ref(repo: Path, ref: str | None) -> tuple[str | None, str | Non
 
 
 def _export_git_ref(repo: Path, ref: str) -> Path:
-    """Export the exact committed tree at `ref` into a temporary directory via `git archive`."""
+    """Export the exact committed tree at `ref` via read-tree + checkout-index (ignores .gitattributes export-ignore/subst)."""
     out_dir = Path(tempfile.mkdtemp(prefix="rc-audit-ref-"))
+    idx_fd, idx_path = tempfile.mkstemp(prefix="rc-audit-idx-")
+    os.close(idx_fd)
+    os.unlink(idx_path)
+    env = dict(os.environ, GIT_INDEX_FILE=idx_path)
     try:
-        proc = subprocess.run(
-            ["git", "-C", str(repo), "archive", "--format=tar", ref],
+        subprocess.run(["git", "-C", str(repo), "read-tree", ref], env=env, capture_output=True, check=True)
+        subprocess.run(
+            ["git", "-C", str(repo), "checkout-index", "-a", "-f", f"--prefix={out_dir}/"],
+            env=env,
             capture_output=True,
             check=True,
         )
-        import io
-
-        with tarfile.open(fileobj=io.BytesIO(proc.stdout), mode="r:") as tf:
-            tf.extractall(out_dir, filter="data")
         return out_dir
     except Exception:
         shutil.rmtree(out_dir, ignore_errors=True)
         raise
+    finally:
+        if os.path.exists(idx_path):
+            os.unlink(idx_path)
 
 
 def _iter_repo_entries(repo: Path, ref: str | None = None) -> tuple[list[tuple[str, int]], str]:
