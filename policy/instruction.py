@@ -97,6 +97,7 @@ class TaskPlan:
     notes: list[str] = field(default_factory=list)
     ambiguous: list[tuple[str, list[str]]] = field(default_factory=list)  # (what, candidate part ids)
     missing_parts: bool = False
+    scope_sensitive: bool = False
 
     def key(self) -> frozenset:
         return frozenset((g.part, g.seat, g.on, g.pose) for g in self.goals)
@@ -675,7 +676,7 @@ def _seat_xy(seats, key: str):
 
 
 class _Resolver:
-    def __init__(self, parts: list[P], seats):
+    def __init__(self, parts: list[P], seats, partial_scene: bool):
         self.parts = parts
         self.seats = seats
         self.kit = [p for p in parts if p.kit]
@@ -685,6 +686,8 @@ class _Resolver:
         self.penalty = 0.0
         self.used: set[str] = set()
         self.missing_parts = False
+        self.partial_scene = partial_scene
+        self.scope_sensitive = False
 
     def cands(self, pr: PartRef) -> list[P]:
         pool = self.kit if self.kit else self.parts
@@ -698,6 +701,7 @@ class _Resolver:
         return list(pool)
 
     def resolve(self, pr: PartRef, ctx_seat: str = "") -> list[P]:
+        self.scope_sensitive |= bool(pr.comp or pr.plural or pr.quant in {"each", "all"} or pr.near or pr.side)
         c = self.cands(pr)
         if not c:
             self.missing_parts = True
@@ -717,6 +721,10 @@ class _Resolver:
                 self.notes.append(f"no M{pr.msize} {pr.kind}")
                 self.missing_parts = True
         multi = pr.plural or pr.quant in {"each", "all"}
+        if self.partial_scene and pr.comp and not multi and not pr.msize and len(c) < (3 if pr.comp == "mid" else 2):
+            self.missing_parts = True
+            self.notes.append(f"too few {pr.kind} candidates for the relative size")
+            return []
         if pr.near and pr.near[1]:
             ref = self.tray_xy if pr.near[1] == "tray" else (0.0, 0.0)
             if ref is not None and len(c) > 1:
@@ -804,13 +812,13 @@ class _Resolver:
 
 
 # --------------------------------------------------------------------------------------------- parse
-def parse(instruction: str, parts, seats) -> TaskPlan:
+def parse(instruction: str, parts, seats, *, partial_scene: bool = False) -> TaskPlan:
     """The instruction -> goals over concrete part ids. `parts`: detected parts; `seats`: seat id -> Seat/xy."""
     plist = [_norm_part(p) for p in parts]
     toks = tokenize(instruction)
     ch = _Chunker(toks)
     ch.run()
-    rs = _Resolver(plist, seats)
+    rs = _Resolver(plist, seats, partial_scene)
     goals: list[Goal] = []
     notes = list(ch.notes)
     unit_goals: list[list[Goal]] = []
@@ -928,6 +936,7 @@ def parse(instruction: str, parts, seats) -> TaskPlan:
     plan = TaskPlan(goals, [], ordered, max(0.0, round(conf, 3)), "text", notes + rs.notes)
     plan.ambiguous = rs.ambiguous
     plan.missing_parts = rs.missing_parts
+    plan.scope_sensitive = rs.scope_sensitive
     plan.decoys = make_decoys(plan.goals, plist, seats)
     return plan
 
@@ -1134,12 +1143,13 @@ def combine(text_plan: TaskPlan, image_goals: list[Goal], image_conf: float, par
     return plan
 
 
-def understand(instruction: str, parts, seats, start_parts=None, goal_parts=None) -> TaskPlan:
+def understand(instruction: str, parts, seats, start_parts=None, goal_parts=None, *, partial_scene: bool = False) -> TaskPlan:
     """Instruction text plus (optionally) the start and goal scenes -> one plan."""
-    t = parse(instruction, parts, seats)
-    if goal_parts is None:
+    t = parse(instruction, parts, seats, partial_scene=partial_scene)
+    if goal_parts is None or (partial_scene and t.scope_sensitive and t.missing_parts):
         return t
     ig, ic, inotes = infer_from_goal_scene(start_parts if start_parts is not None else parts, goal_parts, seats)
     plan = combine(t, ig, ic, parts, inotes)
     plan.missing_parts = t.missing_parts
+    plan.scope_sensitive = t.scope_sensitive
     return plan

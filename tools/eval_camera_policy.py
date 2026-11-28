@@ -87,6 +87,9 @@ class CameraWorld(SimWorld):
     def look(self) -> None:
         _ = self.scene
 
+    def commit_plan(self) -> None:
+        self.source.commit_plan()
+
     def step(self, dq: np.ndarray, grip: float) -> bool:
         if grip != self.grip_command:
             # Refresh at the grasp/release pose before the arm can move out of the old search gate.

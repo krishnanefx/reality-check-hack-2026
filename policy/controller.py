@@ -157,6 +157,10 @@ class Stuck(Exception):
     """A move that never converged (joint limit, contact): give the part up and re-plan the goal."""
 
 
+class PlanChanged(Exception):
+    pass
+
+
 class Expert:
     """Pick-and-place from Cartesian waypoints for the pinch point, re-planned from the scene when a grasp
     misses."""
@@ -179,6 +183,7 @@ class Expert:
         self.name = ""
         self._standing_base_start_xy: dict[str, np.ndarray] = {}
         self._wrist_camera = None
+        self.pending_goals: list | None = None
 
     @property
     def sc(self) -> SceneState:
@@ -214,38 +219,53 @@ class Expert:
         self.cmd, self.R = self.kin.fk(np.array(self.w.target))
         kinds: list[str] = []
         try:
-            scene = self.sc
-            while scene.step < scene.extra.get("retry_until", 0):
-                if not self.w.step(np.zeros(NJ), self.w.gripper):
-                    return kinds
+            while True:
                 scene = self.sc
-            self._standing_base_start_xy = {
-                goal.on: scene.part_pose(goal.on)[0][:2]
-                for goal in scene.goals if not goal.seat and goal.on in scene.parts
-            }
-            for goal in list(scene.goals):
-                self.name = goal.part
-                done = False
-                for _ in range(2):
-                    try:
-                        done = self.pick_and_place(goal, kinds)
-                        break
-                    except Stuck:
-                        kinds.append("stuck")
-                        self.held = None
-                        self.free_g = OPEN
-                        try:  # let go of whatever we hold, back off upward, and plan the goal again
-                            self._go(self.cmd, self.R, OPEN, hold=8)
-                            self._go(np.array([self.cmd[0], self.cmd[1], 0.30]), self.R, OPEN)
-                        except Stuck:
-                            pass
-                if not done:
+                while scene.step < scene.extra.get("retry_until", 0):
+                    if not self.w.step(np.zeros(NJ), self.w.gripper):
+                        return kinds
+                    scene = self.sc
+                goals = list(scene.goals)
+                self._standing_base_start_xy = {
+                    goal.on: scene.part_pose(goal.on)[0][:2]
+                    for goal in goals if not goal.seat and goal.on in scene.parts
+                }
+                self.pending_goals = goals if scene.extra.get("scope_open") else None
+                try:
+                    self.execute_goals(goals, kinds)
                     break
+                except PlanChanged:
+                    continue
             while self.w.step(np.zeros(NJ), self.free_g):  # hold still until success or time
                 pass
         except EpisodeOver:
             pass
         return kinds
+
+    def execute_goals(self, goals: list, kinds: list[str]) -> None:
+        for goal in goals:
+            self.name = goal.part
+            done = False
+            for _ in range(2):
+                try:
+                    done = self.pick_and_place(goal, kinds)
+                    break
+                except Stuck:
+                    kinds.append("stuck")
+                    self.held = None
+                    self.free_g = OPEN
+                    try:  # let go of whatever we hold, back off upward, and plan the goal again
+                        self._go(self.cmd, self.R, OPEN, hold=8)
+                        self._go(np.array([self.cmd[0], self.cmd[1], 0.30]), self.R, OPEN)
+                    except Stuck:
+                        pass
+            if not done:
+                break
+
+    def commit_plan(self) -> None:
+        if self.pending_goals is not None:
+            self.w.commit_plan()
+            self.pending_goals = None
 
     # ---------------------------------------------------------------- planning
     def grasp_for(self, name: str, ref_yaw: float, attempt: int = 0) -> tuple[np.ndarray, np.ndarray, str]:
@@ -299,7 +319,29 @@ class Expert:
             return self.sc.bolt_points(name)["axis"][2] < -0.3
         return False
 
-    def relay(self, name: str, ref_yaw: float, attempt: int) -> bool:
+    def find_released_nut(self, name: str) -> bool:
+        """Wait for a fresh table-height pose before attempting another grasp."""
+        for sample in range(5):
+            scene = self.sc
+            part = scene.parts[name]
+            if (name in scene.extra.get("observed", scene.parts)
+                    and part.pos[2] <= 0.5 * part.spec.thickness + part.spec.across_flats):
+                return True
+            if sample < 4:
+                self._go(self.cmd, self.R, OPEN, hold=4)
+        return False
+
+    def clear_nut_pad(self, R: np.ndarray, pocket_xy: tuple[float, float]) -> None:
+        """Slide across the open pad at measured height before lifting it."""
+        pinch, _ = self.kin.fk(self.w.q)
+        side = R[:2, 0].copy()
+        if side @ (pinch[:2] - pocket_xy) < 0:
+            side = -side
+        side *= 0.085 / np.linalg.norm(side)
+        self._go(pinch + [side[0], side[1], 0.], R, OPEN, hold=14)
+
+    def relay(self, name: str, ref_yaw: float, attempt: int,
+              *, pocket_xy: tuple[float, float] | None = None) -> bool:
         """Pick the part up as it stands, turn it a quarter (or most of one) in the air, and set it down lying
         flat beside where it was."""
         self.free_g = OPEN
@@ -325,6 +367,7 @@ class Expert:
         approach = R_g[:, 2]
         self.transit(g, R_g, OPEN)
         self._go(g - approach * 0.10, R_g, OPEN)
+        self.commit_plan()
         self._go(g, R_g, OPEN, hold=3)
         self._go(g, R_g, CLOSED, hold=15)
         self.grab(name)
@@ -373,10 +416,13 @@ class Expert:
         low = self.lowest_below_pinch(name)
         self._go(np.array([self.cmd[0], self.cmd[1], low + 0.012]), best[1], CLOSED, hold=3)
         self._go(self.cmd, best[1], OPEN, hold=15)
-        # The set-down part can lean on one open pad and ride up with it: slide the hand sideways off that pad first
-        off = float((self.sc.part_pose(name)[0] - self.kin.fk(self.w.q)[0]) @ self.R[:, 1])
-        side = self.R[:, 1] * (0.045 if off > 0 else -0.045)
-        self._go(self.cmd + [side[0], side[1], 0.0], best[1], OPEN, hold=3)
+        if pocket_xy is not None:
+            self.clear_nut_pad(best[1], pocket_xy)
+        else:
+            # The set-down part can lean on one open pad and ride up with it: slide the hand sideways off that pad first
+            off = float((self.sc.part_pose(name)[0] - self.kin.fk(self.w.q)[0]) @ self.R[:, 1])
+            side = self.R[:, 1] * (0.045 if off > 0 else -0.045)
+            self._go(self.cmd + [side[0], side[1], 0.0], best[1], OPEN, hold=3)
         self._go(np.array([self.cmd[0], self.cmd[1], self.params.lift_z]), best[1], OPEN)
         self._go(self.cmd, rot_down(ref_yaw), OPEN, hold=10)
         return True
@@ -405,6 +451,7 @@ class Expert:
         self.free_g = OPEN
         self._go(np.array([self.cmd[0], self.cmd[1], max(self.cmd[2], TRANSIT_Z)]), self.R, CLOSED)
         self._go(np.array([start[0], start[1], max(z + 0.08, 0.2)]), Rg, CLOSED)
+        self.commit_plan()
         self._go(np.array([start[0], start[1], z]), Rg, CLOSED, hold=2)
         self._go(np.array([end[0], end[1], z]), Rg, CLOSED, hold=4)
         self._go(np.array([end[0], end[1], z + 0.10]), Rg, OPEN, hold=6)
@@ -466,6 +513,8 @@ class Expert:
         look = getattr(self.w, "look", None)
         if look is not None:
             look()
+        if self.pending_goals is not None and self.sc.goals != self.pending_goals:
+            raise PlanChanged
 
     def look_at_nut(self, planned_yaw: float) -> float | None:
         from .perception import fit_flat_nut_yaw
@@ -495,6 +544,7 @@ class Expert:
         name = self.name
         ref_yaw = math.atan2(self.R[1, 1], self.R[0, 1])
         seat0 = self.sc.seats.get(goal.seat) if goal.seat else None
+        pocket_xy = seat0.xy if seat0 is not None and seat0.kind == "hex_pocket" else None
         self.for_hole = seat0 is not None and seat0.kind == "hole_vertical" and self.sc.spec(name).shape == "bolt"
         self.for_stand = goal.pose == "standing" and seat0 is not None and seat0.kind == "tray"
         for attempt in range(self.MAX_ATTEMPTS):
@@ -504,7 +554,9 @@ class Expert:
                     self.topple(name, ref_yaw)
                     continue
                 kinds.append("relay")
-                self.relay(name, ref_yaw, attempt)
+                self.relay(name, ref_yaw, attempt, pocket_xy=pocket_xy)
+                if pocket_xy is not None and not self.find_released_nut(name):
+                    return False
                 continue
             g_pos, R_g, kind = self.grasp_for(name, ref_yaw, attempt)
             kinds.append(kind)
@@ -517,6 +569,7 @@ class Expert:
                 yaw = self.look_at_nut(math.atan2(R_g[1, 1], R_g[0, 1]))
                 if yaw is not None:
                     R_g = rot_down(yaw)
+            self.commit_plan()
             self._go(g_pos, R_g, self.free_g, hold=3)
             self._go(g_pos, R_g, hold_g, hold=15)
             self.grab(name)
