@@ -1024,26 +1024,16 @@ class Expert:
         part = self.part(name)
         pos, rot = self.pose(name)
         Rw, cw, ww = self._washer_bore_grasp(name)
-        yield from self._pick(name, Rw, cw, ww, depth=0.004, floor=0.0015, ramp=8, attempts=2,
-                              retry_offset=0.0015 * unit(cw - pos))
+        yield from self._pick(name, Rw, cw, ww, depth=0.004, floor=0.0015)
         _, Rp = self.pose(name)
         R_part = rot_axis(*_align(Rp[:, 2] * np.sign(Rp[2, 2]), UP)) @ Rp
-        # Resting on the face (friction holds it), then open only enough to unclamp and lift the inner pad
-        # straight out: a full open swings the inner pad up on its four-bar arc and flings the washer.
-        # Pressed lightly onto the face, unclamped wide enough that the outer pad lets go, then the inner
-        # pad (inside the bore, pressing on the ring's inner edge) steps 4 mm in off that edge before a
-        # short lift: otherwise the ring hangs on the inner pad, rises with it and falls off-centre.
-        z = seat.top_z + 0.5 * part.thickness - 0.001  # (-0.004 shoved the ring off-centre: Q ~1 -> 0.04-0.8)
-        target = np.array([seat.xy[0], seat.xy[1], z])
-        yield from self._place(name, target, R_part, above=0.05, release_gap=ww + 0.012, retreat=0.0)
-        p, R = self.tcp()
-        u = np.array([p[0] - target[0], p[1] - target[1], 0.0])  # washer centre -> clamp side
-        u = unit(u) if np.linalg.norm(u) > 1e-6 else np.zeros(3)
-        yield from self._move(p - 0.004 * u, R, speed=0.03, fine=True)
-        yield from self._move(p - 0.004 * u + UP * 0.015, R, speed=0.05, fine=True)
+        # f37aca4's release (official run #104): rest it 1 mm above the face, open only enough to unclamp,
+        # back off 4 cm, then open fully. 419cba4's press + step-off release dragged the ring ~5.4 mm off the
+        # bore on some seeds (true-pose reruns, krishnan-claude's agent), past the 5 mm tolerance.
+        z = seat.top_z + 0.5 * part.thickness + 0.001
+        yield from self._place(name, np.array([seat.xy[0], seat.xy[1], z]), R_part, above=0.05,
+                               release_gap=ww + 0.006, retreat=0.04)
         yield from self._set_grip(1.0, steps=6)
-        p, R = self.tcp()
-        yield from self._move(p + UP * 0.04, R, speed=0.15, fine=True)
 
     def _bolt_head_grasp(self, name: str):
         """A lying bolt: straight-down grasp across its head, the pads' near edge just past the bearing
