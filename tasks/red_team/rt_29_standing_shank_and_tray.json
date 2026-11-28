@@ -2,7 +2,7 @@
   "task_id": "rt_29_standing_shank_and_tray",
   "kind": "tabletop",
   "visibility": "hidden",
-  "wire_id": "29",
+  "wire_id": "1",
   "description": "Use a standing bolt as a support, then move a separate nut.",
   "instructions": [
     "Slip the washer over the upright bolt without moving it. Then put the hex nut in the tray.",
@@ -13,7 +13,7 @@
       "id": "post",
       "part": "bolt_m30x100",
       "spawn": {
-        "xy": [0.77, 0.24],
+        "xy": [0.79, 0.4],
         "jitter": [0.012, 0.012],
         "yaw_deg": 45,
         "yaw_jitter_deg": 20,

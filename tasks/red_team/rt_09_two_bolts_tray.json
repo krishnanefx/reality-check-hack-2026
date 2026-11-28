@@ -2,7 +2,7 @@
   "task_id": "rt_09_two_bolts_tray",
   "kind": "tabletop",
   "visibility": "hidden",
-  "wire_id": "9",
+  "wire_id": "1",
   "description": "Two bolts share one tray; hex nut is a decoy.",
   "instructions": [
     "Park both bolts together in the tray. Do not put the nut there.",
@@ -13,7 +13,7 @@
       "id": "short",
       "part": "bolt_m16x50",
       "spawn": {
-        "xy": [0.64, 0.34],
+        "xy": [0.64, 0.365],
         "jitter": [0.012, 0.012],
         "yaw_deg": 164,
         "yaw_jitter_deg": 20

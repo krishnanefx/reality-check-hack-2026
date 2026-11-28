@@ -2,7 +2,7 @@
   "task_id": "rt_24_four_allocation",
   "kind": "tabletop",
   "visibility": "hidden",
-  "wire_id": "24",
+  "wire_id": "4",
   "description": "Four goals include a shared tray, a bore and a pocket.",
   "instructions": [
     "Seat the short bolt and the large nut in their matching hole and pocket. Put the longer bolt and the washer in the tray.",
@@ -33,7 +33,7 @@
       "id": "nut",
       "part": "nut_m36",
       "spawn": {
-        "xy": [0.77, 0.24],
+        "xy": [0.79, 0.4],
         "jitter": [0.012, 0.012],
         "yaw_deg": 27,
         "yaw_jitter_deg": 20

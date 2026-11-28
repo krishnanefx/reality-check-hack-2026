@@ -2,7 +2,7 @@
   "task_id": "rt_12_bolt_tray_nut_pocket",
   "kind": "tabletop",
   "visibility": "hidden",
-  "wire_id": "12",
+  "wire_id": "4",
   "description": "Class-dependent destination; the unmentioned washer must stay clear.",
   "instructions": [
     "The nut belongs in its hexagonal nest. The bolt goes into the tray instead of a hole. Leave the washer out of both.",
@@ -24,7 +24,7 @@
       "id": "nut",
       "part": "nut_m30",
       "spawn": {
-        "xy": [0.64, 0.34],
+        "xy": [0.64, 0.365],
         "jitter": [0.012, 0.012],
         "yaw_deg": 2,
         "yaw_jitter_deg": 20,

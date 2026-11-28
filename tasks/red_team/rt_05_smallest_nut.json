@@ -2,7 +2,7 @@
   "task_id": "rt_05_smallest_nut",
   "kind": "tabletop",
   "visibility": "hidden",
-  "wire_id": "5",
+  "wire_id": "1",
   "description": "Minimum across three pocket-compatible nuts, plus washer clutter.",
   "instructions": [
     "Only the smallest of the three hex nuts belongs in a recess. Fit it into its matching hexagon.",
@@ -34,7 +34,7 @@
       "id": "large",
       "part": "nut_m36",
       "spawn": {
-        "xy": [0.77, 0.24],
+        "xy": [0.79, 0.4],
         "jitter": [0.012, 0.012],
         "yaw_deg": 20,
         "yaw_jitter_deg": 20

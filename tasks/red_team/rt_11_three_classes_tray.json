@@ -2,7 +2,7 @@
   "task_id": "rt_11_three_classes_tray",
   "kind": "tabletop",
   "visibility": "hidden",
-  "wire_id": "11",
+  "wire_id": "3",
   "description": "Three separate objects share the tray with small part clutter.",
   "instructions": [
     "Put the short bolt, the hex nut and the large flat washer together in the tray.",
@@ -13,7 +13,7 @@
       "id": "bolt",
       "part": "bolt_m16x50",
       "spawn": {
-        "xy": [0.77, 0.24],
+        "xy": [0.79, 0.4],
         "jitter": [0.012, 0.012],
         "yaw_deg": 110,
         "yaw_jitter_deg": 20

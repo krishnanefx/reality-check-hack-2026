@@ -2,7 +2,7 @@
   "task_id": "rt_06_median_nut_tray",
   "kind": "tabletop",
   "visibility": "hidden",
-  "wire_id": "6",
+  "wire_id": "2",
   "description": "Median size nut goes to tray, not to its pocket.",
   "instructions": [
     "Drop the middle-sized nut into the tray, not into a hexagonal recess. Leave the other nuts alone.",
@@ -13,7 +13,7 @@
       "id": "small",
       "part": "nut_m24",
       "spawn": {
-        "xy": [0.77, 0.24],
+        "xy": [0.79, 0.4],
         "jitter": [0.012, 0.012],
         "yaw_deg": -44,
         "yaw_jitter_deg": 20

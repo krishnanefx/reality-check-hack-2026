@@ -2,7 +2,7 @@
   "task_id": "rt_19_large_bolt_tray_small_bore",
   "kind": "tabletop",
   "visibility": "hidden",
-  "wire_id": "19",
+  "wire_id": "3",
   "description": "One same-class part is seated while the other goes to the tray.",
   "instructions": [
     "The small bolt goes into the smallest round hole; the big one goes into the tray.",

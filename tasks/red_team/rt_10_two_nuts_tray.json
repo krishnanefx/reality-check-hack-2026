@@ -2,7 +2,7 @@
   "task_id": "rt_10_two_nuts_tray",
   "kind": "tabletop",
   "visibility": "hidden",
-  "wire_id": "10",
+  "wire_id": "2",
   "description": "Use a shared tray for two nuts rather than matching pockets.",
   "instructions": [
     "Collect both hex nuts in the catch tray, not the shaped pockets.",

@@ -1,7 +1,8 @@
 """Checks that run without the practice simulator."""
 import unittest
+from importlib.util import find_spec
 
-from tools.red_team_hidden_tasks import parse_results, read_tasks
+from tools.red_team_hidden_tasks import parse_results, read_tasks, sim_results
 
 
 class HiddenTaskBenchmarkTest(unittest.TestCase):
@@ -22,3 +23,11 @@ class HiddenTaskBenchmarkTest(unittest.TestCase):
         self.assertTrue(forward["goals_ok"] and reverse["goals_ok"])
         self.assertTrue(forward["order_ok"])
         self.assertFalse(reverse["order_ok"])
+
+    @unittest.skipUnless(find_spec("rc_engine"), "requires the organiser practice kit")
+    def test_eval_rollout_initializes_the_world_before_its_first_scene_read(self):
+        task = next(t for t in read_tasks() if t["task_id"] == "rt_01_shortest_bolt")
+        row, = sim_results([task], range(1), ["eval"], reset_only=False)
+        self.assertNotIn("error", row, row)
+        self.assertEqual(row["actual_profile"], "eval")
+        self.assertGreater(row["steps"], 0)

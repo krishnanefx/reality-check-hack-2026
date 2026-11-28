@@ -1,8 +1,8 @@
 {
-  "task_id": "rt_22_small_nut_tray_large_pocket",
+  "task_id": "rt_22_small_nut_tray_large_hex",
   "kind": "tabletop",
   "visibility": "hidden",
-  "wire_id": "22",
+  "wire_id": "2",
   "description": "Reverse the nut destinations and enforce tray-first order.",
   "instructions": [
     "Before seating the big nut in its matching recess, put the small nut in the tray.",

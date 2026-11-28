@@ -13,7 +13,7 @@
       "id": "short",
       "part": "bolt_m16x50",
       "spawn": {
-        "xy": [0.64, 0.34],
+        "xy": [0.64, 0.365],
         "jitter": [0.012, 0.012],
         "yaw_deg": -70,
         "yaw_jitter_deg": 20

@@ -2,7 +2,7 @@
   "task_id": "rt_28_nut_then_stack",
   "kind": "tabletop",
   "visibility": "hidden",
-  "wire_id": "28",
+  "wire_id": "4",
   "description": "Fill a pocket first and then build a bolt-and-washer assembly.",
   "instructions": [
     "Seat the middle-sized nut before doing anything else. Then lay the washer on the largest bore and insert the long bolt through it.",
@@ -23,7 +23,7 @@
       "id": "washer",
       "part": "washer_m33",
       "spawn": {
-        "xy": [0.64, 0.34],
+        "xy": [0.64, 0.365],
         "jitter": [0.012, 0.012],
         "yaw_deg": 2,
         "yaw_jitter_deg": 20

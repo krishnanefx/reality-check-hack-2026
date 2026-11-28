@@ -2,7 +2,7 @@
   "task_id": "rt_20_small_bolt_tray_large_bore",
   "kind": "tabletop",
   "visibility": "hidden",
-  "wire_id": "20",
+  "wire_id": "4",
   "description": "The size-to-destination split is reversed.",
   "instructions": [
     "Drop the short bolt into the tray, and insert the long one into its matching hole.",
@@ -24,7 +24,7 @@
       "id": "long",
       "part": "bolt_m30x100",
       "spawn": {
-        "xy": [0.77, 0.24],
+        "xy": [0.79, 0.4],
         "jitter": [0.012, 0.012],
         "yaw_deg": 12,
         "yaw_jitter_deg": 20,

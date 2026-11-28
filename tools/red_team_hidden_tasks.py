@@ -4,7 +4,9 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict
+from functools import partial
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -17,19 +19,18 @@ def read_tasks():
     if not paths:
         raise ValueError(f"No task definitions in {PACK}")
     tasks = [json.loads(path.read_text()) for path in paths]
-    wires = set()
     for path, task in zip(paths, tasks):
         parts = {p["id"] for p in task["parts"]}
         goals = {g["part"] for g in task["goals"]}
         decoys = {d["part"] for d in task.get("decoys", [])}
         if (task["task_id"] != path.stem or task["kind"] != "tabletop" or task["visibility"] != "hidden"
-                or task["wire_id"] in wires or not task["instructions"] or len(parts) != len(task["parts"])
+                or task["wire_id"] not in {"1", "2", "3", "4"} or not task["instructions"]
+                or len(parts) != len(task["parts"])
                 or not goals or not goals <= parts or len(goals) != len(task["goals"])
                 or not decoys <= parts or goals & decoys
                 or any(not (g.get("seat") or g.get("on")) or
                        ("on" in g and g["on"] not in parts - {g["part"]}) for g in task["goals"])):
             raise ValueError(f"Invalid task definition: {path}")
-        wires.add(task["wire_id"])
     return tasks
 
 
@@ -78,26 +79,48 @@ def sim_results(tasks, seed_range, profiles, reset_only):
             yield {"task": task["task_id"], "stage": "load", "error": repr(exc)}
             continue
         for profile in profiles:
+            env.profile = env.profile_name = profile
             for seed in seed_range:
                 row = {"task": task["task_id"], "profile": profile, "seed": seed}
                 stage = "reset"
                 try:
-                    obs = env.reset(seed, {"profile": profile})
+                    if reset_only:
+                        env.reset(seed, {"profile": profile})
+                    else:
+                        world = SimWorld(env)
+                        world.reset(seed, max_steps=1200)
+                    row["actual_profile"] = env.episode.profile
+                    if row["actual_profile"] != profile:
+                        raise RuntimeError(f"Expected {profile}, got {row['actual_profile']}")
                     row["reset_ok"] = True
                     if not reset_only:
                         stage = "rollout"
-                        world = SimWorld(env)
-                        world.obs, world.last, world.steps = obs, None, 0
-                        world.max_steps, world.recorder, world._scene = 1200, None, None
                         kinds = Expert(world).run()
                         result = world.last
+                        evaluation = env.last_eval
                         row.update(success=bool(result.success), score=float(result.score),
                                    quality=float(result.quality), limit=result.quality_limit,
                                    steps=world.steps, grasp_kinds=kinds,
-                                   placed={g.part: bool(env._goal_ok(g)) for g in env.task.goals})
+                                   protective_stop=result.limits.get("protective_stop"),
+                                   violations=evaluation.violations,
+                                   goals=[asdict(g) for g in evaluation.goals],
+                                   standing_bases={g.on: bool(env.base_ok(g.on)) for g in env.task.goals
+                                                   if g.on and not g.seat})
                 except Exception as exc:
                     row.update(stage=stage, error=repr(exc))
                 yield row
+
+
+def sim_task(task, seed_range, profiles, reset_only):
+    return list(sim_results([task], seed_range, profiles, reset_only))
+
+
+def write_rows(rows):
+    failed = False
+    for row in rows:
+        print(json.dumps(row), flush=True)
+        failed |= "error" in row
+    return int(failed)
 
 
 def main() -> int:
@@ -105,18 +128,20 @@ def main() -> int:
     parser.add_argument("mode", choices=["text", "reset", "sim"])
     parser.add_argument("--seeds", type=int, default=4, help="number of seeds, starting at zero")
     parser.add_argument("--profiles", nargs="+", choices=["public", "eval"], default=["public", "eval"])
+    parser.add_argument("--workers", type=int, default=1)
     args = parser.parse_args()
-    if args.seeds < 1:
-        parser.error("--seeds must be positive")
+    if args.seeds < 1 or args.workers < 1:
+        parser.error("--seeds and --workers must be positive")
 
     tasks = read_tasks()
-    rows = (parse_results(tasks) if args.mode == "text"
-            else sim_results(tasks, range(args.seeds), args.profiles, args.mode == "reset"))
-    failures = 0
-    for row in rows:
-        print(json.dumps(row), flush=True)
-        failures += "error" in row
-    return int(failures > 0)
+    if args.mode == "text":
+        return write_rows(parse_results(tasks))
+    opts = (range(args.seeds), args.profiles, args.mode == "reset")
+    if args.workers == 1:
+        return write_rows(sim_results(tasks, *opts))
+    run = partial(sim_task, seed_range=opts[0], profiles=opts[1], reset_only=opts[2])
+    with ProcessPoolExecutor(max_workers=args.workers) as pool:
+        return write_rows(row for batch in pool.map(run, tasks) for row in batch)
 
 
 if __name__ == "__main__":

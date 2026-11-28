@@ -2,7 +2,7 @@
   "task_id": "rt_15_washer_bore_nut_pocket",
   "kind": "tabletop",
   "visibility": "hidden",
-  "wire_id": "15",
+  "wire_id": "3",
   "description": "Both goals share the fixture top; the small bolt is a decoy.",
   "instructions": [
     "Cap the largest round hole with the washer, and seat the medium hex nut in its own recess. Leave the bolt untouched.",

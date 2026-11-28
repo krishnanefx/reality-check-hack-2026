@@ -2,7 +2,7 @@
   "task_id": "rt_27_stack_then_nut",
   "kind": "tabletop",
   "visibility": "hidden",
-  "wire_id": "27",
+  "wire_id": "3",
   "description": "Ordered stacked bolt assembly followed by a separate pocket placement.",
   "instructions": [
     "Center the washer over the widest bore, insert the large bolt through the washer, and finally seat the nut in its matching pocket.",
@@ -13,7 +13,7 @@
       "id": "washer",
       "part": "washer_m33",
       "spawn": {
-        "xy": [0.77, 0.24],
+        "xy": [0.79, 0.4],
         "jitter": [0.012, 0.012],
         "yaw_deg": 19,
         "yaw_jitter_deg": 20

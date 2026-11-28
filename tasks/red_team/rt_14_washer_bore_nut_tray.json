@@ -2,7 +2,7 @@
   "task_id": "rt_14_washer_bore_nut_tray",
   "kind": "tabletop",
   "visibility": "hidden",
-  "wire_id": "14",
+  "wire_id": "2",
   "description": "Large hole gets a washer while a large nut goes in the tray.",
   "instructions": [
     "Set the large flat ring over the widest round opening. Put the hex nut in the tray.",
@@ -13,7 +13,7 @@
       "id": "washer",
       "part": "washer_m33",
       "spawn": {
-        "xy": [0.64, 0.34],
+        "xy": [0.64, 0.365],
         "jitter": [0.012, 0.012],
         "yaw_deg": 23,
         "yaw_jitter_deg": 20

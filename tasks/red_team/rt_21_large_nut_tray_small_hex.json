@@ -1,8 +1,8 @@
 {
-  "task_id": "rt_21_large_nut_tray_small_pocket",
+  "task_id": "rt_21_large_nut_tray_small_hex",
   "kind": "tabletop",
   "visibility": "hidden",
-  "wire_id": "21",
+  "wire_id": "1",
   "description": "Two nuts split between tray and hex recess.",
   "instructions": [
     "Seat the smaller nut in its hex pocket and put the bigger nut in the tray.",
@@ -13,7 +13,7 @@
       "id": "small",
       "part": "nut_m24",
       "spawn": {
-        "xy": [0.64, 0.34],
+        "xy": [0.64, 0.365],
         "jitter": [0.012, 0.012],
         "yaw_deg": 5,
         "yaw_jitter_deg": 20

@@ -2,7 +2,7 @@
   "task_id": "rt_13_nut_tray_bolt_bore",
   "kind": "tabletop",
   "visibility": "hidden",
-  "wire_id": "13",
+  "wire_id": "1",
   "description": "The nut goes to the tray first, then a medium bolt goes into its own bore.",
   "instructions": [
     "Stow the hex nut in the tray before fitting the medium bolt into its matching bore.",
@@ -23,7 +23,7 @@
       "id": "bolt",
       "part": "bolt_m24x70",
       "spawn": {
-        "xy": [0.77, 0.24],
+        "xy": [0.79, 0.4],
         "jitter": [0.012, 0.012],
         "yaw_deg": -145,
         "yaw_jitter_deg": 20,

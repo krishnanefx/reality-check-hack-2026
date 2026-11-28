@@ -2,7 +2,7 @@
   "task_id": "rt_07_outside_nut_sizes",
   "kind": "tabletop",
   "visibility": "hidden",
-  "wire_id": "7",
+  "wire_id": "3",
   "description": "Fill only the extreme pockets, in descending order.",
   "instructions": [
     "Seat the biggest nut in its pocket, followed by the smallest nut in its pocket. The middle recess should stay empty.",
@@ -34,7 +34,7 @@
       "id": "large",
       "part": "nut_m36",
       "spawn": {
-        "xy": [0.77, 0.24],
+        "xy": [0.79, 0.4],
         "jitter": [0.012, 0.012],
         "yaw_deg": 29,
         "yaw_jitter_deg": 20

@@ -2,7 +2,7 @@
   "task_id": "rt_25_four_seats",
   "kind": "tabletop",
   "visibility": "hidden",
-  "wire_id": "25",
+  "wire_id": "1",
   "description": "Alternating bolt and hex placement with two sizes of each.",
   "instructions": [
     "First seat the smallest nut. Then insert the shortest bolt. Fit the largest nut next, and insert the longest bolt last. Use the matching seats throughout.",
@@ -13,7 +13,7 @@
       "id": "nsmall",
       "part": "nut_m24",
       "spawn": {
-        "xy": [0.64, 0.34],
+        "xy": [0.64, 0.365],
         "jitter": [0.012, 0.012],
         "yaw_deg": 6,
         "yaw_jitter_deg": 20
@@ -33,7 +33,7 @@
       "id": "nlarge",
       "part": "nut_m36",
       "spawn": {
-        "xy": [0.77, 0.24],
+        "xy": [0.79, 0.4],
         "jitter": [0.012, 0.012],
         "yaw_deg": 36,
         "yaw_jitter_deg": 20,

@@ -2,7 +2,7 @@
   "task_id": "rt_18_vertical_long_tray",
   "kind": "tabletop",
   "visibility": "hidden",
-  "wire_id": "18",
+  "wire_id": "2",
   "description": "Reorient a long crosswise bolt upright in the tray.",
   "instructions": [
     "In the tray, set the long bolt head-down so its threaded shaft points upward.",
