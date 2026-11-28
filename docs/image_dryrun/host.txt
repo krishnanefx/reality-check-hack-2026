@@ -1,0 +1,84 @@
+$ uname -m
+x86_64
+
+$ nproc
+8
+
+$ free -g
+               total        used        free      shared  buff/cache   available
+Mem:              31           2          26           0           1          27
+Swap:              0           0           0
+
+$ docker version --format {{.Server.Version}}
+29.9.2
+
+$ nvidia-smi -L
+tools/image_dryrun/host.sh: line 6: nvidia-smi: command not found
+
+$ docker image inspect ghcr.io/lucasucal/rc-policy@sha256:2f1c2229eb45fd94bba7bdaf0bee623246d96f2664f24396ff41adc872842f99 --format {{.Architecture}} {{.Size}} user={{.Config.User}} entrypoint={{json .Config.Entrypoint}}
+amd64 18363385271 user=10001:10001 entrypoint=["python","-I","-m","rc_runtime"]
+
+$ docker image inspect ghcr.io/lucasucal/rc-policy@sha256:2f1c2229eb45fd94bba7bdaf0bee623246d96f2664f24396ff41adc872842f99 --format {{range .Config.Env}}{{println .}}{{end}}
+PATH=/opt/venv/bin:/usr/local/nvidia/bin:/usr/local/cuda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+NVARCH=x86_64
+NVIDIA_REQUIRE_CUDA=cuda>=13.0 brand=unknown,driver>=535,driver<536 brand=grid,driver>=535,driver<536 brand=tesla,driver>=535,driver<536 brand=nvidia,driver>=535,driver<536 brand=quadro,driver>=535,driver<536 brand=quadrortx,driver>=535,driver<536 brand=nvidiartx,driver>=535,driver<536 brand=vapps,driver>=535,driver<536 brand=vpc,driver>=535,driver<536 brand=vcs,driver>=535,driver<536 brand=vws,driver>=535,driver<536 brand=cloudgaming,driver>=535,driver<536 brand=unknown,driver>=550,driver<551 brand=grid,driver>=550,driver<551 brand=tesla,driver>=550,driver<551 brand=nvidia,driver>=550,driver<551 brand=quadro,driver>=550,driver<551 brand=quadrortx,driver>=550,driver<551 brand=nvidiartx,driver>=550,driver<551 brand=vapps,driver>=550,driver<551 brand=vpc,driver>=550,driver<551 brand=vcs,driver>=550,driver<551 brand=vws,driver>=550,driver<551 brand=cloudgaming,driver>=550,driver<551 brand=unknown,driver>=565,driver<566 brand=grid,driver>=565,driver<566 brand=tesla,driver>=565,driver<566 brand=nvidia,driver>=565,driver<566 brand=quadro,driver>=565,driver<566 brand=quadrortx,driver>=565,driver<566 brand=nvidiartx,driver>=565,driver<566 brand=vapps,driver>=565,driver<566 brand=vpc,driver>=565,driver<566 brand=vcs,driver>=565,driver<566 brand=vws,driver>=565,driver<566 brand=cloudgaming,driver>=565,driver<566 brand=unknown,driver>=570,driver<571 brand=grid,driver>=570,driver<571 brand=tesla,driver>=570,driver<571 brand=nvidia,driver>=570,driver<571 brand=quadro,driver>=570,driver<571 brand=quadrortx,driver>=570,driver<571 brand=nvidiartx,driver>=570,driver<571 brand=vapps,driver>=570,driver<571 brand=vpc,driver>=570,driver<571 brand=vcs,driver>=570,driver<571 brand=vws,driver>=570,driver<571 brand=cloudgaming,driver>=570,driver<571 brand=unknown,driver>=575,driver<576 brand=grid,driver>=575,driver<576 brand=tesla,driver>=575,driver<576 brand=nvidia,driver>=575,driver<576 brand=quadro,driver>=575,driver<576 brand=quadrortx,driver>=575,driver<576 brand=nvidiartx,driver>=575,driver<576 brand=vapps,driver>=575,driver<576 brand=vpc,driver>=575,driver<576 brand=vcs,driver>=575,driver<576 brand=vws,driver>=575,driver<576 brand=cloudgaming,driver>=575,driver<576
+NV_CUDA_CUDART_VERSION=13.0.96-1
+CUDA_VERSION=13.0.3
+LD_LIBRARY_PATH=/usr/local/nvidia/lib:/usr/local/nvidia/lib64:/usr/local/cuda/lib64
+NVIDIA_VISIBLE_DEVICES=all
+NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics
+DEBIAN_FRONTEND=noninteractive
+VIRTUAL_ENV=/opt/venv
+PIP_NO_CACHE_DIR=1
+PIP_DISABLE_PIP_VERSION_CHECK=1
+PYTHONDONTWRITEBYTECODE=1
+PYTHONPYCACHEPREFIX=/scratch/pycache
+PYTHONUNBUFFERED=1
+HOME=/scratch/home
+HF_HOME=/scratch/hf
+HF_HUB_OFFLINE=1
+TRANSFORMERS_OFFLINE=1
+HF_DATASETS_OFFLINE=1
+HF_HUB_DISABLE_TELEMETRY=1
+TORCH_HOME=/opt/rc/torch
+XDG_CACHE_HOME=/scratch/xdg
+TRITON_CACHE_DIR=/scratch/triton
+TORCHINDUCTOR_CACHE_DIR=/scratch/inductor
+JAX_COMPILATION_CACHE_DIR=/scratch/jax
+CUDA_CACHE_PATH=/scratch/cuda
+NUMBA_CACHE_DIR=/scratch/numba
+MPLCONFIGDIR=/scratch/mpl
+YOLO_CONFIG_DIR=/scratch/yolo
+YOLO_OFFLINE=1
+YOLO_AUTOINSTALL=0
+TMPDIR=/scratch/tmp
+XLA_PYTHON_CLIENT_PREALLOCATE=false
+KERAS_BACKEND=jax
+NO_ALBUMENTATIONS_UPDATE=1
+MUJOCO_GL=egl
+RC_SUBMISSION_DIR=/submission
+RC_WEIGHTS_DIR=/weights
+RC_SCRATCH=/scratch
+RC_PORT=8080
+
+
+$ git -C /home/ubuntu/repos/reality-check-contestants log -1 --format=%H %s
+8eda78fe605407ff01de3f8d2ab461b2601a3c72 Publish contestant pack from reality-check d2d6c871a906
+
+$ python3 -c import json,sys; r=json.load(open(sys.argv[1])); print(json.dumps({k: r[k] for k in ("release_id", "image")}, indent=1)) /home/ubuntu/repos/reality-check-contestants/runtime/release.json
+{
+ "release_id": "rc-policy-v13",
+ "image": {
+  "repository": "ghcr.io/lucasucal/rc-policy",
+  "tag": "v13",
+  "manifest_digest": "sha256:2f1c2229eb45fd94bba7bdaf0bee623246d96f2664f24396ff41adc872842f99",
+  "platform_digests": {
+   "linux/arm64": "sha256:44c732f59be0be553e9ed6a1b2094f01d6065a0394280f4b6038f02816a40375",
+   "linux/amd64": "sha256:35798e9e7beb1bad67e375b3b8b6ad4173672dd4bd72c33e182bfba9ea3850f4"
+  },
+  "config_digests": {
+   "linux/arm64": "sha256:54a9a0b44531467b2fcae571762a07ab1c7c13e3de859196742623fe54a8fae0",
+   "linux/amd64": "sha256:9d4611253f9af0603b9d14cf40851db6d531811e0a5eea2de78997c3051bb1fb"
+  }
+ }
+}

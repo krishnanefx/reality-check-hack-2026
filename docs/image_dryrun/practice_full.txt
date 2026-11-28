@@ -1,0 +1,35 @@
+Reality Check practice: optional, never a submission prerequisite.
+WARNING: HEAD is on branch 'main', a moving ref; submissions pin the commit it resolves to when you submit.
+no --model: practicing the local weights in --weights-dir; provenance records no model id. A submission needs a public Hugging Face model link.
+release manifest: /home/ubuntu/repos/reality-check-contestants/runtime/release.json (rc-policy-v13, image manifest sha256:2f1c2229eb45fd94bba7bdaf0bee623246d96f2664f24396ff41adc872842f99)
+Checks: repository: no findings
+Checks: model snapshot: no findings
+Checks: numeric formats: no findings
+Provenance (what this practice run used)
+  Git commit:             8eda78fe605407ff01de3f8d2ab461b2601a3c72
+  HF snapshot:            none (local weights, no model id)
+  Weights:                /home/ubuntu/example-weights (--weights-dir)
+  Image platform digest:  sha256:35798e9e7beb1bad67e375b3b8b6ad4173672dd4bd72c33e182bfba9ea3850f4
+  Image manifest digest:  sha256:2f1c2229eb45fd94bba7bdaf0bee623246d96f2664f24396ff41adc872842f99
+  Submission tree hash:   sha256:18b970e97833bc83970e7e6fcd849283ff5169f4c8ec6342da6503f718835095
+PRACTICE RESULT: functional check on x86_64 host, GPU: none requested (a GPU-dependent policy may fail on this host; pass --gpus all), image linux/amd64. It is not proof of judged RTX PRO 6000 behavior, timing or memory, and not a hidden-task score. Practice is optional and never a submission prerequisite.
+waiting for policy /healthz and /readyz ...
+warmup act 1/3
+warmup act 2/3
+warmup act 3/3
+  task          seed  result            steps   points  notes
+  bolt_to_tray     0  no success         1200     0.00
+Public task means:
+  bolt_to_tray     0.00 pts
+Resource summary (this machine, not the judging hardware):
+  load          ready after 3.9 s (policy start to the first warmup /act; judged startup plus warmup allows 1800 s per policy start, paid again for each task)
+  peak memory   303 MiB CPU (cgroup; GPU memory not measured on this host) (judged limit 100g combined CPU + GPU)
+  /act calls    1200 calls, p50 2.5 ms, p95 2.9 ms, max 19.6 ms
+  /act per rep  median 3.1 s, max 3.1 s of the 90 s judged budget (1 repetitions)
+PRACTICE RESULT: functional check on x86_64 host, GPU: none requested (a GPU-dependent policy may fail on this host; pass --gpus all), image linux/amd64. It is not proof of judged RTX PRO 6000 behavior, timing or memory, and not a hidden-task score. Practice is optional and never a submission prerequisite.
+VERDICT: public mean 0.00 pts · 1 repetition · 0 with clamps · 0 safety notices
+{"scorer": "engine-v2", "total": 0.0, "breakdown": {"bolt_to_tray": 0.0}, "episodes": [{"task": "bolt_to_tray", "seed": 0, "success": false, "score": 0.0, "steps": 1200, "quality": 0.0, "quality_limit": null, "end_reason": null, "failure_code": null, "clamps": {}, "held": {}, "act": {"calls": 1200, "total_s": 3.025, "p50_ms": 2.4, "p95_ms": 2.8}, "safety_peaks": {"tcp_force_n": 0.0, "momentum_kg_m_s": 0.01948325507739075, "power_w": 0.0004132246923467009}}], "startup": {"readyz_s": 3.21, "warmup_s": 0.67, "warmup_acts": 3}, "act_budget_s": 90.0, "provenance": {"git_sha": "8eda78fe605407ff01de3f8d2ab461b2601a3c72", "hf_repo": null, "hf_sha": null, "weights_dir": "/home/ubuntu/example-weights", "image_platform_digest": "sha256:35798e9e7beb1bad67e375b3b8b6ad4173672dd4bd72c33e182bfba9ea3850f4", "image_manifest_digest": "sha256:2f1c2229eb45fd94bba7bdaf0bee623246d96f2664f24396ff41adc872842f99", "tree_sha256": "sha256:18b970e97833bc83970e7e6fcd849283ff5169f4c8ec6342da6503f718835095"}, "label": "PRACTICE RESULT: functional check on x86_64 host, GPU: none requested (a GPU-dependent policy may fail on this host; pass --gpus all), image linux/amd64. It is not proof of judged RTX PRO 6000 behavior, timing or memory, and not a hidden-task score. Practice is optional and never a submission prerequisite."}
+
+real	6m57.065s
+user	0m5.700s
+sys	0m1.226s
