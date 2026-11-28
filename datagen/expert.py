@@ -1031,7 +1031,11 @@ class Expert:
             yield from self._move(p_t, R_t, speed=0.06, fine=True)
         else:
             yield from self._move(p_t, R_t, speed=0.08, fine=True)
-        if settle:
+        if tray is not None and self.fast and os.environ.get("RC_TRAY_SETTLE", "0") != "1":
+            # A tray drop scores anywhere inside the tray (no precision measure): after the slow last 2 cm, let go
+            # without waiting up to 12 steps for the servo to converge (RC_TRAY_SETTLE=1 restores the wait).
+            yield from self._hold(2)
+        elif settle:
             yield from self._settle(max_steps=12)
         gap = release_gap if release_gap is not None else 0.125
         yield from self._set_grip(cmd_for_gap(gap), steps=int(self._v(10, 6)))
