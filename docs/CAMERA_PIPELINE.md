@@ -38,18 +38,17 @@ are sampled separately. Geometry in this check uses keypoints, not the optional 
 
 ## Public practice results
 
-Engine-confirmed finishes, seeds 0–3, with a 1,200-step limit. Each cell compares the
-original camera pipeline to the pipeline rebased onto controller-skills:
+Engine-confirmed finishes, seeds 0–3, with a 1,200-step limit. Each cell compares
+`4282e8d` with the pipeline rebased onto `perception` at `c28f6d8`:
 
 | Task | Clean | Mild | Medium | Severe |
 | --- | ---: | ---: | ---: | ---: |
-| `bolt_to_tray` | 4/4 → 3/4 | 3/4 → 3/4 | 4/4 → 4/4 | 2/4 → 4/4 |
-| `bolt_and_nut_to_fixture` | 1/4 → 2/4 | 0/4 → 1/4 | 1/4 → 1/4 | 0/4 → 1/4 |
+| `bolt_to_tray` | 3/4 → 3/4 | 3/4 → 3/4 | 4/4 → 4/4 | 4/4 → 4/4 |
+| `bolt_and_nut_to_fixture` | 4/4 → 4/4 | 3/4 → 3/4 | 2/4 → 4/4 | 0/4 → 2/4 |
 
-Tray seed 0 still fails at clean and mild: the rebased controller lifts the leaning bolt but
-does not leave it fully inside the tray. Fixture seed 1 fails after a nut relay; in the clean
-trace the released nut is lifted by an open pad, moves away from the arm, and is not
-reacquired. Seed 2 seats the bolt but not the nut at every level. Seed 3 only finishes clean.
+Tray seed 0 still fails at clean and mild. On the fixture task, seed 1 seats neither part at
+mild and only the nut at severe; seed 3 seats neither part at severe. Medium seed 2 now selects
+both fixture seats and finishes.
 
 ## Detector boundary
 
@@ -76,6 +75,12 @@ same RGB API.
 The fake-detector runner measures compute between simulated actions, excluding simulation steps
 and ground-truth rendering/label capture. This measures synthetic detection, geometry and controller
 work, not learned detector inference, JPEG decoding or HTTP.
+
+Across the 32 rows, median and maximum cumulative synthetic compute fell from 10.53 s and
+55.83 s to 5.56 s and 12.74 s. Detector batches ranged from 10 to 74 (median 22). These
+totals do not establish that the manifest policy can meet its watchdog: 25 synthetic rows
+included an action over 1 s and the largest action took 9.55 s in the parallel sweep.
+The manifest policy preserves the 55 s cumulative watchdog and its 1 s per-action timeout.
 
 With the trained snapshot available, start the manifest policy and run the HTTP benchmark in a
 second shell:
@@ -114,6 +119,7 @@ runner's limit. HTTP results depend on the inference hardware and the loaded sna
   its previous pose. A stale track can now jump outside its local search region when unused
   exact-class detections support the new pose from multiple cameras. Ambiguous same-class
   re-identifications are deferred rather than guessed.
-- The camera planner waits for up to three new frames when the first plan is empty, a named
-  part is missing, or the fixture fit fails. A consistent two-side fit can replace the nominal
-  fixture, and a later valid wrist fit can refine its seats.
+- The camera planner continues sampling after its opening retry window while the plan is empty
+  or incomplete. A consistent two-side fit can replace the nominal fixture, and a later valid
+  wrist fit can refine its seats. The goal-scene fit is cached and late discovery refits require
+  evidence across views.

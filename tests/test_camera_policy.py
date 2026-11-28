@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import json
+import queue
 import sys
 import threading
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 import mujoco
 import numpy as np
@@ -14,7 +15,7 @@ import pytest
 from scripts.selftest import check_action, request, sample_observation
 from rc_sdk.server import PolicyServer, import_policy
 
-from policy import geometry as G
+from policy import expert_policy, geometry as G
 from policy.camera_scene import CameraObservationSource
 from policy.expert_policy import _PolicyWorld
 from policy.fixture_geom import FixturePose, NOMINAL_XY, NOMINAL_YAW, fixture_points
@@ -96,6 +97,15 @@ def test_manifest_drives_controller_from_detector_output_without_oracle(tmp_path
     module = ModuleType("policy.detector")
     module.Detector = ImageDetector
     monkeypatch.setitem(sys.modules, "policy.detector", module)
+    scenes = []
+    observe = CameraObservationSource.__call__
+
+    def record_scene(source, obs):
+        scene = observe(source, obs)
+        scenes.append(scene)
+        return scene
+
+    monkeypatch.setattr(CameraObservationSource, "__call__", record_scene)
     policy = _manifest_policy()
     server = PolicyServer(0, policy)
     port = server.server_address[1]
@@ -121,18 +131,29 @@ def test_manifest_drives_controller_from_detector_output_without_oracle(tmp_path
             assert status == 200 and reply["step"] == i, reply
             check_action(reply["action"], "camera policy")
             actions.append(reply["action"])
-        assert policy.episode.world.scene.goals[0].seat == "tray"
+        assert scenes[-1].goals[0].seat == "tray"
         assert any(any(action["values"]) for action in actions)
+        episode = policy.episodes[obs["episode_id"]]
+        monkeypatch.setattr(expert_policy, "ACT_BUDGET_S", episode.spent_s)
+        count = len(calls)
+        status, reply, _ = request(port, "POST", "/act", {**obs, "step": 5})
+        assert status == 200 and reply["action"]["values"] == [0.] * 6
+        assert episode.stopped == "act_budget" and len(calls) == count
     finally:
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
-        if getattr(policy, "episode", None) is not None:
-            policy.episode.stop()
-            policy.episode.thread.join(timeout=2)
+        if getattr(policy, "worker", None) is not None:
+            policy.worker.stop()
+            policy.worker.thread.join(timeout=2)
 
 
-def test_camera_error_caches_last_good_scene_only_for_failed_step(tmp_path, capsys):
+def _camera_world(model, source, logs):
+    return _PolicyWorld(model, model.site("gripperframe").id, source, (sample_observation(), float("inf")),
+                        queue.Queue(), queue.Queue(), threading.Event(), SimpleNamespace(emit=logs.append))
+
+
+def test_camera_error_caches_last_good_scene_only_for_failed_step(tmp_path):
     model = _arm_weights(tmp_path)
     good = SceneState({}, {}, [], 0, {"observed": ["part"]})
     recovered = SceneState({}, {}, [], 2, {"observed": ["part"]})
@@ -148,7 +169,8 @@ def test_camera_error_caches_last_good_scene_only_for_failed_step(tmp_path, caps
                 raise ValueError("invalid detector output")
             return good if obs["step"] == 0 else recovered
 
-    world = _PolicyWorld(model, model.site("gripperframe").id, Source(), sample_observation())
+    logs = []
+    world = _camera_world(model, Source(), logs)
     assert world.scene is good
     world.obs = {**world.obs, "step": 1}
     stale = world.scene
@@ -157,7 +179,8 @@ def test_camera_error_caches_last_good_scene_only_for_failed_step(tmp_path, caps
     assert good.step == 0 and good.extra["observed"] == ["part"]
     world.obs = {**world.obs, "step": 2}
     assert world.scene is recovered and calls == [0, 1, 2]
-    assert "camera perception failed at step 1; will retry" in capsys.readouterr().err
+    assert "camera perception failed at step 1; will retry" in logs[0]
+    assert isinstance(logs[1], ValueError)
 
 
 def test_camera_error_before_first_good_scene_holds_one_step(tmp_path):
@@ -173,7 +196,7 @@ def test_camera_error_before_first_good_scene_holds_one_step(tmp_path):
                 raise ValueError("cannot decode frame")
             return good
 
-    world = _PolicyWorld(model, model.site("gripperframe").id, Source(), sample_observation())
+    world = _camera_world(model, Source(), [])
 
     def step(dq, grip):
         np.testing.assert_array_equal(dq, np.zeros(6))

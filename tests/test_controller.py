@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from policy.controller import OPEN, EpisodeOver, Expert, NJ, PlanChanged, Stuck, axis_rot
+from policy.controller import DEFAULT_PARAMS, OPEN, EpisodeOver, Expert, NJ, PlanChanged, Stuck, axis_rot
 
 
 def test_move_stops_when_joint_target_cannot_converge():
@@ -14,6 +14,7 @@ def test_move_stops_when_joint_target_cannot_converge():
         return True
 
     expert = Expert.__new__(Expert)
+    expert.params = DEFAULT_PARAMS
     expert.w = SimpleNamespace(target=np.zeros(NJ), step=step)
     expert.kin = SimpleNamespace(ik=lambda q, pos, R: np.ones(NJ))
     expert.cmd, expert.R = np.zeros(3), np.eye(3)
