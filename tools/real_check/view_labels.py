@@ -17,20 +17,27 @@ def draw_labels(image, labels):
     overlay = image.convert("RGB")
     draw = ImageDraw.Draw(overlay)
     corners = labels["fixture"]["block_top_corners"]
-    color = "#ffbc54" if labels["fixture"]["unsure"] else "#62eeff"
+    color = "#ffbc54" if labels["fixture"]["extent_unsure"] else "#62eeff"
     points = [tuple(corners[key]) for key in CORNER_LOOP]
     draw.line(points + points[:1], fill=color, width=2)
     for key, (x, y) in zip(CORNER_LOOP, points):
         draw.ellipse((x - 2, y - 2, x + 2, y + 2), fill=color)
         draw.text((x + 3, y), key[-1], fill=color, stroke_width=1, stroke_fill="black")
     for part in labels["parts"]:
-        color = "#ffbc54" if part["unsure"] else "#a2ff70"
+        flags = []
+        if part.get("ignore"):
+            flags.append("ignore")
+        if part["class_unsure"]:
+            flags.append("?class")
+        if part["extent_unsure"]:
+            flags.append("?extent")
+        color = "#ff7583" if part.get("ignore") else "#ffbc54" if flags else "#a2ff70"
         x0, y0, x1, y1 = part["bbox"]
         draw.rectangle((x0, y0, x1, y1), outline=color)
         x, y = part["center"]
         draw.line((x - 2, y, x + 2, y), fill=color)
         draw.line((x, y - 2, x, y + 2), fill=color)
-        caption = part["class"] + (" ?" if part["unsure"] else "")
+        caption = " ".join([part["class"], *flags])
         caption_y = y0 - 13 if y0 >= 13 else y1 + 1
         draw.text((x0, caption_y), caption, fill=color, stroke_width=1, stroke_fill="black")
     return overlay

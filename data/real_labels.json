@@ -1,6 +1,6 @@
 {
-  "schema_version": 1,
-  "usage": "Test set only. Never train or tune on these images or labels.",
+  "schema_version": 2,
+  "usage": "Evaluation only. Never train or tune on these images or labels. Not held out for configurations derived from REAL_CHECK real-camera geometry or augmentation statistics.",
   "source": {
     "repo_id": "w3joe/reality-check-dataset",
     "version": "v3.0",
@@ -10,6 +10,19 @@
   "coordinates": "Absolute image pixels, origin top left, x right and y down. image_size is [width, height]. bbox is inclusive [xmin, ymin, xmax, ymax] of visible pixels clipped to image bounds; center is its [x, y] midpoint, not a 3D center.",
   "image_key": "Path relative to the extracted frame directory (data/real by default).",
   "fixture_corners": "Matches tools/gen_dataset.py fixture_keypoints. In fixture-local coordinates, block_top0 = tray side/-y, block_top1 = tray side/+y, block_top2 = far side/-y, and block_top3 = far side/+y. These are upper block corners, not tray corners.",
+  "corner_provenance": {
+    "source": "Real image pixels only; no FK, simulator projection, or pose fit was used to generate or refine any coordinates. Anchors and template matches were checked on grouped image overlays.",
+    "field": "Each fixture.corner_methods entry describes the corresponding fixture.block_top_corners point.",
+    "methods": {
+      "visual_anchor": "Coordinates read from the camera image, or reused from a visually checked anchor in that camera.",
+      "visual_edge_estimate": "Estimated from the visible top/side join or adjacent edge pixels when obscured or faint.",
+      "chroma_template": "Matched a template taken around a visual anchor in another image from the same camera.",
+      "reference_x_and_chroma_edge_y": "X came from a visual anchor or chroma-template match; Y came from the block edge in the image.",
+      "visual_x_and_chroma_edge_y": "X came from a visually checked anchor for similar frames; Y came from the block edge in the image.",
+      "luma_seam_x_and_visual_y": "X came from the intensity step at the block face seam; Y came from visually checked anchors."
+    }
+  },
+  "evaluation_flags": "Exclude parts with ignore=true from scoring (ignore_reason explains why). class_unsure flags a low-confidence kit class; extent_unsure flags uncertain image coordinates. Each true flag has a corresponding class_note or extent_note; low class confidence alone does not exclude the box.",
   "visibility": "A camera has an empty parts list if no part is visible in that image. The right view is not annotated. Robot, fixture, and background items are excluded from part annotations.",
   "part_classes": ["bolt_m16x50", "bolt_m24x70", "bolt_m30x100", "nut_m24", "nut_m30", "nut_m36", "washer_m33", "clutter"],
   "frames": [
@@ -31,7 +44,13 @@
               "block_top2": [357, 171],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -43,8 +62,10 @@
               "class": "bolt_m30x100",
               "bbox": [194, 330, 358, 359],
               "center": [276.0, 344.5],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion. Closest apparent kit size; the adjacent size cannot be ruled out."
+              "class_unsure": true,
+              "extent_unsure": true,
+              "class_note": "Closest apparent kit size; the adjacent size cannot be ruled out. Left-camera perspective and frequent clipping make apparent bolt size unreliable.",
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -54,10 +75,17 @@
               "block_top2": [308, 182],
               "block_top3": [200, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "visual_anchor",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "visual_anchor",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 4,
@@ -74,8 +102,12 @@
               "class": "bolt_m30x100",
               "bbox": [155, 0, 177, 35],
               "center": [166.0, 17.5],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion. Closest apparent kit size; the adjacent size cannot be ruled out."
+              "ignore": true,
+              "ignore_reason": "Only a cropped section of the shank is visible; the bolt head is outside the image.",
+              "class_unsure": true,
+              "extent_unsure": true,
+              "class_note": "Closest apparent kit size; the adjacent size cannot be ruled out.",
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -85,7 +117,13 @@
               "block_top2": [357, 171],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -97,8 +135,10 @@
               "class": "bolt_m30x100",
               "bbox": [335, 338, 470, 359],
               "center": [402.5, 348.5],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion. Closest apparent kit size; the adjacent size cannot be ruled out."
+              "class_unsure": true,
+              "extent_unsure": true,
+              "class_note": "Closest apparent kit size; the adjacent size cannot be ruled out. Left-camera perspective and frequent clipping make apparent bolt size unreliable.",
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -108,10 +148,17 @@
               "block_top2": [309, 182],
               "block_top3": [201, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 7,
@@ -131,7 +178,13 @@
               "block_top2": [357, 170],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -143,8 +196,10 @@
               "class": "bolt_m30x100",
               "bbox": [177, 325, 320, 359],
               "center": [248.5, 342.0],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion. Closest apparent kit size; the adjacent size cannot be ruled out."
+              "class_unsure": true,
+              "extent_unsure": true,
+              "class_note": "Closest apparent kit size; the adjacent size cannot be ruled out. Left-camera perspective and frequent clipping make apparent bolt size unreliable.",
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -154,10 +209,17 @@
               "block_top2": [310, 182],
               "block_top3": [201, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 10,
@@ -174,7 +236,8 @@
               "class": "bolt_m30x100",
               "bbox": [138, 54, 164, 119],
               "center": [151.0, 86.5],
-              "unsure": false
+              "class_unsure": false,
+              "extent_unsure": false
             }
           ],
           "fixture": {
@@ -184,7 +247,13 @@
               "block_top2": [357, 172],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -196,8 +265,10 @@
               "class": "bolt_m30x100",
               "bbox": [495, 272, 570, 359],
               "center": [532.5, 315.5],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+              "class_unsure": true,
+              "extent_unsure": true,
+              "class_note": "Left-camera perspective and frequent clipping make apparent bolt size unreliable.",
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -207,10 +278,17 @@
               "block_top2": [312, 182],
               "block_top3": [202, 197]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 13,
@@ -230,7 +308,13 @@
               "block_top2": [357, 171],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -242,8 +326,10 @@
               "class": "bolt_m30x100",
               "bbox": [102, 310, 242, 359],
               "center": [172.0, 334.5],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion. Closest apparent kit size; the adjacent size cannot be ruled out."
+              "class_unsure": true,
+              "extent_unsure": true,
+              "class_note": "Closest apparent kit size; the adjacent size cannot be ruled out. Left-camera perspective and frequent clipping make apparent bolt size unreliable.",
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -253,10 +339,17 @@
               "block_top2": [312, 182],
               "block_top3": [201, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 16,
@@ -276,7 +369,13 @@
               "block_top2": [357, 173],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -288,8 +387,10 @@
               "class": "bolt_m30x100",
               "bbox": [186, 311, 283, 359],
               "center": [234.5, 335.0],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+              "class_unsure": true,
+              "extent_unsure": true,
+              "class_note": "Left-camera perspective and frequent clipping make apparent bolt size unreliable.",
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -299,10 +400,17 @@
               "block_top2": [306, 182],
               "block_top3": [202, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 19,
@@ -319,8 +427,9 @@
               "class": "bolt_m30x100",
               "bbox": [127, 48, 168, 111],
               "center": [147.5, 79.5],
-              "unsure": true,
-              "note": "Closest apparent kit size; the adjacent size cannot be ruled out."
+              "class_unsure": true,
+              "extent_unsure": false,
+              "class_note": "Closest apparent kit size; the adjacent size cannot be ruled out."
             }
           ],
           "fixture": {
@@ -330,7 +439,13 @@
               "block_top2": [357, 170],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -342,8 +457,9 @@
               "class": "bolt_m30x100",
               "bbox": [474, 299, 597, 355],
               "center": [535.5, 327.0],
-              "unsure": true,
-              "note": "Closest apparent kit size; the adjacent size cannot be ruled out."
+              "class_unsure": true,
+              "extent_unsure": false,
+              "class_note": "Closest apparent kit size; the adjacent size cannot be ruled out. Left-camera perspective and frequent clipping make apparent bolt size unreliable."
             }
           ],
           "fixture": {
@@ -353,10 +469,17 @@
               "block_top2": [312, 182],
               "block_top3": [201, 197]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 22,
@@ -376,7 +499,13 @@
               "block_top2": [357, 170],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -388,8 +517,11 @@
               "class": "washer_m33",
               "bbox": [196, 358, 224, 359],
               "center": [210.0, 358.5],
-              "unsure": true,
-              "note": "Only a thin sliver of the washer is visible at the bottom edge; extent is approximate."
+              "ignore": true,
+              "ignore_reason": "Only a two-pixel-high sliver is visible at the bottom edge.",
+              "class_unsure": false,
+              "extent_unsure": true,
+              "extent_note": "Only a thin sliver of the washer is visible at the bottom edge; extent is approximate."
             }
           ],
           "fixture": {
@@ -399,10 +531,17 @@
               "block_top2": [312, 182],
               "block_top3": [201, 197]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 24,
@@ -422,7 +561,13 @@
               "block_top2": [357, 171],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -437,10 +582,17 @@
               "block_top2": [312, 182],
               "block_top3": [201, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 27,
@@ -457,7 +609,8 @@
               "class": "washer_m33",
               "bbox": [146, 50, 179, 82],
               "center": [162.5, 66.0],
-              "unsure": false
+              "class_unsure": false,
+              "extent_unsure": false
             }
           ],
           "fixture": {
@@ -467,7 +620,13 @@
               "block_top2": [357, 171],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -479,8 +638,9 @@
               "class": "washer_m33",
               "bbox": [462, 326, 534, 359],
               "center": [498.0, 342.5],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+              "class_unsure": false,
+              "extent_unsure": true,
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -490,10 +650,17 @@
               "block_top2": [312, 182],
               "block_top3": [202, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 30,
@@ -513,7 +680,13 @@
               "block_top2": [357, 170],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -525,8 +698,9 @@
               "class": "nut_m30",
               "bbox": [57, 317, 129, 359],
               "center": [93.0, 338.0],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+              "class_unsure": false,
+              "extent_unsure": true,
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -536,10 +710,17 @@
               "block_top2": [312, 182],
               "block_top3": [201, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 32,
@@ -559,7 +740,13 @@
               "block_top2": [357, 171],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -571,8 +758,9 @@
               "class": "nut_m30",
               "bbox": [229, 351, 285, 359],
               "center": [257.0, 355.0],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+              "class_unsure": false,
+              "extent_unsure": true,
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -582,10 +770,17 @@
               "block_top2": [309, 182],
               "block_top3": [201, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 34,
@@ -605,7 +800,13 @@
               "block_top2": [357, 171],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -617,8 +818,9 @@
               "class": "nut_m30",
               "bbox": [116, 311, 177, 359],
               "center": [146.5, 335.0],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+              "class_unsure": false,
+              "extent_unsure": true,
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -628,10 +830,17 @@
               "block_top2": [304, 182],
               "block_top3": [202, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 36,
@@ -651,7 +860,13 @@
               "block_top2": [357, 171],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -663,7 +878,8 @@
               "class": "nut_m30",
               "bbox": [35, 271, 87, 306],
               "center": [61.0, 288.5],
-              "unsure": false
+              "class_unsure": false,
+              "extent_unsure": false
             }
           ],
           "fixture": {
@@ -673,10 +889,17 @@
               "block_top2": [312, 182],
               "block_top3": [201, 197]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 38,
@@ -693,7 +916,8 @@
               "class": "nut_m30",
               "bbox": [162, 25, 194, 55],
               "center": [178.0, 40.0],
-              "unsure": false
+              "class_unsure": false,
+              "extent_unsure": false
             }
           ],
           "fixture": {
@@ -703,7 +927,13 @@
               "block_top2": [357, 170],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -715,8 +945,9 @@
               "class": "nut_m30",
               "bbox": [400, 312, 459, 359],
               "center": [429.5, 335.5],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+              "class_unsure": false,
+              "extent_unsure": true,
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -726,10 +957,17 @@
               "block_top2": [312, 182],
               "block_top3": [201, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 40,
@@ -749,7 +987,13 @@
               "block_top2": [357, 171],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -764,10 +1008,17 @@
               "block_top2": [312, 182],
               "block_top3": [201, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 42,
@@ -787,7 +1038,13 @@
               "block_top2": [357, 171],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -799,8 +1056,9 @@
               "class": "nut_m30",
               "bbox": [67, 269, 112, 300],
               "center": [89.5, 284.5],
-              "unsure": true,
-              "note": "Closest apparent kit size; the adjacent size cannot be ruled out."
+              "class_unsure": true,
+              "extent_unsure": false,
+              "class_note": "Closest apparent kit size; the adjacent size cannot be ruled out."
             }
           ],
           "fixture": {
@@ -810,10 +1068,17 @@
               "block_top2": [312, 182],
               "block_top3": [201, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 44,
@@ -833,7 +1098,13 @@
               "block_top2": [357, 173],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -845,8 +1116,10 @@
               "class": "bolt_m24x70",
               "bbox": [176, 326, 279, 359],
               "center": [227.5, 342.5],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+              "class_unsure": true,
+              "extent_unsure": true,
+              "class_note": "Left-camera perspective and frequent clipping make apparent bolt size unreliable.",
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -856,10 +1129,17 @@
               "block_top2": [311, 182],
               "block_top3": [202, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 45,
@@ -879,7 +1159,13 @@
               "block_top2": [357, 171],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -891,8 +1177,10 @@
               "class": "bolt_m24x70",
               "bbox": [158, 307, 207, 359],
               "center": [182.5, 333.0],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+              "class_unsure": true,
+              "extent_unsure": true,
+              "class_note": "Left-camera perspective and frequent clipping make apparent bolt size unreliable.",
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -902,10 +1190,17 @@
               "block_top2": [308, 182],
               "block_top3": [201, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 47,
@@ -925,7 +1220,13 @@
               "block_top2": [357, 172],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -937,8 +1238,10 @@
               "class": "bolt_m24x70",
               "bbox": [110, 309, 208, 359],
               "center": [159.0, 334.0],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+              "class_unsure": true,
+              "extent_unsure": true,
+              "class_note": "Left-camera perspective and frequent clipping make apparent bolt size unreliable.",
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -948,10 +1251,17 @@
               "block_top2": [310, 182],
               "block_top3": [201, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 49,
@@ -971,7 +1281,13 @@
               "block_top2": [357, 170],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -983,8 +1299,10 @@
               "class": "bolt_m24x70",
               "bbox": [121, 337, 221, 359],
               "center": [171.0, 348.0],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+              "class_unsure": true,
+              "extent_unsure": true,
+              "class_note": "Left-camera perspective and frequent clipping make apparent bolt size unreliable.",
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -994,10 +1312,17 @@
               "block_top2": [312, 182],
               "block_top3": [202, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 50,
@@ -1017,7 +1342,13 @@
               "block_top2": [357, 170],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -1029,7 +1360,9 @@
               "class": "bolt_m24x70",
               "bbox": [46, 302, 126, 347],
               "center": [86.0, 324.5],
-              "unsure": false
+              "class_unsure": true,
+              "extent_unsure": false,
+              "class_note": "Left-camera perspective and frequent clipping make apparent bolt size unreliable."
             }
           ],
           "fixture": {
@@ -1039,10 +1372,17 @@
               "block_top2": [311, 182],
               "block_top3": [202, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 52,
@@ -1062,7 +1402,13 @@
               "block_top2": [357, 171],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -1074,8 +1420,10 @@
               "class": "bolt_m24x70",
               "bbox": [153, 334, 205, 359],
               "center": [179.0, 346.5],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+              "class_unsure": true,
+              "extent_unsure": true,
+              "class_note": "Left-camera perspective and frequent clipping make apparent bolt size unreliable.",
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -1085,10 +1433,17 @@
               "block_top2": [305, 182],
               "block_top3": [202, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 54,
@@ -1108,7 +1463,13 @@
               "block_top2": [361, 170],
               "block_top3": [365, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -1120,8 +1481,10 @@
               "class": "bolt_m30x100",
               "bbox": [55, 320, 221, 359],
               "center": [138.0, 339.5],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+              "class_unsure": true,
+              "extent_unsure": true,
+              "class_note": "Left-camera perspective and frequent clipping make apparent bolt size unreliable. In the right view, episode 54 shows a long bolt at frame 0 and the bolt seated in the largest bore (bore_m30) at frame 260.",
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -1131,10 +1494,17 @@
               "block_top2": [298, 182],
               "block_top3": [193, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "visual_anchor",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "visual_anchor",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 55,
@@ -1154,7 +1524,13 @@
               "block_top2": [361, 170],
               "block_top3": [365, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -1166,7 +1542,9 @@
               "class": "bolt_m30x100",
               "bbox": [2, 291, 85, 353],
               "center": [43.5, 322.0],
-              "unsure": false
+              "class_unsure": true,
+              "extent_unsure": false,
+              "class_note": "Left-camera perspective and frequent clipping make apparent bolt size unreliable. The right-view frame-0 bolt is clipped, but the visible head matches episode 54 and the bolt is seated in the largest bore (bore_m30) at frame 300."
             }
           ],
           "fixture": {
@@ -1176,10 +1554,17 @@
               "block_top2": [298, 182],
               "block_top3": [193, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 57,
@@ -1199,7 +1584,13 @@
               "block_top2": [361, 170],
               "block_top3": [365, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -1214,10 +1605,17 @@
               "block_top2": [297, 182],
               "block_top3": [192, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 58,
@@ -1237,7 +1635,13 @@
               "block_top2": [361, 170],
               "block_top3": [365, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -1252,10 +1656,17 @@
               "block_top2": [296, 182],
               "block_top3": [192, 199]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 59,
@@ -1272,8 +1683,11 @@
               "class": "bolt_m30x100",
               "bbox": [238, 0, 291, 22],
               "center": [264.5, 11.0],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+              "ignore": true,
+              "ignore_reason": "The image cuts through the bolt; only a small fragment is visible at the top edge.",
+              "class_unsure": false,
+              "extent_unsure": true,
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -1283,8 +1697,14 @@
               "block_top2": [379, 187],
               "block_top3": [357, 58]
             },
-            "unsure": true,
-            "note": "block_top1 is estimated at the shallow step where the block meets the tray."
+            "corner_methods": {
+              "block_top0": "visual_anchor",
+              "block_top1": "visual_edge_estimate",
+              "block_top2": "visual_anchor",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": true,
+            "extent_note": "block_top1 is estimated at the shallow step where the block meets the tray."
           }
         },
         "left": {
@@ -1296,8 +1716,10 @@
               "class": "bolt_m30x100",
               "bbox": [114, 282, 233, 359],
               "center": [173.5, 320.5],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+              "class_unsure": true,
+              "extent_unsure": true,
+              "class_note": "Left-camera perspective and frequent clipping make apparent bolt size unreliable.",
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -1307,10 +1729,17 @@
               "block_top2": [305, 182],
               "block_top3": [201, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 62,
@@ -1327,8 +1756,10 @@
               "class": "bolt_m30x100",
               "bbox": [127, 0, 159, 45],
               "center": [143.0, 22.5],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion. Closest apparent kit size; the adjacent size cannot be ruled out."
+              "class_unsure": true,
+              "extent_unsure": true,
+              "class_note": "Closest apparent kit size; the adjacent size cannot be ruled out.",
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -1338,7 +1769,13 @@
               "block_top2": [357, 172],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -1350,8 +1787,10 @@
               "class": "bolt_m30x100",
               "bbox": [402, 346, 547, 359],
               "center": [474.5, 352.5],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion. Closest apparent kit size; the adjacent size cannot be ruled out."
+              "class_unsure": true,
+              "extent_unsure": true,
+              "class_note": "Closest apparent kit size; the adjacent size cannot be ruled out. Left-camera perspective and frequent clipping make apparent bolt size unreliable.",
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -1361,10 +1800,17 @@
               "block_top2": [307, 182],
               "block_top3": [201, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 65,
@@ -1384,7 +1830,13 @@
               "block_top2": [357, 172],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -1396,8 +1848,10 @@
               "class": "bolt_m30x100",
               "bbox": [100, 329, 243, 359],
               "center": [171.5, 344.0],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion. Closest apparent kit size; the adjacent size cannot be ruled out."
+              "class_unsure": true,
+              "extent_unsure": true,
+              "class_note": "Closest apparent kit size; the adjacent size cannot be ruled out. Left-camera perspective and frequent clipping make apparent bolt size unreliable.",
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -1407,10 +1861,17 @@
               "block_top2": [312, 182],
               "block_top3": [201, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 68,
@@ -1427,8 +1888,12 @@
               "class": "bolt_m30x100",
               "bbox": [195, 0, 206, 5],
               "center": [200.5, 2.5],
-              "unsure": true,
-              "note": "Only a dark sliver of the bolt is visible at the top edge; extent is approximate. Closest apparent kit size; the adjacent size cannot be ruled out."
+              "ignore": true,
+              "ignore_reason": "Only a small, dark fragment is visible at the top edge.",
+              "class_unsure": true,
+              "extent_unsure": true,
+              "class_note": "Closest apparent kit size; the adjacent size cannot be ruled out.",
+              "extent_note": "Only a dark sliver of the bolt is visible at the top edge; extent is approximate."
             }
           ],
           "fixture": {
@@ -1438,7 +1903,13 @@
               "block_top2": [357, 172],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -1453,10 +1924,17 @@
               "block_top2": [313, 182],
               "block_top3": [202, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 71,
@@ -1473,8 +1951,9 @@
               "class": "bolt_m30x100",
               "bbox": [287, 14, 358, 71],
               "center": [322.5, 42.5],
-              "unsure": true,
-              "note": "Closest apparent kit size; the adjacent size cannot be ruled out."
+              "class_unsure": true,
+              "extent_unsure": false,
+              "class_note": "Closest apparent kit size; the adjacent size cannot be ruled out."
             }
           ],
           "fixture": {
@@ -1484,8 +1963,14 @@
               "block_top2": [273, 278],
               "block_top3": [297, 150]
             },
-            "unsure": true,
-            "note": "block_top1 is estimated along the faint top/side edge; the gripper overlaps the nearby block face."
+            "corner_methods": {
+              "block_top0": "visual_anchor",
+              "block_top1": "visual_edge_estimate",
+              "block_top2": "visual_anchor",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": true,
+            "extent_note": "block_top1 is estimated along the faint top/side edge; the gripper overlaps the nearby block face."
           }
         },
         "left": {
@@ -1497,8 +1982,9 @@
               "class": "bolt_m30x100",
               "bbox": [24, 276, 93, 341],
               "center": [58.5, 308.5],
-              "unsure": true,
-              "note": "Closest apparent kit size; the adjacent size cannot be ruled out."
+              "class_unsure": true,
+              "extent_unsure": false,
+              "class_note": "Closest apparent kit size; the adjacent size cannot be ruled out. Left-camera perspective and frequent clipping make apparent bolt size unreliable."
             }
           ],
           "fixture": {
@@ -1508,10 +1994,17 @@
               "block_top2": [313, 182],
               "block_top3": [202, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 74,
@@ -1531,7 +2024,13 @@
               "block_top2": [359, 178],
               "block_top3": [363, 39]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "visual_anchor",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_anchor",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -1543,8 +2042,9 @@
               "class": "washer_m33",
               "bbox": [56, 330, 134, 359],
               "center": [95.0, 344.5],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+              "class_unsure": false,
+              "extent_unsure": true,
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -1554,10 +2054,17 @@
               "block_top2": [313, 182],
               "block_top3": [202, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 77,
@@ -1577,7 +2084,13 @@
               "block_top2": [357, 172],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -1589,8 +2102,9 @@
               "class": "nut_m30",
               "bbox": [58, 313, 126, 359],
               "center": [92.0, 336.0],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+              "class_unsure": false,
+              "extent_unsure": true,
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -1600,10 +2114,17 @@
               "block_top2": [313, 182],
               "block_top3": [202, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 79,
@@ -1620,7 +2141,8 @@
               "class": "nut_m30",
               "bbox": [262, 94, 301, 129],
               "center": [281.5, 111.5],
-              "unsure": false
+              "class_unsure": false,
+              "extent_unsure": false
             }
           ],
           "fixture": {
@@ -1630,8 +2152,14 @@
               "block_top2": [553, 290],
               "block_top3": [519, 139]
             },
-            "unsure": true,
-            "note": "block_top0 is estimated where the gripper occludes the tray-side edge; block_top1 is estimated at the faint top/side join."
+            "corner_methods": {
+              "block_top0": "visual_edge_estimate",
+              "block_top1": "visual_edge_estimate",
+              "block_top2": "visual_anchor",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": true,
+            "extent_note": "block_top0 is estimated where the gripper occludes the tray-side edge; block_top1 is estimated at the faint top/side join."
           }
         },
         "left": {
@@ -1643,8 +2171,11 @@
               "class": "nut_m30",
               "bbox": [256, 358, 282, 359],
               "center": [269.0, 358.5],
-              "unsure": true,
-              "note": "Only a thin sliver of the nut is visible at the bottom edge; extent is approximate."
+              "ignore": true,
+              "ignore_reason": "Only a two-pixel-high sliver is visible at the bottom edge.",
+              "class_unsure": false,
+              "extent_unsure": true,
+              "extent_note": "Only a thin sliver of the nut is visible at the bottom edge; extent is approximate."
             }
           ],
           "fixture": {
@@ -1654,10 +2185,17 @@
               "block_top2": [312, 183],
               "block_top3": [201, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 81,
@@ -1674,8 +2212,11 @@
               "class": "nut_m30",
               "bbox": [184, 0, 208, 8],
               "center": [196.0, 4.0],
-              "unsure": true,
-              "note": "Only a dark sliver of the nut is visible at the top edge; extent is approximate."
+              "ignore": true,
+              "ignore_reason": "Only a small, dark fragment is visible at the top edge.",
+              "class_unsure": false,
+              "extent_unsure": true,
+              "extent_note": "Only a dark sliver of the nut is visible at the top edge; extent is approximate."
             }
           ],
           "fixture": {
@@ -1685,7 +2226,13 @@
               "block_top2": [375, 193],
               "block_top3": [386, 53]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "visual_anchor",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_anchor",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -1700,10 +2247,17 @@
               "block_top2": [313, 182],
               "block_top3": [201, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 83,
@@ -1723,7 +2277,13 @@
               "block_top2": [357, 172],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -1735,8 +2295,9 @@
               "class": "nut_m30",
               "bbox": [193, 337, 262, 359],
               "center": [227.5, 348.0],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+              "class_unsure": false,
+              "extent_unsure": true,
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -1746,10 +2307,17 @@
               "block_top2": [313, 182],
               "block_top3": [201, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 85,
@@ -1769,7 +2337,13 @@
               "block_top2": [357, 173],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -1781,8 +2355,9 @@
               "class": "nut_m30",
               "bbox": [132, 329, 202, 359],
               "center": [167.0, 344.0],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+              "class_unsure": false,
+              "extent_unsure": true,
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -1792,10 +2367,17 @@
               "block_top2": [313, 182],
               "block_top3": [201, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 87,
@@ -1812,7 +2394,8 @@
               "class": "bolt_m24x70",
               "bbox": [342, 60, 400, 102],
               "center": [371.0, 81.0],
-              "unsure": false
+              "class_unsure": false,
+              "extent_unsure": false
             }
           ],
           "fixture": {
@@ -1822,8 +2405,14 @@
               "block_top2": [449, 342],
               "block_top3": [490, 207]
             },
-            "unsure": true,
-            "note": "block_top1 is estimated at the faint top/side join; the gripper overlaps the nearby block face."
+            "corner_methods": {
+              "block_top0": "visual_anchor",
+              "block_top1": "visual_edge_estimate",
+              "block_top2": "visual_anchor",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": true,
+            "extent_note": "block_top1 is estimated at the faint top/side join; the gripper overlaps the nearby block face."
           }
         },
         "left": {
@@ -1835,8 +2424,10 @@
               "class": "bolt_m24x70",
               "bbox": [132, 334, 242, 359],
               "center": [187.0, 346.5],
-              "unsure": true,
-              "note": "Cut by the image boundary; the box and center describe only the visible portion."
+              "class_unsure": true,
+              "extent_unsure": true,
+              "class_note": "Left-camera perspective and frequent clipping make apparent bolt size unreliable.",
+              "extent_note": "Cut by the image boundary; the box and center describe only the visible portion."
             }
           ],
           "fixture": {
@@ -1846,10 +2437,17 @@
               "block_top2": [304, 183],
               "block_top3": [202, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "chroma_template",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     },
     {
       "episode_index": 89,
@@ -1869,7 +2467,13 @@
               "block_top2": [357, 171],
               "block_top3": [361, 33]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "reference_x_and_chroma_edge_y",
+              "block_top1": "visual_anchor",
+              "block_top2": "visual_x_and_chroma_edge_y",
+              "block_top3": "visual_anchor"
+            },
+            "extent_unsure": false
           }
         },
         "left": {
@@ -1884,10 +2488,22 @@
               "block_top2": [300, 182],
               "block_top3": [191, 198]
             },
-            "unsure": false
+            "corner_methods": {
+              "block_top0": "chroma_template",
+              "block_top1": "luma_seam_x_and_visual_y",
+              "block_top2": "visual_anchor",
+              "block_top3": "chroma_template"
+            },
+            "extent_unsure": false
           }
         }
-      }
+      },
+      "real_check_overlap": ["geometry_calibration", "appearance_augmentation"]
     }
-  ]
+  ],
+  "real_check_overlap": {
+    "geometry_calibration": "tools/real_check/geometry.py used all 90 frame-0 triplets for wrist and side-camera geometry analysis and side-camera fitting.",
+    "appearance_augmentation": "tools/real_check/appearance.py used all 1,164 extracted triplets, including all 90 starts, to compute real appearance statistics used for pilot augmentation suggestions.",
+    "held_out_frame0_triplets": 0
+  }
 }
