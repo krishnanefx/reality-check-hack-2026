@@ -196,6 +196,7 @@ def score_scene(est_out: G.Estimate, lab: dict, rec: dict) -> None:
         rec["pos_xy_mm"][key].append(1000 * float(np.linalg.norm(pos[:2] - e.pos[:2])))
         rec["pos_z_mm"][key].append(1000 * float(abs(pos[2] - e.pos[2])))
         rec["std_mm"][key].append(e.xy_std_mm)
+        rec["std_err"].append((e.xy_std_mm, 1000 * float(np.linalg.norm(pos[:2] - e.pos[:2])), len(e.views)))
         if spec.shape == "bolt":
             a_t, a_e = R[:, 0], e.R[:, 0]
             ang = math.degrees(math.acos(float(np.clip(a_t @ a_e, -1, 1))))
@@ -219,7 +220,7 @@ def linear_sum(cost):
 
 def new_rec() -> dict:
     d = {k: [] for k in ("seat_mm", "fix_yaw_deg", "fixture_fail", "fp_parts", "n_gt", "missed", "cls_ok", "stand_vs_lie",
-                         "flip", "nut_yaw_deg", "time_s")}
+                         "flip", "nut_yaw_deg", "time_s", "std_err")}
     for k in ("pos_xy_mm", "pos_z_mm", "label_ok", "axis_deg", "tip_xy_mm", "head_xy_mm", "std_mm"):
         d[k] = defaultdict(list)
     d["missed_by_role"] = defaultdict(list)
@@ -259,6 +260,15 @@ def report(name: str, rec: dict) -> None:
         xy, z, ax = rec["pos_xy_mm"][k], rec["pos_z_mm"][k], rec["axis_deg"][k]
         print(f"  {k[0] + '/' + k[1]:22s} {len(xy):4d} {pct(xy, 50):7.2f} {pct(xy, 90):6.2f} {max(xy):6.1f} {pct(z, 50):6.2f} "
               f"{pct(ax, 50):8.2f} {pct(ax, 90):6.2f} {pct(rec['tip_xy_mm'][k], 90):9.2f} {np.mean(rec['label_ok'][k]) * 100:7.0f}%")
+    se = np.array(rec["std_err"]) if rec["std_err"] else np.zeros((0, 3))
+    if len(se):
+        buckets = [(0, 1), (1, 2), (2, 4), (4, 1e9)]
+        txt = "  by predicted xy std (mm): "
+        for lo, hi in buckets:
+            m = (se[:, 0] >= lo) & (se[:, 0] < hi)
+            if m.any():
+                txt += f"[{lo}-{hi if hi < 1e8 else 'inf'}) n={m.sum()} med {np.median(se[m, 1]):.2f} p90 {np.percentile(se[m, 1], 90):.2f} | "
+        print(txt)
     allxy = flat(rec["pos_xy_mm"])
     print(f"  all parts xy: median {pct(allxy, 50):.2f}  p90 {pct(allxy, 90):.2f}  >3mm {np.mean(np.array(allxy) > 3) * 100:.0f}%   "
           f"time/scene median {pct(rec['time_s'], 50):.2f}s p90 {pct(rec['time_s'], 90):.2f}s")
