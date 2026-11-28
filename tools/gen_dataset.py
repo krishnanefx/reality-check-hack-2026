@@ -322,7 +322,10 @@ def roll_episode(env, labeler, task, seed, profile, out, tag, meta, n_roll, rng)
     world = SimWorld(env)
     world.obs = env.reset(seed, {"profile": profile})
     world.last, world.steps, world.max_steps, world._scene = None, 0, 1200, None
-    picks = set(int(s) for s in rng.integers(20, 700, size=n_roll))
+    # Tray episodes finish in ~150 steps, fixture ones in ~400-700: half the picks early, half anywhere.
+    early = n_roll - n_roll // 2
+    picks = set(int(s) for s in rng.integers(15, 160, size=early)) | set(
+        int(s) for s in rng.integers(15, 700, size=n_roll // 2))
     saved = [0]
 
     def rec(before, dq, grip):
