@@ -1,15 +1,21 @@
 """Exercise the expert's real request/worker handoff without weights or a simulator."""
 import json
 import queue
+import sys
 import threading
+from pathlib import Path
 from types import SimpleNamespace
 from urllib.request import Request, urlopen
 
 import numpy as np
 import pytest
-from rc_sdk import PolicyServer
 
-from policy import expert_policy as policy
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / "rc_sdk")]
+
+from rc_sdk import PolicyServer  # noqa: E402
+
+from policy import expert_policy as policy  # noqa: E402
 
 
 @pytest.fixture
@@ -84,6 +90,27 @@ def test_worker_init_failure_is_caught(monkeypatch, expert, capsys):
     monkeypatch.setattr(policy.controller, "Expert", fail)
     assert expert.act(observation(0)) == joint_action(0.0, 0.37)
     assert "status=controller_error" in capsys.readouterr().out
+
+
+def test_switch_cancels_parked_worker_without_restarting_retired_episode(monkeypatch, expert):
+    class Move:
+        def __init__(self, world):
+            self.world = world
+
+        def run(self):
+            while self.world.step(np.full(6, 0.09), 0.25):
+                pass
+
+    monkeypatch.setattr(policy.controller, "Expert", Move)
+    monkeypatch.setattr(policy, "WORKER_EXIT_GRACE_S", 0.2)
+    moving = joint_action(0.05, 0.25)
+    assert expert.act(observation(0)) == moving
+    previous = expert.worker
+    assert expert.act(observation(0, "b")) == moving
+    assert not previous.thread.is_alive()
+    assert expert.act(observation(0, "a")) == moving
+    assert expert.act(observation(1, "a")) == joint_action(0.0, 0.25)
+    assert expert.act(observation(1, "b")) == moving
 
 
 def test_http_watchdog_ignores_late_worker_and_resumes_next_episode(monkeypatch, expert, capsys):
