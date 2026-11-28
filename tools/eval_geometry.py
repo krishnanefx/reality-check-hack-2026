@@ -140,11 +140,11 @@ def corrupt_dets(lab: dict, cam: str, lv: dict, rng: np.random.Generator) -> lis
     return dets
 
 
-def build_estimator(wcm_model, frames: list, lv: dict, rng, use_sides=True) -> G.Estimator:
+def build_estimator(wcm_model, frames: list, lv: dict, rng, use_sides=True, use_wrist=True) -> G.Estimator:
     est = G.Estimator(wcm_model)
     for lab in frames:
         for cam in CAMS:
-            if cam != "wrist" and not use_sides:
+            if (cam != "wrist" and not use_sides) or (cam == "wrist" and not use_wrist):
                 continue
             dets = corrupt_dets(lab, cam, lv, rng)
             if cam == "wrist":
@@ -244,7 +244,7 @@ def report(name: str, rec: dict) -> None:
     sm = rec["seat_mm"]
     print(f"\n=== {name}   scenes={len(rec['fix_yaw_deg'])}")
     print(f"  fixture seats mm: median {pct(sm, 50):.2f}  p90 {pct(sm, 90):.2f}  max {max(sm) if sm else float('nan'):.1f}   "
-          f"yaw deg median {pct(rec['fix_yaw_deg'], 50):.2f} p90 {pct(rec['fix_yaw_deg'], 90):.2f}  fails {sum(rec['fixture_fail']):.0f}")
+          f"yaw deg median {pct(rec['fix_yaw_deg'], 50):.2f} p90 {pct(rec['fix_yaw_deg'], 90):.2f}  fixture_ok False {sum(rec['fixture_fail']):.0f}/{len(rec['fixture_fail'])}")
     print(f"  parts: n_gt {len(rec['n_gt'])}  missed {np.mean(rec['missed']) * 100:.1f}%  "
           f"(goal {np.mean(rec['missed_by_role']['goal']) * 100 if rec['missed_by_role']['goal'] else float('nan'):.1f}%  "
           f"clutter {np.mean(rec['missed_by_role']['clutter']) * 100 if rec['missed_by_role']['clutter'] else float('nan'):.1f}%)  "
@@ -290,6 +290,8 @@ def frames_for(cfg: str, sc: dict) -> tuple[list, bool]:
         return [s], False
     if cfg == "start":
         return [s], True
+    if cfg == "start_sides":  # side cameras only (main() drops the wrist view): no exact camera, so fixture_ok must be False
+        return [s], True
     if cfg.startswith("start+") and cfg != "start+all":
         n = int(cfg.split("+")[1])
         return [s] + looks[:n], True
@@ -329,7 +331,7 @@ def main() -> None:
                 frames, sides = frames_for(cfg, sc)
                 if not frames:
                     continue
-                est = build_estimator(model, frames, LEVELS[lvl], rng, sides)
+                est = build_estimator(model, frames, LEVELS[lvl], rng, sides, cfg != "start_sides")
                 est.refine_with_parts = not args.no_refine
                 est.use_masks = args.masks
                 est.mask_sigma = args.mask_sigma
