@@ -9,6 +9,7 @@ from types import ModuleType
 
 import mujoco
 import numpy as np
+import pytest
 
 from scripts.selftest import check_action, request, sample_observation
 from rc_sdk.server import PolicyServer, import_policy
@@ -43,15 +44,13 @@ def _manifest_policy():
     return import_policy(json.loads((ROOT / "manifest.json").read_text())["entry_point"])
 
 
-def test_manifest_loads_without_oracle_or_detector_weights(tmp_path, monkeypatch):
+def test_manifest_requires_detector_weights_without_oracle(tmp_path, monkeypatch):
     _arm_weights(tmp_path)
     monkeypatch.setenv("RC_WEIGHTS_DIR", str(tmp_path))
     monkeypatch.delenv("RC_ORACLE_URL", raising=False)
     policy = _manifest_policy()
-    policy.load()
-    obs = sample_observation()
-    action = policy.act(obs)
-    assert action == {"type": "joint_delta", "values": [0.] * 6, "gripper": obs["proprio"]["gripper"]}
+    with pytest.raises(RuntimeError, match="missing camera detector weights"):
+        policy.load()
 
 
 def test_manifest_drives_controller_from_detector_output_without_oracle(tmp_path, monkeypatch):
@@ -82,8 +81,11 @@ def test_manifest_drives_controller_from_detector_output_without_oracle(tmp_path
         def __call__(self, images):
             calls.append(set(images))
             assert all(img.dtype == np.uint8 and img.shape == (360, 640, 3) for img in images.values())
-            return {name: [detected(name, "fixture", fixture), detected(name, spec.part_id, washer, "flat")]
-                    for name in images}
+            detections = {name: [detected(name, "fixture", fixture)] for name in images}
+            if len(calls) > 1:
+                for name in images:
+                    detections[name].append(detected(name, spec.part_id, washer, "flat"))
+            return detections
 
     module = ModuleType("policy.detector")
     module.Detector = ImageDetector
@@ -104,15 +106,16 @@ def test_manifest_drives_controller_from_detector_output_without_oracle(tmp_path
         assert reply["episode_id"] == obs["episode_id"] and reply["step"] == obs["step"]
         action = reply["action"]
         check_action(action, "camera policy")
+        assert action["values"] == [0.] * 6
         assert request(port, "POST", "/act", obs)[:2] == (200, reply)
         assert calls == [{"wrist", "left", "right"}, {"left", "right"}]
-        assert policy.episode.world.scene.goals[0].seat == "tray"
         actions = []
         for i in range(1, 5):
             status, reply, _ = request(port, "POST", "/act", {**obs, "step": i})
             assert status == 200 and reply["step"] == i, reply
             check_action(reply["action"], "camera policy")
             actions.append(reply["action"])
+        assert policy.episode.world.scene.goals[0].seat == "tray"
         assert any(any(action["values"]) for action in actions)
     finally:
         server.shutdown()

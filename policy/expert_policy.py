@@ -42,16 +42,11 @@ def weights_dir() -> Path:
 
 def load_image_detector(path: Path):
     required = ("model.safetensors", "config.json")
-    if not all((path / name).is_file() for name in required):
-        print(f"[expert_policy] no detector weights at {path}; holding position", flush=True)
-        return None
-    try:
-        from .detector import Detector
-    except ModuleNotFoundError as exc:
-        if exc.name != f"{__package__}.detector":
-            raise
-        print("[expert_policy] policy.detector is not in this checkout; holding position", flush=True)
-        return None
+    missing = [str(path / name) for name in required if not (path / name).is_file()]
+    if missing:
+        raise RuntimeError(f"missing camera detector weights: {', '.join(missing)}")
+    from .detector import Detector
+
     return ImageDetectorAdapter(Detector(path))
 
 
@@ -105,9 +100,13 @@ class _PolicyWorld:
             self._scene_step = self.obs["step"]
         return self._scene
 
-    def step(self, dq: np.ndarray, grip: float) -> bool:
-        if isinstance(self.source, CameraObservationSource) and grip != self.grip_command:
+    def look(self) -> None:
+        if isinstance(self.source, CameraObservationSource):
             _ = self.scene
+
+    def step(self, dq: np.ndarray, grip: float) -> bool:
+        if grip != self.grip_command:
+            self.look()
             self.grip_command = grip
         dq = np.clip(np.asarray(dq, float), -controller.STEP_CLAMP, controller.STEP_CLAMP)
         self.target = np.clip(self.target + dq, self.lo, self.hi)
@@ -169,13 +168,10 @@ class ExpertPolicy(Policy):
         # Warm up the IK once so the first /act is not slow.
         controller.Kinematics(self.model, self.tip).ik(controller.HOME_Q, np.array([0.6, 0.0, 0.2]),
                                                        controller.rot_down(0.0))
-        print(f"[expert_policy] loaded {path}; mode: {'oracle' if self.oracle else 'camera' if self.detector else 'hold'}",
-              flush=True)
+        print(f"[expert_policy] loaded {path}; mode: {'oracle' if self.oracle else 'camera'}", flush=True)
 
     def act(self, obs: dict[str, Any]) -> dict[str, Any]:
         with self.lock:  # one episode at a time; requests are sequential in practice
-            if self.oracle is None and self.detector is None:
-                return {"type": "joint_delta", "values": [0.0] * controller.NJ, "gripper": obs["proprio"]["gripper"]}
             ep = self.episode
             if ep is None or ep.id != obs["episode_id"]:
                 if ep is not None:

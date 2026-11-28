@@ -6,6 +6,7 @@ It drives a `World`:
     world.q                  measured joint positions (6,)
     world.gripper            measured gripper opening, 0 closed .. 1 open
     world.scene              SceneState for the current step (true state, or perceived)
+    world.look()             optional refresh of camera observations after a motion phase
     world.step(dq, grip)     send one action; False when the episode is over
 
 The planning is the expert from expert/scripted.py (see expert/README.md for how each grasp works). Needs
@@ -193,7 +194,12 @@ class Expert:
         self.cmd, self.R = self.kin.fk(np.array(self.w.target))
         kinds: list[str] = []
         try:
-            for goal in list(self.sc.goals):
+            scene = self.sc
+            while scene.step < scene.extra.get("retry_until", 0):
+                if not self.w.step(np.zeros(NJ), self.w.gripper):
+                    return kinds
+                scene = self.sc
+            for goal in list(scene.goals):
                 self.name = goal.part
                 done = False
                 for _ in range(2):
@@ -432,6 +438,9 @@ class Expert:
     def _go(self, *args, **kw) -> None:
         if not self.move(*args, **kw):
             raise EpisodeOver
+        look = getattr(self.w, "look", None)
+        if look is not None:
+            look()
 
     def pick_and_place(self, goal, kinds: list[str]) -> bool:
         name = self.name
