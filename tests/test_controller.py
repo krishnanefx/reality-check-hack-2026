@@ -3,8 +3,22 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from policy.controller import DEFAULT_PARAMS, OPEN, EpisodeOver, Expert, NJ, PlanChanged, Stuck, axis_rot
+from policy.controller import CONTROL_DT, DEFAULT_PARAMS, OPEN, EpisodeOver, Expert, Kinematics, NJ, PlanChanged, Stuck, axis_rot
 from policy.scene import Goal, SceneState
+
+
+def test_safe_step_reserves_flange_speed_margin_on_fixture_reorientation():
+    pytest.importorskip("rc_engine")
+    from expert.scripted import arm_model
+
+    model = arm_model()
+    kin = Kinematics(model, model.site("gripperframe").id)
+    q = np.array([-2.761311, -2.746121, -1.699876, -3.267658, 1.351063, 4.715692])
+    dq = np.array([-0.038778, 0.010583, -0.001416, -0.038778, 0.038778, 0.038778])
+    flange = kin.flange_pos(q)
+    assert np.linalg.norm(kin.flange_pos(q + dq) - flange) / CONTROL_DT > 0.44
+    limited = kin.safe_step(q, dq)
+    assert 0.36 < np.linalg.norm(kin.flange_pos(q + limited) - flange) / CONTROL_DT <= 0.38
 
 
 def test_move_stops_when_joint_target_cannot_converge():

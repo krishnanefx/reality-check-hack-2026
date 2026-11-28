@@ -29,7 +29,7 @@ STEP_CLAMP = 0.05            # rad per 50 ms step, the engine's clamp
 # The real arm's safety configuration, enforced as a protective stop by the engine (contestants/SAFETY.md):
 # the flange (tool0) at most 0.6 m/s, J1 within HOME +-90 deg, J3 within [-160, -30] deg. We keep margins:
 # the engine's servo lags the commanded target, so the measured flange speed can briefly exceed ours.
-FLANGE_SPEED_LIMIT = 0.45    # m/s, commanded flange speed we never exceed (stop at 0.6)
+FLANGE_SPEED_LIMIT = 0.38    # m/s, commanded flange speed (stop at 0.6 measured)
 CONTROL_DT = 0.05            # s per control step
 JOINT_MARGIN = math.radians(0.5)  # the joint target never overshoots; far, low reaches need J3 near -30 deg
 # Safety box on every UR joint origin, base frame (SAFETY.md): (axis, bound, +1 lower / -1 upper), shrunk by BOX_MARGIN.
