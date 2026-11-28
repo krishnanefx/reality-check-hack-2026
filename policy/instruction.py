@@ -372,7 +372,7 @@ class _Chunker:
                     elif m[0] == "pose":
                         pr.pose = True
                     elif m[0] == "single":
-                        pr.plural, pr.quant, pr.count = False, "", 0
+                        pr.plural, pr.quant = False, ""
                     elif m[0] == "rest":
                         pr.rest = True
                 mods, quant, count = [], "", 0
@@ -740,9 +740,11 @@ class _Resolver:
                 self.penalty += 0.2
                 self.notes.append(f"no M{pr.msize} {pr.kind}")
                 self.missing_parts = True
-        if self.partial_scene and pr.comp and not multi and not pr.msize and len(c) < (3 if pr.comp == "mid" else 2):
+        size_comparison = pr.comp and not pr.msize and (not multi or pr.count)
+        if (self.partial_scene and (size_comparison or pr.near or pr.side)
+                and len(c) < max(pr.count, 3 if size_comparison and pr.comp == "mid" else 2)):
             self.missing_parts = True
-            self.notes.append(f"too few {pr.kind} candidates for the relative size")
+            self.notes.append(f"too few {pr.kind} candidates for the relative reference")
             return []
         if pr.near and pr.near[1]:
             ref = self.tray_xy if pr.near[1] == "tray" else (0.0, 0.0)

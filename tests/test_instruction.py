@@ -18,10 +18,10 @@ import eval_instruction as E  # noqa: E402
 from policy import instruction as ins  # noqa: E402
 
 
-def _parse(text, codes, **kw):
+def _parse(text, codes, *, partial_scene=False, **kw):
     item = {"parts": [E.CODES[c] for c in codes.split()], "near": kw.get("near")}
     parts, seats = E.synth_scene(item, random.Random(0))
-    return ins.parse(text, parts, seats)
+    return ins.parse(text, parts, seats, partial_scene=partial_scene)
 
 
 def test_public_bolt_and_nut():
@@ -50,6 +50,15 @@ def test_decoys_exclude_goal_parts():
     plan = _parse("Insert the smaller bolt into its matching hole.", "b16 b24")
     ids = [d.part for d in plan.decoys]
     assert "bolt_m24x70" in ids and "bolt_m16x50" not in ids
+
+
+def test_comparison_waits_for_the_explicit_number_of_candidates():
+    text = "Pick the smallest of the three bolts and put it in the tray."
+    incomplete = _parse(text, "b16 b24", partial_scene=True)
+    assert incomplete.missing_parts and not incomplete.goals
+    complete = _parse(text, "b16 b24 b30", partial_scene=True)
+    assert not complete.missing_parts
+    assert [g.part for g in complete.goals] == ["bolt_m16x50"]
 
 
 def test_goal_image_does_not_reference_a_bolt_missing_from_start():

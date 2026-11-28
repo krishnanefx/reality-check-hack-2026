@@ -100,6 +100,14 @@ def test_fit_fixture_requires_separated_keypoints():
 @pytest.mark.parametrize("text,shape,classes,expected", [
     ("Insert the smaller bolt into its matching hole.", "bolt",
      ["bolt_m24x70", "bolt_m16x50"], {"bolt_m16x50"}),
+    ("Insert the bolt nearer the tray into the hole that matches its size.", "bolt",
+     ["bolt_m24x70", "bolt_m16x50"], {"bolt_m16x50"}),
+    ("Insert the bolt farther from the robot into its matching hole.", "bolt",
+     ["bolt_m24x70", "bolt_m16x50"], {"bolt_m16x50"}),
+    ("Insert the leftmost bolt into its matching hole.", "bolt",
+     ["bolt_m24x70", "bolt_m16x50"], {"bolt_m16x50"}),
+    ("Insert the rightmost bolt into its matching hole.", "bolt",
+     ["bolt_m24x70", "bolt_m16x50"], {"bolt_m24x70"}),
     ("Put each nut into its matching pocket.", "nut", ["nut_m30", "nut_m24"], {"nut_m24", "nut_m30"}),
 ])
 def test_scope_discovery_rebinds_before_contact(text, shape, classes, expected):
@@ -116,7 +124,7 @@ def test_scope_discovery_rebinds_before_contact(text, shape, classes, expected):
             for i, cls in enumerate(classes if frame == 1 else classes[:1]):
                 spec = G.KIT[cls]
                 z = spec.lying_radius
-                body = {k: np.array([.49 + .13 * i, -.13, z]) + v for k, v in body_points(spec).items()}
+                body = {k: np.array([.49 + .13 * i, -.13 + .02 * i, z]) + v for k, v in body_points(spec).items()}
                 ds.append(_detect(cam, cls, body, "lying" if shape == "bolt" else "flat"))
             detector.scenes[frame][name] = ds
     start = source.start(_frame(0), text)
