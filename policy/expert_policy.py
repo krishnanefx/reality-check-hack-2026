@@ -80,11 +80,21 @@ class OracleSource:
     def __init__(self, url: str) -> None:
         self.url = url.rstrip("/") + "/state"
 
-    def __call__(self, obs: dict) -> SceneState:
+    def __call__(self, obs: dict, *, stopped: threading.Event, deadline: float) -> SceneState:
         last = None
         for _ in range(50):
-            with urllib.request.urlopen(self.url, timeout=5) as r:
-                d = json.load(r)
+            remaining = deadline - time.monotonic()
+            if stopped.is_set() or remaining <= 0:
+                raise controller.EpisodeOver
+            try:
+                with urllib.request.urlopen(self.url, timeout=remaining) as r:
+                    d = json.load(r)
+            except OSError:
+                if stopped.is_set() or time.monotonic() >= deadline:
+                    raise controller.EpisodeOver from None
+                raise
+            if stopped.is_set() or time.monotonic() >= deadline:
+                raise controller.EpisodeOver
             last = d
             if d["step"] == obs["step"]:
                 return SceneState.from_dict(d["scene"])
@@ -99,11 +109,11 @@ class _PolicyWorld:
     """`controller.Expert`'s world inside the policy: joint state from the observation, commanded target
     tracked from the deltas we send (the engine integrates them the same way), scene from `source`."""
 
-    def __init__(self, model, tip: int, source, first_obs: dict, obs_q, act_q, stopped) -> None:
+    def __init__(self, model, tip: int, source, first: tuple[dict, float], obs_q, act_q, stopped) -> None:
         self.model, self.tip, self.source = model, tip, source
         self.lo, self.hi = model.actuator_ctrlrange[:controller.NJ].T.copy()
-        self.obs = first_obs
-        q = np.array(first_obs["proprio"]["joint_pos"], float)
+        self.obs, self.deadline = first
+        q = np.array(self.obs["proprio"]["joint_pos"], float)
         # The engine starts its target at the home pose; mid-episode, the measured joints are the best guess.
         self.target = (controller.HOME_Q.copy() if np.abs(q - controller.HOME_Q).max() < 0.02 else q)
         self.obs_q, self.act_q, self.stopped = obs_q, act_q, stopped
@@ -123,7 +133,10 @@ class _PolicyWorld:
         if self.stopped.is_set():
             raise controller.EpisodeOver
         if self._scene_step != self.obs["step"]:
-            self._scene = self.source(self.obs)
+            if isinstance(self.source, OracleSource):
+                self._scene = self.source(self.obs, stopped=self.stopped, deadline=self.deadline)
+            else:
+                self._scene = self.source(self.obs)
             self._scene.step = int(self.obs["step"])
             self._scene_step = self.obs["step"]
         return self._scene
@@ -140,25 +153,25 @@ class _PolicyWorld:
         nxt = self.obs_q.get()
         if nxt is _STOP or self.stopped.is_set():
             raise controller.EpisodeOver
-        self.obs = nxt
+        self.obs, self.deadline = nxt
         return True
 
 
 class _ControllerWorker:
-    def __init__(self, model, tip, source, obs: dict, log: _ActLog) -> None:
+    def __init__(self, model, tip, source, obs: dict, deadline: float, log: _ActLog) -> None:
         self.obs_q: queue.Queue = queue.Queue()
         self.act_q: queue.Queue = queue.Queue()
         self.log = log
         self.stopped = threading.Event()
         self.failure = "controller_stopped"
         self.first = True
-        self.thread = threading.Thread(target=self._run, args=(model, tip, source, obs),
+        self.thread = threading.Thread(target=self._run, args=(model, tip, source, (obs, deadline)),
                                        daemon=True, name=f"expert-{obs['episode_id']}")
         self.thread.start()
 
-    def _run(self, model, tip, source, obs: dict) -> None:
+    def _run(self, model, tip, source, first: tuple[dict, float]) -> None:
         try:
-            world = _PolicyWorld(model, tip, source, obs, self.obs_q, self.act_q, self.stopped)
+            world = _PolicyWorld(model, tip, source, first, self.obs_q, self.act_q, self.stopped)
             controller.Expert(world).run()
         except controller.EpisodeOver:
             pass
@@ -172,7 +185,7 @@ class _ControllerWorker:
 
     def next_action(self, obs: dict, deadline: float) -> tuple[np.ndarray, float] | None:
         if not self.first:
-            self.obs_q.put(obs)
+            self.obs_q.put((obs, deadline))
         self.first = False
         return self.act_q.get(timeout=max(0.0, deadline - time.monotonic()))
 
@@ -241,7 +254,8 @@ class ExpertPolicy(Policy):
                 worker = self.worker = None
             try:
                 if worker is None:
-                    worker = self.worker = _ControllerWorker(self.model, self.tip, self.source, obs, self.log)
+                    worker = self.worker = _ControllerWorker(self.model, self.tip, self.source,
+                                                             obs, deadline, self.log)
                 result = worker.next_action(obs, deadline)
                 if time.monotonic() < deadline:
                     if result is not None:

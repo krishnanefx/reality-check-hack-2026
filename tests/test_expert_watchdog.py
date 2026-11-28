@@ -1,4 +1,5 @@
 """Exercise the expert's real request/worker handoff without weights or a simulator."""
+import io
 import json
 import queue
 import sys
@@ -164,6 +165,64 @@ def test_http_watchdog_ignores_late_worker_and_resumes_next_episode(monkeypatch,
     assert "episode=b step=1 status=ok" in logs
 
 
+def test_oracle_caps_each_fetch_by_time_left(monkeypatch):
+    clock = SimpleNamespace(now=0.0)
+    timeouts = []
+
+    def stale_response(_url, timeout):
+        timeouts.append(timeout)
+        clock.now += 0.04
+        return io.StringIO('{"step": 0}')
+
+    monkeypatch.setattr(policy, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(policy.urllib.request, "urlopen", stale_response)
+    oracle = policy.OracleSource("http://127.0.0.1:8091")
+    with pytest.raises(policy.controller.EpisodeOver):
+        oracle(observation(1), stopped=threading.Event(), deadline=0.1)
+    assert timeouts == pytest.approx([0.1, 0.06, 0.02])
+
+
+def test_timed_out_oracle_stops_retrying_and_next_episode_can_move(monkeypatch, expert):
+    release = threading.Event()
+    timeouts = []
+
+    def read_oracle(_url, timeout):
+        timeouts.append(timeout)
+        if len(timeouts) == 1:
+            release.wait(3)
+            return io.StringIO('{"step": 0, "scene": {}}')
+        return io.StringIO('{"step": 1, "scene": {}}')
+
+    class ReadScene:
+        def __init__(self, world):
+            self.world = world
+
+        def run(self):
+            # The first step doesn't need vision; use the deadline for the second step's scene read.
+            if self.world.obs["step"] == 0:
+                self.world.step(np.full(6, 0.02), 0.5)
+            self.world.scene
+            self.world.step(np.full(6, 0.04), 0.5)
+
+    monkeypatch.setattr(policy, "ACTION_TIMEOUT_S", 0.25)
+    monkeypatch.setattr(policy.controller, "Expert", ReadScene)
+    monkeypatch.setattr(policy.urllib.request, "urlopen", read_oracle)
+    monkeypatch.setattr(policy, "SceneState", SimpleNamespace(from_dict=lambda _scene: SimpleNamespace()))
+    expert.source = policy.OracleSource("http://127.0.0.1:8091")
+    try:
+        assert expert.act(observation(0)) == joint_action(0.02, 0.5)
+        assert expert.act(observation(1)) == joint_action(0.0, 0.5)
+        stalled = expert.worker
+        assert len(timeouts) == 1 and 0 < timeouts[0] <= 0.25
+        release.set()
+        stalled.thread.join(1)
+        assert not stalled.thread.is_alive() and len(timeouts) == 1
+        assert expert.act(observation(1, "b")) == joint_action(0.04, 0.5)
+        assert len(timeouts) == 2 and 0 < timeouts[1] <= 0.25
+    finally:
+        release.set()
+
+
 def test_act_budget_counts_retries_not_idle_and_resets(monkeypatch, expert, capsys):
     clock = SimpleNamespace(now=0.0)
 
@@ -214,11 +273,16 @@ def test_act_returns_even_if_timing_sink_is_blocked_and_queue_is_full(monkeypatc
     writing = threading.Event()
     release = threading.Event()
     replied = threading.Event()
+    drained = threading.Event()
     actions = []
+    records = []
 
-    def blocked_write(_record):
+    def blocked_write(record):
         writing.set()
         release.wait(3)
+        records.append(record)
+        if len(records) == 3:
+            drained.set()
 
     def fail(_world):
         raise RuntimeError("controller failed to initialize")
@@ -245,3 +309,4 @@ def test_act_returns_even_if_timing_sink_is_blocked_and_queue_is_full(monkeypatc
         release.set()
         if thread.ident is not None:
             thread.join(1)
+    assert drained.wait(1)
