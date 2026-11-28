@@ -1,0 +1,55 @@
+{
+ "note": "Nominal (calibrated) side-camera poses of the real cell, world frame = simulator world (table top z=0, robot base at z=BASE_Z). From rc_engine.cell.side_cameras(); each episode jitters them. MuJoCo convention: xyaxes = camera x (right) and y (up) axes; it looks along -z.",
+ "base_z": 0.187,
+ "home_q": [
+  -2.932028,
+  -1.278959,
+  -2.076159,
+  -1.365526,
+  1.570474,
+  0.615173307
+ ],
+ "fixture_nominal": {
+  "x": 0.594,
+  "y": 0.009,
+  "yaw_deg": -90.0
+ },
+ "cameras": {
+  "left": {
+   "pos": [
+    1.0258,
+    0.3027,
+    0.1913
+   ],
+   "xyaxes": [
+    -0.57209,
+    0.82018,
+    -0.00376,
+    -0.09034,
+    -0.05846,
+    0.99419
+   ],
+   "fovy": 54.9
+  },
+  "right": {
+   "pos": [
+    1.1212,
+    -0.1976,
+    0.5601
+   ],
+   "xyaxes": [
+    0.43279,
+    0.90074,
+    -0.03695,
+    -0.59615,
+    0.3167,
+    0.73777
+   ],
+   "fovy": 54.9
+  }
+ },
+ "wrist": {
+  "fovy": 61.1,
+  "note": "on the arm; its pose comes from FK on arm.mjb (camera \"wrist\")"
+ }
+}
