@@ -1,0 +1,30 @@
+# FRESH phrasings written AFTER the patches in docs/stanley_parser_fixes.diff were tuned, to check they generalise. Same format as paraphrases_dev.txt.
+b30 | b30>tray | - | - | Take the bolt away and deposit it in the tray, leaving everything else alone.
+b24 b30 | b24>tray | - | - | Put the shorter bolt in the tray and do not move the longer bolt.
+b16 b24 | b24>bore_m24 | - | - | Insert the larger bolt into its hole. The smaller bolt stays where it is.
+n24 n36 | n24>hex_m24 | - | - | Seat the smaller nut in its pocket, but leave the larger nut untouched.
+b16 b24 b30 | b16>tray b24>tray b30>tray | - | - | Put every bolt in the tray.
+n24 n30 n36 | n24>hex_m24 n30>hex_m30 n36>hex_m36 | - | - | Fit the nuts into the pockets that suit them.
+b16 b24 b30 | b16>bore_m16 b30>bore_m30 | - | - | Put the smallest and the largest bolts in their matching holes.
+b16 b24 b30 | b16>bore_m16 b24>bore_m24 b30>bore_m30 | - | - | Insert the M16, M24 and M30 bolts into the holes that suit them.
+n24 n30 n36 | n30>hex_m30 | - | - | Press the nut marked M30 into its pocket.
+b16 b24 b30 | b24>bore_m24 | - | - | Put the M24x70 bolt into the hole that fits it.
+b24 b30 | b24>tray | - | - | Place the small bolt in the tray.
+b24 b30 | b30>tray | - | - | Place the big bolt in the tray.
+n24 n30 | n30>hex_m30 | - | - | Insert the larger hex nut in its pocket.
+b16 b24 | b16>tray | tray=b16 | - | Drop the bolt that is closer to the tray into the tray.
+b16 b24 | b24>tray | tray=b16 | - | Put the bolt farther away from the tray in the tray.
+b24 b30 | b24>bore_m24 | tray=b24 | - | Insert the bolt nearest the tray into its matching hole.
+b16 n30 | b16>bore_m16 n30>hex_m30 | - | o | Put the nut in its pocket once the bolt is in its hole.
+b16 n30 | b16>bore_m16 n30>hex_m30 | - | o | Before seating the nut, put the bolt in its hole.
+b24 b30 | b30>bore_m30 b24>bore_m24 | - | o | Larger bolt first, then the smaller bolt, each into its hole.
+b16 n24 | n24>hex_m24 b16>bore_m16 | - | o | The nut goes in its pocket, followed by the bolt in its hole.
+b30 w33 | w33>bore_m30 b30>bore_m30@w33 | - | o | Lay the washer over the hole, then pass the bolt through it.
+b30 w33 | w33>bore_m30 b30>bore_m30@w33 | - | o | Put the washer over the M30 hole and the bolt through the washer.
+b30 w33 | w33>^b30 | - | - | Drop the washer over the bolt.
+b24 b30 w33 | w33>^b30 | - | - | Lower the washer onto the larger bolt.
+b24 b30 | b24>tray:standing b30>tray | - | - | Put the shorter bolt upright in the tray and the longer bolt in the tray.
+b30 | b30>tray:standing | - | - | Invert the bolt in the tray.
+b30 w33 | b30>tray:standing w33>^b30 | - | o | Stand the bolt on its head in the tray, then slide the washer over it.
+n24 n30 n36 | n24>tray n30>tray n36>tray | - | - | Put all the nuts into the tray.
+b24 b30 n36 | b24>tray b30>tray n36>tray | - | - | Put the nut and both bolts in the tray.

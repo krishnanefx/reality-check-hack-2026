@@ -1,0 +1,693 @@
+set                  items        Stanley           ours
+dev                    122  109   89.3%    122  100.0%
+heldout                113   85   75.2%    112   99.1%
+blind2                 103   86   83.5%    103  100.0%
+blind3                 113   91   80.5%    112   99.1%
+review150_dev           91   61   67.0%     91  100.0%
+review150_heldout       91   65   71.4%     86   94.5%
+ALL                    633  497   78.5%    626   98.9%
+empty 40; partial 30; silent 66; 
+(of silent: wrong order only 9 )
+questionable labels (robot-relative / out-of-pool words): 78 items, his wrong 38; excluding them: his 457/555, ours 548/555
+silent errors excluding questionable labels: 39
+both wrong: 5 ; ours wrong, his right: 2
+[dev] EMPTY ours=ok
+  Put the small bolt in the tray.
+  parts ['bolt_m16x50']
+  want [['bolt_m16x50', 'tray', '', '']]
+  got  [] 
+[dev] SILENT ours=ok
+  Insert the bolt nearer the robot into its matching hole, then seat the nut in its matching hex pocket.
+  parts ['bolt_m24x70', 'bolt_m16x50', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', ''], ['nut_m30', 'hex_m30', '', '']] 
+[dev] SILENT ours=ok
+  Insert the bolt nearer the robot into its matching hole, then seat the nut in its matching hex pocket.
+  parts ['bolt_m24x70', 'bolt_m16x50', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', ''], ['nut_m30', 'hex_m30', '', '']] 
+[dev] SILENT ours=ok
+  Insert the bolt nearer the robot into its matching hole, then seat the nut in its matching hex pocket.
+  parts ['bolt_m24x70', 'bolt_m16x50', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', ''], ['nut_m30', 'hex_m30', '', '']] 
+[dev] SILENT ours=ok
+  Put the bolt that is nearest the robot in its matching hole.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m16x50', 'bore_m16', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', '']] 
+[dev] SILENT ours=ok
+  Put the bolt that is nearest the robot in its matching hole.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m16x50', 'bore_m16', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', '']] 
+[dev] SILENT ours=ok
+  Put the bolt that is nearest the robot in its matching hole.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m16x50', 'bore_m16', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', '']] 
+[dev] SILENT ours=ok
+  Put the nut labelled M30 in its matching pocket.
+  parts ['nut_m24', 'nut_m30', 'nut_m36']
+  want [['nut_m30', 'hex_m30', '', '']]
+  got  [['nut_m36', 'hex_m36', '', '']] 
+[dev] PARTIAL ours=ok
+  Put all the nuts in their matching hex pockets.
+  parts ['nut_m24', 'nut_m30', 'nut_m36']
+  want [['nut_m24', 'hex_m24', '', ''], ['nut_m30', 'hex_m30', '', ''], ['nut_m36', 'hex_m36', '', '']]
+  got  [['nut_m30', 'hex_m30', '', ''], ['nut_m36', 'hex_m36', '', '']] 
+[dev] EMPTY ours=ok
+  Put both bolts and the nut in their matching places.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'nut_m24']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['bolt_m24x70', 'bore_m24', '', ''], ['nut_m24', 'hex_m24', '', '']]
+  got  [] 
+[dev] EMPTY ours=ok
+  Place both parts in the tray.
+  parts ['nut_m36', 'washer_m33']
+  want [['nut_m36', 'tray', '', ''], ['washer_m33', 'tray', '', '']]
+  got  [] 
+[dev] EMPTY ours=ok
+  Put everything in the tray.
+  parts ['nut_m24', 'washer_m33', 'bolt_m16x50']
+  want [['nut_m24', 'tray', '', ''], ['washer_m33', 'tray', '', ''], ['bolt_m16x50', 'tray', '', '']]
+  got  [] 
+[dev] PARTIAL ours=ok
+  Move all the nuts to the tray.
+  parts ['nut_m24', 'nut_m30', 'nut_m36']
+  want [['nut_m24', 'tray', '', ''], ['nut_m30', 'tray', '', ''], ['nut_m36', 'tray', '', '']]
+  got  [['nut_m30', 'tray', '', ''], ['nut_m36', 'tray', '', '']] 
+[heldout] EMPTY ours=ok
+  Could you carry the bolt across and leave it in the tray?
+  parts ['bolt_m30x100']
+  want [['bolt_m30x100', 'tray', '', '']]
+  got  [] 
+[heldout] EMPTY ours=ok
+  Put the lesser bolt in the tray.
+  parts ['bolt_m30x100', 'bolt_m16x50']
+  want [['bolt_m16x50', 'tray', '', '']]
+  got  [] 
+[heldout] EMPTY ours=ok
+  Could you carry the washer across and leave it in the tray?
+  parts ['washer_m33']
+  want [['washer_m33', 'tray', '', '']]
+  got  [] 
+[heldout] SILENT ours=ok
+  Place the bolt nearest to the robot in the tray.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m16x50', 'tray', '', '']]
+  got  [['bolt_m24x70', 'tray', '', '']] 
+[heldout] SILENT ours=ok
+  Place the bolt nearest to the robot in the tray.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m16x50', 'tray', '', '']]
+  got  [['bolt_m24x70', 'tray', '', '']] 
+[heldout] SILENT ours=ok
+  Place the bolt nearest to the robot in the tray.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m16x50', 'tray', '', '']]
+  got  [['bolt_m24x70', 'tray', '', '']] 
+[heldout] EMPTY ours=ok
+  Nut into its pocket, smaller bolt into its hole.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [] 
+[heldout] SILENT ours=ok
+  Insert the bolt with the smaller size into the matching hole, and seat the nut in the matching hex pocket.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', ''], ['nut_m30', 'hex_m30', '', '']] 
+[heldout] SILENT ours=ok
+  Seat the nut in its matching hex pocket and insert the bolt that sits nearer the tray into its matching hole.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [['nut_m30', 'hex_m30', '', ''], ['bolt_m24x70', 'bore_m24', '', '']] 
+[heldout] SILENT ours=ok
+  Seat the nut in its matching hex pocket and insert the bolt that sits nearer the tray into its matching hole.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [['nut_m30', 'hex_m30', '', ''], ['bolt_m24x70', 'bore_m24', '', '']] 
+[heldout] SILENT ours=ok
+  Seat the nut in its matching hex pocket and insert the bolt that sits nearer the tray into its matching hole.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [['nut_m30', 'hex_m30', '', ''], ['bolt_m24x70', 'bore_m24', '', '']] 
+[heldout] EMPTY ours=ok
+  Insert the M24x70 bolt into its hole.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m24x70', 'bore_m24', '', '']]
+  got  [] 
+[heldout] SILENT ours=ok
+  Seat the bolt nearer the robot in the hole that matches its size.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m16x50', 'bore_m16', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', '']] 
+[heldout] SILENT ours=ok
+  Seat the bolt nearer the robot in the hole that matches its size.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m16x50', 'bore_m16', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', '']] 
+[heldout] SILENT ours=ok
+  Seat the bolt nearer the robot in the hole that matches its size.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m16x50', 'bore_m16', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', '']] 
+[heldout] EMPTY ours=ok
+  Insert the medium sized bolt into its matching hole.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m24x70', 'bore_m24', '', '']]
+  got  [] 
+[heldout] SILENT ours=ok
+  Put the largest of the nuts in the hex pocket that matches its size.
+  parts ['nut_m24', 'nut_m30', 'nut_m36']
+  want [['nut_m36', 'hex_m36', '', '']]
+  got  [['nut_m30', 'hex_m30', '', ''], ['nut_m36', 'hex_m36', '', '']] 
+[heldout] PARTIAL ours=ok
+  Put each of the nuts into the hex pocket that fits it.
+  parts ['nut_m24', 'nut_m30', 'nut_m36']
+  want [['nut_m24', 'hex_m24', '', ''], ['nut_m30', 'hex_m30', '', ''], ['nut_m36', 'hex_m36', '', '']]
+  got  [['nut_m30', 'hex_m30', '', ''], ['nut_m36', 'hex_m36', '', '']] 
+[heldout] PARTIAL ours=ok
+  Seat the nuts in their matching hex pockets.
+  parts ['nut_m24', 'nut_m30', 'nut_m36']
+  want [['nut_m24', 'hex_m24', '', ''], ['nut_m30', 'hex_m30', '', ''], ['nut_m36', 'hex_m36', '', '']]
+  got  [['nut_m30', 'hex_m30', '', ''], ['nut_m36', 'hex_m36', '', '']] 
+[heldout] PARTIAL ours=ok
+  All of the nuts need to go into their own hex pockets.
+  parts ['nut_m24', 'nut_m30', 'nut_m36']
+  want [['nut_m24', 'hex_m24', '', ''], ['nut_m30', 'hex_m30', '', ''], ['nut_m36', 'hex_m36', '', '']]
+  got  [['nut_m30', 'hex_m30', '', ''], ['nut_m36', 'hex_m36', '', '']] 
+[heldout] PARTIAL ours=WRONG
+  Seat the smallest nut first, then the next nut, then the largest nut, each in its pocket.
+  parts ['nut_m24', 'nut_m30', 'nut_m36']
+  want [['nut_m24', 'hex_m24', '', ''], ['nut_m30', 'hex_m30', '', ''], ['nut_m36', 'hex_m36', '', '']]
+  got  [['nut_m24', 'hex_m24', '', ''], ['nut_m36', 'hex_m36', '', '']] 
+[heldout] PARTIAL ours=ok
+  Smaller bolt first and the larger bolt second, each into its matching hole.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['bolt_m24x70', 'bore_m24', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', '']] 
+[heldout] EMPTY ours=ok
+  Put the bolts and the nut where they fit.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'nut_m24']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['bolt_m24x70', 'bore_m24', '', ''], ['nut_m24', 'hex_m24', '', '']]
+  got  [] 
+[heldout] SILENT ours=ok
+  Upend the bolt in the tray.
+  parts ['bolt_m30x100']
+  want [['bolt_m30x100', 'tray', '', 'standing']]
+  got  [['bolt_m30x100', 'tray', '', '']] 
+[heldout] EMPTY ours=ok
+  Hang the washer on the bolt.
+  parts ['bolt_m30x100', 'washer_m33']
+  want [['washer_m33', '', 'bolt_m30x100', '']]
+  got  [] 
+[heldout] EMPTY ours=ok
+  Tray both parts.
+  parts ['nut_m36', 'washer_m33']
+  want [['nut_m36', 'tray', '', ''], ['washer_m33', 'tray', '', '']]
+  got  [] 
+[heldout] EMPTY ours=ok
+  Everything on the table goes into the tray.
+  parts ['nut_m24', 'washer_m33', 'bolt_m16x50']
+  want [['nut_m24', 'tray', '', ''], ['washer_m33', 'tray', '', ''], ['bolt_m16x50', 'tray', '', '']]
+  got  [] 
+[heldout] PARTIAL ours=ok
+  Put all the bolts in the tray.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m16x50', 'tray', '', ''], ['bolt_m24x70', 'tray', '', ''], ['bolt_m30x100', 'tray', '', '']]
+  got  [['bolt_m24x70', 'tray', '', ''], ['bolt_m30x100', 'tray', '', '']] 
+[blind2] SILENT ours=ok
+  Put the bolt that is nearest the tray in the tray.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m16x50', 'tray', '', '']]
+  got  [['bolt_m24x70', 'tray', '', '']] 
+[blind2] SILENT ours=ok
+  Put the bolt that is nearest the tray in the tray.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m16x50', 'tray', '', '']]
+  got  [['bolt_m24x70', 'tray', '', '']] 
+[blind2] SILENT ours=ok
+  Put the bolt that is nearest the tray in the tray.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m16x50', 'tray', '', '']]
+  got  [['bolt_m24x70', 'tray', '', '']] 
+[blind2] EMPTY ours=ok
+  Put the smaller bolt where it fits and the nut where it fits.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [] 
+[blind2] SILENT (order) ours=ok
+  Put the nut in its matching hex pocket after you put the smaller bolt in its matching hole.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [['nut_m30', 'hex_m30', '', ''], ['bolt_m16x50', 'bore_m16', '', '']] 
+[blind2] SILENT ours=ok
+  Put the bolt closest to the robot into its matching hole and the nut into its matching hex pocket.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', ''], ['nut_m30', 'hex_m30', '', '']] 
+[blind2] SILENT ours=ok
+  Put the bolt closest to the robot into its matching hole and the nut into its matching hex pocket.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', ''], ['nut_m30', 'hex_m30', '', '']] 
+[blind2] SILENT ours=ok
+  Put the bolt closest to the robot into its matching hole and the nut into its matching hex pocket.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', ''], ['nut_m30', 'hex_m30', '', '']] 
+[blind2] PARTIAL ours=ok
+  Put the nuts into the pockets that match them.
+  parts ['nut_m24', 'nut_m30', 'nut_m36']
+  want [['nut_m24', 'hex_m24', '', ''], ['nut_m30', 'hex_m30', '', ''], ['nut_m36', 'hex_m36', '', '']]
+  got  [['nut_m30', 'hex_m30', '', ''], ['nut_m36', 'hex_m36', '', '']] 
+[blind2] PARTIAL ours=ok
+  Insert all of the nuts into their hex pockets.
+  parts ['nut_m24', 'nut_m30', 'nut_m36']
+  want [['nut_m24', 'hex_m24', '', ''], ['nut_m30', 'hex_m30', '', ''], ['nut_m36', 'hex_m36', '', '']]
+  got  [['nut_m30', 'hex_m30', '', ''], ['nut_m36', 'hex_m36', '', '']] 
+[blind2] PARTIAL ours=ok
+  All the bolts go into their matching holes.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['bolt_m24x70', 'bore_m24', '', ''], ['bolt_m30x100', 'bore_m30', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', ''], ['bolt_m30x100', 'bore_m30', '', '']] 
+[blind2] PARTIAL ours=ok
+  Larger bolt first, then the smaller one, each into its matching hole.
+  parts ['bolt_m16x50', 'bolt_m30x100']
+  want [['bolt_m30x100', 'bore_m30', '', ''], ['bolt_m16x50', 'bore_m16', '', '']]
+  got  [['bolt_m16x50', 'bore_m16', '', '']] 
+[blind2] PARTIAL ours=ok
+  Larger bolt in its hole, then smaller bolt in its hole, then the nut in its pocket.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'nut_m24']
+  want [['bolt_m24x70', 'bore_m24', '', ''], ['bolt_m16x50', 'bore_m16', '', ''], ['nut_m24', 'hex_m24', '', '']]
+  got  [['nut_m24', 'hex_m24', '', '']] 
+[blind2] EMPTY ours=ok
+  Lay the washer over the 35 mm hole.
+  parts ['washer_m33']
+  want [['washer_m33', 'bore_m30', '', '']]
+  got  [] 
+[blind2] EMPTY ours=ok
+  Slide the washer down the bolt.
+  parts ['bolt_m30x100', 'washer_m33']
+  want [['washer_m33', '', 'bolt_m30x100', '']]
+  got  [] 
+[blind2] EMPTY ours=ok
+  Put the two parts in the tray.
+  parts ['nut_m36', 'washer_m33']
+  want [['nut_m36', 'tray', '', ''], ['washer_m33', 'tray', '', '']]
+  got  [] 
+[blind2] EMPTY ours=ok
+  Put all the parts in the tray.
+  parts ['nut_m24', 'bolt_m16x50', 'washer_m33']
+  want [['nut_m24', 'tray', '', ''], ['bolt_m16x50', 'tray', '', ''], ['washer_m33', 'tray', '', '']]
+  got  [] 
+[blind3] PARTIAL ours=ok
+  Put all the bolts in the tray.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m16x50', 'tray', '', ''], ['bolt_m24x70', 'tray', '', ''], ['bolt_m30x100', 'tray', '', '']]
+  got  [['bolt_m24x70', 'tray', '', ''], ['bolt_m30x100', 'tray', '', '']] 
+[blind3] EMPTY ours=ok
+  Insert the M24x70 bolt into the 28 mm hole.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m24x70', 'bore_m24', '', '']]
+  got  [] 
+[blind3] SILENT ours=ok
+  Put the bolt closest to the robot into the hole that matches its size.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m16x50', 'bore_m16', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', '']] 
+[blind3] SILENT ours=ok
+  Put the bolt closest to the robot into the hole that matches its size.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m16x50', 'bore_m16', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', '']] 
+[blind3] SILENT ours=ok
+  Put the bolt closest to the robot into the hole that matches its size.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m16x50', 'bore_m16', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', '']] 
+[blind3] SILENT ours=ok
+  Press the nut nearest the robot into its matching hex pocket.
+  parts ['nut_m30', 'nut_m36']
+  want [['nut_m30', 'hex_m30', '', '']]
+  got  [['nut_m36', 'hex_m36', '', '']] 
+[blind3] SILENT ours=ok
+  Press the nut nearest the robot into its matching hex pocket.
+  parts ['nut_m30', 'nut_m36']
+  want [['nut_m30', 'hex_m30', '', '']]
+  got  [['nut_m36', 'hex_m36', '', '']] 
+[blind3] SILENT ours=ok
+  Press the nut nearest the robot into its matching hex pocket.
+  parts ['nut_m30', 'nut_m36']
+  want [['nut_m30', 'hex_m30', '', '']]
+  got  [['nut_m36', 'hex_m36', '', '']] 
+[blind3] EMPTY ours=ok
+  Put the M33 washer on the M30 hole and then insert the M30x100 bolt through the washer.
+  parts ['bolt_m24x70', 'bolt_m30x100', 'washer_m33']
+  want [['washer_m33', 'bore_m30', '', ''], ['bolt_m30x100', 'bore_m30', 'washer_m33', '']]
+  got  [] 
+[blind3] SILENT ours=ok
+  After standing the bolt on its head in the tray, put the washer on it.
+  parts ['bolt_m30x100', 'washer_m33']
+  want [['bolt_m30x100', 'tray', '', 'standing'], ['washer_m33', '', 'bolt_m30x100', '']]
+  got  [['bolt_m30x100', 'tray', '', 'standing'], ['washer_m33', 'tray', '', '']] 
+[blind3] PARTIAL ours=ok
+  Put the three bolts in their holes, smallest first, then the nut.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'bolt_m30x100', 'nut_m24']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['bolt_m24x70', 'bore_m24', '', ''], ['bolt_m30x100', 'bore_m30', '', ''], ['nut_m24', 'hex_m24', '', '']]
+  got  [['bolt_m16x50', 'bore_m16', '', ''], ['bolt_m24x70', 'bore_m24', '', ''], ['bolt_m30x100', 'bore_m30', '', '']] 
+[blind3] EMPTY ours=WRONG
+  Do the bolts first, from smallest to largest, then the nuts in the same order, each into its own matching seat.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'bolt_m30x100', 'nut_m24', 'nut_m30', 'nut_m36']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['bolt_m24x70', 'bore_m24', '', ''], ['bolt_m30x100', 'bore_m30', '', ''], ['nut_m24', 'hex_m24', '', ''], ['nut_m30', 'hex_m30', '', ''], ['nut_m36', 'hex_m36', '', '']]
+  got  [] 
+[blind3] PARTIAL ours=ok
+  Push the smallest bolt into its bore, and press the bigger nut into its hex socket.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'nut_m24', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [['bolt_m16x50', 'bore_m16', '', '']] 
+[blind3] SILENT ours=ok
+  Rest the washer on the hole sized for the M30 bolt.
+  parts ['bolt_m30x100', 'washer_m33']
+  want [['washer_m33', 'bore_m30', '', '']]
+  got  [['bolt_m30x100', 'bore_m30', '', '']] 
+[blind3] PARTIAL ours=ok
+  Stand the bolt on its head in the tray, put the washer on it, then seat the nut in its pocket.
+  parts ['bolt_m24x70', 'washer_m33', 'nut_m30']
+  want [['bolt_m24x70', 'tray', '', 'standing'], ['washer_m33', '', 'bolt_m24x70', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [['bolt_m24x70', 'tray', '', 'standing'], ['nut_m30', 'hex_m30', '', '']] 
+[blind3] SILENT ours=ok
+  Slide the washer over the bolt nearer the tray.
+  parts ['bolt_m24x70', 'bolt_m30x100', 'washer_m33']
+  want [['washer_m33', '', 'bolt_m24x70', '']]
+  got  [['washer_m33', 'tray', '', '']] 
+[blind3] SILENT ours=ok
+  Slide the washer over the bolt nearer the tray.
+  parts ['bolt_m24x70', 'bolt_m30x100', 'washer_m33']
+  want [['washer_m33', '', 'bolt_m24x70', '']]
+  got  [['washer_m33', 'tray', '', '']] 
+[blind3] SILENT ours=ok
+  Slide the washer over the bolt nearer the tray.
+  parts ['bolt_m24x70', 'bolt_m30x100', 'washer_m33']
+  want [['washer_m33', '', 'bolt_m24x70', '']]
+  got  [['washer_m33', 'tray', '', '']] 
+[blind3] SILENT ours=ok
+  Insert the shortest and the longest bolts in the holes that match them.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['bolt_m30x100', 'bore_m30', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', ''], ['bolt_m30x100', 'bore_m30', '', '']] 
+[blind3] EMPTY ours=ok
+  Seat the smallest and largest nuts in their matching pockets.
+  parts ['nut_m24', 'nut_m30', 'nut_m36']
+  want [['nut_m24', 'hex_m24', '', ''], ['nut_m36', 'hex_m36', '', '']]
+  got  [] 
+[blind3] PARTIAL ours=ok
+  Insert the longest bolt into its hole, then seat the biggest nut in its pocket, and finally insert the M24 bolt.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'bolt_m30x100', 'nut_m24', 'nut_m30', 'nut_m36']
+  want [['bolt_m30x100', 'bore_m30', '', ''], ['nut_m36', 'hex_m36', '', ''], ['bolt_m24x70', 'bore_m24', '', '']]
+  got  [['bolt_m30x100', 'bore_m30', '', ''], ['nut_m36', 'hex_m36', '', '']] 
+[blind3] PARTIAL ours=ok
+  Move the bolts to the tray one at a time, shortest first and longest last.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m16x50', 'tray', '', ''], ['bolt_m24x70', 'tray', '', ''], ['bolt_m30x100', 'tray', '', '']]
+  got  [['bolt_m24x70', 'tray', '', ''], ['bolt_m30x100', 'tray', '', '']] 
+[review150_dev] EMPTY ours=ok
+  Move the M30x100 bolt to the tray.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m30x100', 'tray', '', '']]
+  got  [] 
+[review150_dev] EMPTY ours=ok
+  Insert the M16x50 bolt in its matching hole.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m16x50', 'bore_m16', '', '']]
+  got  [] 
+[review150_dev] SILENT ours=ok
+  Push the bolt marked M24 into the hole that fits it.
+  parts ['bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m24x70', 'bore_m24', '', '']]
+  got  [['bolt_m30x100', 'bore_m30', '', '']] 
+[review150_dev] EMPTY ours=ok
+  Lay the M33 washer over the M30 hole.
+  parts ['bolt_m30x100', 'washer_m33']
+  want [['washer_m33', 'bore_m30', '', '']]
+  got  [] 
+[review150_dev] SILENT ours=ok
+  Fit the nut sized M30 into the hex pocket that matches.
+  parts ['nut_m30', 'nut_m36']
+  want [['nut_m30', 'hex_m30', '', '']]
+  got  [['nut_m36', 'hex_m36', '', '']] 
+[review150_dev] PARTIAL ours=ok
+  Seat the smaller nut and put the shorter bolt in its hole.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'nut_m24', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['nut_m24', 'hex_m24', '', '']]
+  got  [['bolt_m16x50', 'bore_m16', '', '']] 
+[review150_dev] SILENT ours=ok
+  Insert the bolt farther from the tray into its matching hole.
+  parts ['bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m24x70', 'bore_m24', '', '']]
+  got  [['bolt_m30x100', 'bore_m30', '', '']] 
+[review150_dev] SILENT ours=ok
+  Insert the bolt farther from the tray into its matching hole.
+  parts ['bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m24x70', 'bore_m24', '', '']]
+  got  [['bolt_m30x100', 'bore_m30', '', '']] 
+[review150_dev] SILENT ours=ok
+  Insert the bolt farther from the tray into its matching hole.
+  parts ['bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m24x70', 'bore_m24', '', '']]
+  got  [['bolt_m30x100', 'bore_m30', '', '']] 
+[review150_dev] SILENT (order) ours=ok
+  Seat the nut in its hex pocket after inserting the bolt in its hole.
+  parts ['bolt_m16x50', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [['nut_m30', 'hex_m30', '', ''], ['bolt_m16x50', 'bore_m16', '', '']] 
+[review150_dev] SILENT (order) ours=ok
+  Finally, seat the nut in its pocket; start with the bolt in its hole.
+  parts ['bolt_m16x50', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [['nut_m30', 'hex_m30', '', ''], ['bolt_m16x50', 'bore_m16', '', '']] 
+[review150_dev] SILENT (order) ours=ok
+  Fit all three bolts into their holes, the largest first and the smallest last.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m30x100', 'bore_m30', '', ''], ['bolt_m24x70', 'bore_m24', '', ''], ['bolt_m16x50', 'bore_m16', '', '']]
+  got  [['bolt_m16x50', 'bore_m16', '', ''], ['bolt_m24x70', 'bore_m24', '', ''], ['bolt_m30x100', 'bore_m30', '', '']] 
+[review150_dev] EMPTY ours=ok
+  Seat the large nut in its pocket, followed by the small nut in its pocket.
+  parts ['nut_m24', 'nut_m36']
+  want [['nut_m36', 'hex_m36', '', ''], ['nut_m24', 'hex_m24', '', '']]
+  got  [] 
+[review150_dev] PARTIAL ours=ok
+  Seat all the nuts in their matching pockets.
+  parts ['nut_m24', 'nut_m30', 'nut_m36']
+  want [['nut_m24', 'hex_m24', '', ''], ['nut_m30', 'hex_m30', '', ''], ['nut_m36', 'hex_m36', '', '']]
+  got  [['nut_m30', 'hex_m30', '', ''], ['nut_m36', 'hex_m36', '', '']] 
+[review150_dev] EMPTY ours=ok
+  Put the bolts and the nuts each in the place that matches its size.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'nut_m24', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['bolt_m24x70', 'bore_m24', '', ''], ['nut_m24', 'hex_m24', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [] 
+[review150_dev] PARTIAL ours=ok
+  Place the washer over the M30 hole and then insert the M30 bolt through it.
+  parts ['bolt_m30x100', 'washer_m33']
+  want [['washer_m33', 'bore_m30', '', ''], ['bolt_m30x100', 'bore_m30', 'washer_m33', '']]
+  got  [['bolt_m30x100', 'bore_m30', 'washer_m33', '']] 
+[review150_dev] PARTIAL ours=ok
+  With the washer over the hole, thread the bolt through it.
+  parts ['bolt_m30x100', 'washer_m33']
+  want [['washer_m33', 'bore_m30', '', ''], ['bolt_m30x100', 'bore_m30', 'washer_m33', '']]
+  got  [['bolt_m30x100', 'bore_m30', 'washer_m33', '']] 
+[review150_dev] EMPTY ours=ok
+  Put the washer on the bolt.
+  parts ['bolt_m30x100', 'washer_m33']
+  want [['washer_m33', '', 'bolt_m30x100', '']]
+  got  [] 
+[review150_dev] PARTIAL ours=ok
+  Put the washer on the hole. Put the bolt in the hole through the washer.
+  parts ['bolt_m30x100', 'washer_m33']
+  want [['washer_m33', 'bore_m30', '', ''], ['bolt_m30x100', 'bore_m30', 'washer_m33', '']]
+  got  [['bolt_m30x100', 'bore_m30', 'washer_m33', '']] 
+[review150_dev] EMPTY ours=ok
+  Lay the washer flat over the hole.
+  parts ['washer_m33']
+  want [['washer_m33', 'bore_m30', '', '']]
+  got  [] 
+[review150_dev] EMPTY ours=ok
+  Slide the washer onto the larger bolt.
+  parts ['bolt_m24x70', 'bolt_m30x100', 'washer_m33']
+  want [['washer_m33', '', 'bolt_m30x100', '']]
+  got  [] 
+[review150_dev] PARTIAL ours=ok
+  The washer should sit over the hole, with the bolt passing through it.
+  parts ['bolt_m30x100', 'washer_m33']
+  want [['washer_m33', 'bore_m30', '', ''], ['bolt_m30x100', 'bore_m30', 'washer_m33', '']]
+  got  [['bolt_m30x100', 'bore_m30', 'washer_m33', '']] 
+[review150_dev] SILENT ours=ok
+  Upend the bolt in the tray.
+  parts ['bolt_m16x50']
+  want [['bolt_m16x50', 'tray', '', 'standing']]
+  got  [['bolt_m16x50', 'tray', '', '']] 
+[review150_dev] SILENT ours=ok
+  Put the smaller bolt in the tray and stand the larger bolt upright in the tray.
+  parts ['bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m24x70', 'tray', '', ''], ['bolt_m30x100', 'tray', '', 'standing']]
+  got  [['bolt_m24x70', 'tray', '', 'standing'], ['bolt_m30x100', 'tray', '', 'standing']] 
+[review150_dev] SILENT ours=ok
+  Insert only the smaller bolt into its hole; do not touch the larger bolt.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m16x50', 'bore_m16', '', '']]
+  got  [['bolt_m16x50', 'bore_m16', '', ''], ['bolt_m24x70', 'bore_m24', '', '']] 
+[review150_dev] SILENT ours=ok
+  Only the larger nut goes in a pocket; the bolts and the other nut stay put.
+  parts ['bolt_m16x50', 'bolt_m30x100', 'nut_m24', 'nut_m36']
+  want [['nut_m36', 'hex_m36', '', '']]
+  got  [['nut_m36', 'hex_m36', '', ''], ['nut_m24', 'hex_m24', '', '']] 
+[review150_dev] SILENT ours=ok
+  Insert the two smaller bolts into their holes and avoid the largest bolt.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['bolt_m24x70', 'bore_m24', '', '']]
+  got  [['bolt_m16x50', 'bore_m16', '', ''], ['bolt_m24x70', 'bore_m24', '', ''], ['bolt_m30x100', 'bore_m30', '', '']] 
+[review150_dev] EMPTY ours=ok
+  Place the nut in the socket that fits it.
+  parts ['nut_m36']
+  want [['nut_m36', 'hex_m36', '', '']]
+  got  [] 
+[review150_dev] EMPTY ours=ok
+  Put the screw into its hole.
+  parts ['bolt_m24x70']
+  want [['bolt_m24x70', 'bore_m24', '', '']]
+  got  [] 
+[review150_dev] SILENT (order) ours=ok
+  The nut is to be seated in its hex pocket after the bolt has been inserted into its hole.
+  parts ['bolt_m16x50', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [['nut_m30', 'hex_m30', '', ''], ['bolt_m16x50', 'bore_m16', '', '']] 
+[review150_heldout] EMPTY ours=ok
+  Insert the M16, M24 and M30 bolts into their matching holes.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['bolt_m24x70', 'bore_m24', '', ''], ['bolt_m30x100', 'bore_m30', '', '']]
+  got  [] 
+[review150_heldout] PARTIAL ours=ok
+  Put the smallest and the largest bolt into their matching holes.
+  parts ['bolt_m16x50', 'bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['bolt_m30x100', 'bore_m30', '', '']]
+  got  [['bolt_m30x100', 'bore_m30', '', '']] 
+[review150_heldout] EMPTY ours=ok
+  Put the little nut in the tray.
+  parts ['nut_m24', 'nut_m36']
+  want [['nut_m24', 'tray', '', '']]
+  got  [] 
+[review150_heldout] SILENT ours=ok
+  Insert the bolt closer to the robot into its matching hole.
+  parts ['bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m24x70', 'bore_m24', '', '']]
+  got  [['bolt_m30x100', 'bore_m30', '', '']] 
+[review150_heldout] SILENT ours=ok
+  Insert the bolt closer to the robot into its matching hole.
+  parts ['bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m24x70', 'bore_m24', '', '']]
+  got  [['bolt_m30x100', 'bore_m30', '', '']] 
+[review150_heldout] SILENT ours=ok
+  Insert the bolt closer to the robot into its matching hole.
+  parts ['bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m24x70', 'bore_m24', '', '']]
+  got  [['bolt_m30x100', 'bore_m30', '', '']] 
+[review150_heldout] SILENT ours=ok
+  Put the nut nearest the robot in the tray.
+  parts ['nut_m24', 'nut_m36']
+  want [['nut_m24', 'tray', '', '']]
+  got  [['nut_m36', 'tray', '', '']] 
+[review150_heldout] SILENT ours=ok
+  Put the nut nearest the robot in the tray.
+  parts ['nut_m24', 'nut_m36']
+  want [['nut_m24', 'tray', '', '']]
+  got  [['nut_m36', 'tray', '', '']] 
+[review150_heldout] SILENT ours=ok
+  Put the nut nearest the robot in the tray.
+  parts ['nut_m24', 'nut_m36']
+  want [['nut_m24', 'tray', '', '']]
+  got  [['nut_m36', 'tray', '', '']] 
+[review150_heldout] EMPTY ours=ok
+  Move whichever bolt is closer to the tray into the tray.
+  parts ['bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m24x70', 'tray', '', '']]
+  got  [] 
+[review150_heldout] EMPTY ours=ok
+  Move whichever bolt is closer to the tray into the tray.
+  parts ['bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m24x70', 'tray', '', '']]
+  got  [] 
+[review150_heldout] EMPTY ours=ok
+  Move whichever bolt is closer to the tray into the tray.
+  parts ['bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m24x70', 'tray', '', '']]
+  got  [] 
+[review150_heldout] PARTIAL ours=WRONG
+  Before you seat the nut, insert the bolt into its hole.
+  parts ['bolt_m16x50', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [['bolt_m16x50', 'bore_m16', '', '']] 
+[review150_heldout] SILENT (order) ours=ok
+  Seat the nut in its pocket once the bolt is in its hole.
+  parts ['bolt_m16x50', 'nut_m30']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [['nut_m30', 'hex_m30', '', ''], ['bolt_m16x50', 'bore_m16', '', '']] 
+[review150_heldout] SILENT (order) ours=ok
+  Put the larger bolt in its hole after the smaller one.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m16x50', 'bore_m16', '', ''], ['bolt_m24x70', 'bore_m24', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', ''], ['bolt_m16x50', 'bore_m16', '', '']] 
+[review150_heldout] SILENT (order) ours=ok
+  Before the smaller bolt goes into its hole, put the larger bolt in its hole.
+  parts ['bolt_m16x50', 'bolt_m24x70']
+  want [['bolt_m24x70', 'bore_m24', '', ''], ['bolt_m16x50', 'bore_m16', '', '']]
+  got  [['bolt_m16x50', 'bore_m16', '', ''], ['bolt_m24x70', 'bore_m24', '', '']] 
+[review150_heldout] SILENT (order) ours=ok
+  The nut goes into its pocket last, after the bolt goes into its hole.
+  parts ['bolt_m24x70', 'nut_m30']
+  want [['bolt_m24x70', 'bore_m24', '', ''], ['nut_m30', 'hex_m30', '', '']]
+  got  [['nut_m30', 'hex_m30', '', ''], ['bolt_m24x70', 'bore_m24', '', '']] 
+[review150_heldout] PARTIAL ours=ok
+  Insert the bolt through the washer into the hole, after laying the washer over the hole.
+  parts ['bolt_m30x100', 'washer_m33']
+  want [['washer_m33', 'bore_m30', '', ''], ['bolt_m30x100', 'bore_m30', 'washer_m33', '']]
+  got  [['bolt_m30x100', 'bore_m30', '', '']] 
+[review150_heldout] PARTIAL ours=WRONG
+  Place the washer flat on top of the largest hole, then push the bolt through its centre.
+  parts ['bolt_m30x100', 'washer_m33']
+  want [['washer_m33', 'bore_m30', '', ''], ['bolt_m30x100', 'bore_m30', 'washer_m33', '']]
+  got  [['washer_m33', 'bore_m30', '', '']] 
+[review150_heldout] PARTIAL ours=ok
+  Put the washer over the hole that matches the larger bolt, then drop the larger bolt through it.
+  parts ['bolt_m24x70', 'bolt_m30x100', 'washer_m33']
+  want [['washer_m33', 'bore_m30', '', ''], ['bolt_m30x100', 'bore_m30', 'washer_m33', '']]
+  got  [['bolt_m30x100', 'bore_m30', 'washer_m33', '']] 
+[review150_heldout] SILENT ours=ok
+  Insert the smaller bolt in its hole. Ignore the nut and the other bolt.
+  parts ['bolt_m24x70', 'bolt_m30x100', 'nut_m30']
+  want [['bolt_m24x70', 'bore_m24', '', '']]
+  got  [['bolt_m24x70', 'bore_m24', '', ''], ['bolt_m30x100', 'bore_m30', '', '']] 
+[review150_heldout] SILENT ours=ok
+  Seat the larger nut in its hex pocket, but not the smaller nut.
+  parts ['nut_m24', 'nut_m30']
+  want [['nut_m30', 'hex_m30', '', '']]
+  got  [['nut_m30', 'hex_m30', '', ''], ['nut_m24', 'hex_m24', '', '']] 
+[review150_heldout] SILENT ours=ok
+  Do not use the larger bolt; insert the smaller one into the hole that matches its size.
+  parts ['bolt_m24x70', 'bolt_m30x100']
+  want [['bolt_m24x70', 'bore_m24', '', '']]
+  got  [['bolt_m30x100', 'bore_m30', '', ''], ['bolt_m24x70', 'bore_m24', '', '']] 
+[review150_heldout] EMPTY ours=ok
+  Lower the bolt into the container.
+  parts ['bolt_m30x100']
+  want [['bolt_m30x100', 'tray', '', '']]
+  got  [] 
+[review150_heldout] EMPTY ours=ok
+  Set the hex nut into the hexagonal cavity.
+  parts ['nut_m30']
+  want [['nut_m30', 'hex_m30', '', '']]
+  got  [] 
+[review150_heldout] SILENT ours=WRONG
+  The bolt that is not the longer one is to be dropped into the tray.
+  parts ['bolt_m16x50', 'bolt_m30x100']
+  want [['bolt_m16x50', 'tray', '', '']]
+  got  [['bolt_m30x100', 'tray', '', '']] 

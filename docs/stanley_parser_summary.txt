@@ -1,0 +1,13 @@
+set                  items        Stanley           ours
+dev                    122  109   89.3%    122  100.0%
+heldout                113   85   75.2%    112   99.1%
+blind2                 103   86   83.5%    103  100.0%
+blind3                 113   91   80.5%    112   99.1%
+review150_dev           91   61   67.0%     91  100.0%
+review150_heldout       91   65   71.4%     86   94.5%
+ALL                    633  497   78.5%    626   98.9%
+empty 40; partial 30; silent 66; 
+(of silent: wrong order only 9 )
+questionable labels (robot-relative / out-of-pool words): 78 items, his wrong 38; excluding them: his 457/555, ours 548/555
+silent errors excluding questionable labels: 39
+both wrong: 5 ; ours wrong, his right: 2
