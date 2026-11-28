@@ -574,6 +574,7 @@ class Expert:
         """Drive the pinch point to `target` and the gripper to `R_goal`; False when the episode ended."""
         w = self.w
         n_iter = 0
+        best_resid, since_progress = float("inf"), 0
         vmax = self.params.translation_per_step
         if self.held and grip == self.free_g:
             self.held = None  # fingers open (or, for the inside grip, close): the part is free
@@ -583,11 +584,21 @@ class Expert:
             self.cmd = target.copy() if dist <= vmax else self.cmd + delta / dist * vmax
             self.R, rest = rot_step(self.R, R_goal, rot_rate)
             q_des = self.kin.ik(w.target, self.cmd, self.R)
-            dq = self.kin.safe_step(w.target, q_des - w.target)
+            safe = getattr(self.kin, "safe_step", None)
+            dq = safe(w.target, q_des - w.target) if safe else np.clip(q_des - w.target, -STEP_CLAMP, STEP_CLAMP)
             if not w.step(dq, grip):
                 return False
             n_iter += 1
-            if n_iter > 600:  # slower near the speed limit, so allow more steps before calling it stuck
+            # Progress = remaining commanded travel + remaining rotation + joint residual. It falls while a
+            # (speed-limited) move is under way and plateaus only when the arm cannot follow.
+            resid = dist + float(rest) + float(np.abs(q_des - w.target).max())
+            if resid < best_resid - 1e-4:
+                best_resid, since_progress = resid, 0
+            else:
+                since_progress += 1
+            # Stuck: no progress for a while (a target that cannot converge), or far too long overall (moves
+            # are slower near the flange speed limit, so the overall cap is generous).
+            if since_progress > 60 or n_iter > 600:
                 raise Stuck
             if dist <= vmax and rest == 0.0 and np.abs(q_des - w.target).max() < 0.01:
                 reached, _ = self.kin.fk(w.target)
