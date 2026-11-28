@@ -29,6 +29,9 @@ LEAN_DEPTHS = (0.075, 0.03, 0.06, 0.09)  # grasp depth down a leaning bolt's sha
 PAD_FLOOR = 0.037            # lowest useful pinch height: the pad bottoms touch the table
 ROT_RATE_HELD = 0.03         # rad per step when turning a part in the hand (faster flings it out)
 RELEASE_ABOVE = 0.006        # let go of a bolt with its bearing face this far above its seated height
+import os
+USE_FRAME = os.environ.get("RC_FRAME", "1") == "1"
+FRAME_BONUS = float(os.environ.get("RC_FRAME_BONUS", "1.0"))
 TRANSIT_Z = 0.30            # pinch height for travelling over the fixture and the bolts standing in it
 VMAX = 0.012                 # m per step of the commanded pinch point (0.24 m/s)
 OPEN, CLOSED = 1.0, 0.0
@@ -40,6 +43,16 @@ def rot_down(yaw: float) -> np.ndarray:
     y = np.array([math.cos(yaw), math.sin(yaw), 0.0])
     z = np.array([0.0, 0.0, -1.0])
     return np.column_stack([np.cross(y, z), y, z])
+
+
+def _frame_from(u_local, a_local, u_world, a_world) -> np.ndarray:
+    """Rotation taking local direction u to u_world, with local a (made orthogonal to u) towards a_world."""
+    def basis(u, a):
+        u = u / np.linalg.norm(u)
+        a = a - (a @ u) * u
+        a = a / np.linalg.norm(a)
+        return np.column_stack([u, a, np.cross(u, a)])
+    return basis(u_world, a_world) @ basis(u_local, a_local).T
 
 
 def wrap(a: float) -> float:
@@ -83,6 +96,7 @@ class Kinematics:
         self.d = mujoco.MjData(model)
         self.site = tip
         self.body = int(model.site_bodyid[tip])
+        self.lo, self.hi = model.jnt_range[:NJ, 0] + 0.01, model.jnt_range[:NJ, 1] - 0.01
 
     def fk(self, q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         self.d.qpos[:NJ] = q
@@ -107,12 +121,16 @@ class Kinematics:
             dq = J_pinv @ e
             # Secondary task in the null space: stay near the home posture (elbow up, wrist off the table).
             dq += (np.eye(NJ) - J_pinv @ J) @ (POSTURE_GAIN * (HOME_Q - q))
-            q += np.clip(dq, -0.2, 0.2)
+            q = np.clip(q + np.clip(dq, -0.2, 0.2), self.lo, self.hi)  # the engine clips the target to its joint range
         return q
 
 
 class EpisodeOver(Exception):
     pass
+
+
+class Stuck(Exception):
+    """A move that never converged (joint limit, contact): give the part up and re-plan the goal."""
 
 
 class Expert:
@@ -172,7 +190,21 @@ class Expert:
         try:
             for goal in list(self.sc.goals):
                 self.name = goal.part
-                if not self.pick_and_place(goal, kinds):
+                done = False
+                for _ in range(2):
+                    try:
+                        done = self.pick_and_place(goal, kinds)
+                        break
+                    except Stuck:
+                        kinds.append("stuck")
+                        self.held = None
+                        self.free_g = OPEN
+                        try:  # let go of whatever we hold, back off upward, and plan the goal again
+                            self._go(self.cmd, self.R, OPEN, hold=8)
+                            self._go(np.array([self.cmd[0], self.cmd[1], 0.30]), self.R, OPEN)
+                        except Stuck:
+                            pass
+                if not done:
                     break
             while self.w.step(np.zeros(NJ), self.free_g):  # hold still until success or time
                 pass
@@ -326,6 +358,7 @@ class Expert:
              rot_rate: float = 0.08) -> bool:
         """Drive the pinch point to `target` and the gripper to `R_goal`; False when the episode ended."""
         w = self.w
+        n_iter = 0
         if self.held and grip == self.free_g:
             self.held = None  # fingers open (or, for the inside grip, close): the part is free
         while True:
@@ -337,6 +370,9 @@ class Expert:
             dq = np.clip(q_des - w.target, -STEP_CLAMP, STEP_CLAMP)
             if not w.step(dq, grip):
                 return False
+            n_iter += 1
+            if n_iter > 250:
+                raise Stuck
             if dist <= VMAX and rest == 0.0 and np.abs(q_des - w.target).max() < 0.01:
                 break
         for _ in range(hold):
@@ -432,7 +468,7 @@ class Expert:
         self._go(self.cmd + [0, 0, 0.10], R, self.free_g)
         return True
 
-    def turn_search(self, hover: np.ndarray, sign: int):
+    def turn_search(self, hover: np.ndarray, sign: int, seat_yaw=None):
         """Hand orientation that, after a spin about the vertical and a quarter turn about the finger axis, leaves
         the held bolt's head up (sign +1) or down (-1) and is reachable at `hover` with the arm off the table."""
         axis = self.sc.bolt_points(self.name)["axis"]  # toward the head
@@ -452,6 +488,22 @@ class Expert:
                     continue  # out of reach
                 clear = min(float(self.kin.d.xpos[b][2]) for b in self.arm_bodies)  # keep the arm off the table
                 score = min(clear, 0.25) - 0.05 * float(np.abs(q - self.w.target).max())
+                if best is None or score > best[0]:
+                    best = (score, R2)
+        if sign > 0 and USE_FRAME and seat_yaw is not None:
+            # Yubo Wang's insertion pose (planner skills.insert_bolt, devin/flux-submission 412458f): bolt tip
+            # down, tool horizontal along the fixture's x axis, so the arm body hangs over the low tray side.
+            pinch, Rn = self.kin.fk(self.w.q)
+            u_local = Rn.T @ (-axis)  # head -> tip, in the tool frame
+            for sgn in (1.0, -1.0):
+                approach = sgn * np.array([math.cos(seat_yaw), math.sin(seat_yaw), 0.0])
+                R2 = _frame_from(u_local, np.array([0.0, 0.0, 1.0]), np.array([0.0, 0.0, -1.0]), approach)
+                q = self.kin.ik(self.w.target, hover, R2, iters=80)
+                p, Rr = self.kin.fk(q)
+                if np.linalg.norm(p - hover) > 0.005 or np.linalg.norm(Rr - R2) > 0.05:
+                    continue
+                clear = min(float(self.kin.d.xpos[b][2]) for b in self.arm_bodies)
+                score = min(clear, 0.25) - 0.05 * float(np.abs(q - self.w.target).max()) + FRAME_BONUS
                 if best is None or score > best[0]:
                     best = (score, R2)
         return None if best is None else best[1]
@@ -528,7 +580,7 @@ class Expert:
         the hole and the hand lets go just above the seat."""
         name = self.name
         low_pinch = np.array([seat.xy[0], seat.xy[1], seat.top_z + 0.09])  # roughly where we let go
-        R = self.turn_search(low_pinch, +1)
+        R = self.turn_search(low_pinch, +1, seat.yaw)
         if R is None:
             return False
         self._go(np.array([self.cmd[0], self.cmd[1], 0.30]), self.R, hold_g)
