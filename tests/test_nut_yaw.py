@@ -1,0 +1,67 @@
+"""Tests for wrist flat estimation and the hex pocket search."""
+import math
+from types import SimpleNamespace
+
+import cv2
+import numpy as np
+
+from policy import controller
+from policy.perception import KIT, Camera, fit_flat_nut_yaw
+from policy.scene import PartState, SceneState, Seat
+
+
+def test_wrist_fit_recovers_flat_normal_modulo_sixty():
+    cam = Camera(np.array([0.03, -0.04, 0.32]), np.eye(3), 55)
+    nut = KIT["nut_m30"]
+    centre = np.array([0.0, 0.0, nut.thickness / 2])
+    yaw = math.radians(-103)
+    corners = yaw + np.radians(np.arange(30, 360, 60))
+    r = nut.across_flats / math.sqrt(3)
+    hexagon = np.column_stack([r * np.cos(corners), r * np.sin(corners), np.full(6, nut.thickness)])
+    img = np.zeros((360, 640, 3), np.uint8)
+    cv2.fillConvexPoly(img, np.rint(cam.project(hexagon) - 0.5).astype(np.int32), (200, 200, 200))
+    got = fit_flat_nut_yaw(img, cam, centre + [0.002, -0.002, 0], nut)
+    assert got is not None
+    assert abs(controller.wrap(6 * (got - yaw)) / 6) <= math.radians(2)
+    assert fit_flat_nut_yaw(np.zeros_like(img), cam, centre, nut) is None
+
+
+class PocketProbe(controller.Expert):
+    def __init__(self, valid_angle):
+        self.name, self.free_g = "nut", controller.OPEN
+        self.cmd, self.R = np.array([0.6, 0.0, 0.22]), controller.rot_down(0.0)
+        self.measured = self.cmd.copy()
+        self.kin = SimpleNamespace(fk=lambda _: (self.measured.copy(), self.R))
+        nut = PartState("nut", KIT["nut_m30"], self.cmd.copy(), np.eye(3))
+        self.w = SimpleNamespace(q=None, scene=SceneState({"nut": nut}, {}, []))
+        self.valid_angle = valid_angle
+        self.probes = []
+        self.release = None
+
+    def _go(self, pos, R, grip, **kw):
+        bottom = pos[2] - 0.5 * self.sc.spec("nut").thickness
+        yaw = round(math.degrees(math.atan2(R[1, 1], R[0, 1])))
+        self.cmd, self.R = pos.copy(), R
+        self.measured = pos.copy()
+        if grip == controller.CLOSED and bottom < 0.115:
+            self.probes.append(yaw)
+            if yaw != self.valid_angle:
+                self.measured[2] += 0.006
+        if grip == controller.OPEN and self.release is None:
+            self.release = (yaw, bottom)
+        self.sc.parts["nut"].pos = self.measured
+
+
+def test_pocket_search_checks_descent_before_releasing():
+    seat = Seat("pocket", "hex_pocket", (0.6, 0.0), 0.102, 0.115)
+    found = PocketProbe(valid_angle=-8)
+    assert found.place_in_pocket(None, seat, controller.CLOSED)
+    assert found.probes == [0, 8, -8]
+    assert found.release[0] == -8
+    assert found.release[1] < seat.top_z
+
+    blocked = PocketProbe(valid_angle=None)
+    assert blocked.place_in_pocket(None, seat, controller.CLOSED)
+    assert blocked.probes == [0, 8, -8, 16, -16]
+    assert blocked.release[0] == 0
+    assert blocked.release[1] > seat.top_z

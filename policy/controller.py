@@ -158,6 +158,7 @@ class Expert:
         self.verbose = False
         self.free_g = OPEN
         self.name = ""
+        self._wrist_camera = None
 
     @property
     def sc(self) -> SceneState:
@@ -433,6 +434,20 @@ class Expert:
         if not self.move(*args, **kw):
             raise EpisodeOver
 
+    def look_at_nut(self, pos: np.ndarray, R: np.ndarray, hold_g: float) -> float | None:
+        wrist_rgb = getattr(self.w, "wrist_rgb", None)
+        if wrist_rgb is None:
+            return None
+        from .perception import WristCameraModel, fit_flat_nut_yaw
+
+        if self._wrist_camera is None:
+            self._wrist_camera = WristCameraModel(self.w.model)
+        self._go(pos + [0, 0, 0.18], R, hold_g, hold=3)
+        img = wrist_rgb()
+        if img is None:
+            return None
+        return fit_flat_nut_yaw(img, self._wrist_camera.at(self.w.q), pos, self.sc.spec(self.name))
+
     def pick_and_place(self, goal, kinds: list[str]) -> bool:
         name = self.name
         ref_yaw = math.atan2(self.R[1, 1], self.R[0, 1])
@@ -454,6 +469,11 @@ class Expert:
             approach = R_g[:, 2]
             z0 = self.sc.part_pose(name)[0][2]
             self.transit(g_pos, R_g, self.free_g)
+            if kind == "flat" and seat0 is not None and seat0.kind == "hex_pocket":
+                yaw = self.look_at_nut(g_pos, R_g, self.free_g)
+                if yaw is not None:
+                    planned_yaw = math.atan2(R_g[1, 1], R_g[0, 1])
+                    R_g = rot_down(planned_yaw + wrap(6 * (yaw - planned_yaw)) / 6)
             self._go(g_pos - approach * 0.10, R_g, self.free_g)
             self._go(g_pos, R_g, self.free_g, hold=3)
             self._go(g_pos, R_g, hold_g, hold=15)
@@ -490,7 +510,7 @@ class Expert:
         return True
 
     def place_in_pocket(self, goal, seat, hold_g: float) -> bool:
-        """Nut held across two flats: turn a flat to a pocket flat, centre over the pocket, drop it in."""
+        """Centre the held nut and try nearby flat alignments before releasing it."""
         name = self.name
         part = self.sc.spec(name)
         cur = math.atan2(self.R[1, 1], self.R[0, 1])
@@ -501,11 +521,31 @@ class Expert:
         for _ in range(3):  # servo the nut's centre onto the pocket axis
             err = np.array(seat.xy) - self.sc.part_pose(name)[0][:2]
             self._go(self.cmd + [err[0], err[1], 0.0], R, hold_g, hold=2)
-        drop = seat.top_z + 0.004 + 0.5 * part.thickness  # nut bottom 4 mm above the top face
-        nut_z = self.sc.part_pose(name)[0][2]
-        self._go(self.cmd + [0, 0, drop - nut_z], R, hold_g, hold=3)
+        drop = seat.top_z + 0.004 + 0.5 * part.thickness
+        centre, _ = self.sc.part_pose(name)
+        self._go(self.cmd + [0, 0, drop - centre[2]], R, hold_g, hold=3)
         err = np.array(seat.xy) - self.sc.part_pose(name)[0][:2]
         self._go(self.cmd + [err[0], err[1], 0.0], R, hold_g, hold=2)
+        above = self.cmd.copy()
+        pinch, measured_R = self.kin.fk(self.w.q)
+        centre, _ = self.sc.part_pose(name)
+        local_offset = measured_R.T @ (centre - pinch)
+        depth = min(seat.top_z - seat.floor_z - 0.002, 0.006)
+        if depth > 0:
+            for delta in (0, 8, -8, 16, -16):
+                candidate = rot_down(yaw + math.radians(delta))
+                # Rotate clear of the rim, keeping the orbit of the nut centre out of the probe.
+                start = above + (R - candidate) @ local_offset
+                self._go(start, candidate, hold_g, hold=2, rot_rate=ROT_RATE_HELD)
+                self._go(start - [0, 0, 0.004 + depth], candidate, hold_g, hold=4)
+                measured, measured_R = self.kin.fk(self.w.q)
+                bottom = (measured + measured_R @ local_offset)[2] - 0.5 * part.thickness
+                if bottom <= seat.top_z - 0.5 * depth:
+                    R = candidate
+                    break
+                self._go(start, candidate, hold_g)
+            else:
+                self._go(above, R, hold_g, rot_rate=ROT_RATE_HELD)
         self._go(self.cmd, R, self.free_g, hold=10)
         self._go(self.cmd + [0, 0, 0.10], R, self.free_g)
         return True
