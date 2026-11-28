@@ -13,7 +13,6 @@ from collections import defaultdict
 from dataclasses import asdict, replace
 from pathlib import Path
 
-import modal
 import numpy as np
 
 from policy.controller import DEFAULT_PARAMS, Expert, axis_rot
@@ -22,7 +21,6 @@ REPO = Path(__file__).resolve().parents[1]
 KIT_ENGINE = Path(os.environ.get("RC_KIT_ENGINE", Path.home() / "Downloads/reality-check-practice/engine")).expanduser().resolve()
 PUBLIC_TASKS = ("bolt_to_tray", "bolt_and_nut_to_fixture")
 PACK_DIR = REPO / "tasks"
-WORKERS = 100
 MAX_STEPS = 1200
 HOLDOUT_SEED_START = 30
 NOISE_SIGMA = {
@@ -202,33 +200,6 @@ def run_search(evaluate, tasks: str, profile: str, noise_scale: float, count: in
         output_path.write_text(json.dumps({"summary": report, "configs": configs, **rows}, indent=2) + "\n")
     print(json.dumps(report, indent=2))
     return report
-
-
-app = modal.App("rc-controller-search")
-image = (modal.Image.debian_slim(python_version="3.12").apt_install("libgl1")
-         .pip_install("mujoco==4.0.1", "numpy", "pillow")
-         .env({"RC_KIT_ENGINE": "/opt/practice", "PYTHONPATH": "/root", "OPENBLAS_NUM_THREADS": "1",
-               "OMP_NUM_THREADS": "1", "MUJOCO_GL": "disable"}))
-if (KIT_ENGINE / "rc_engine").is_dir():
-    if (KIT_ENGINE / "pyproject.toml").is_file():
-        image = image.pip_install_from_pyproject(str(KIT_ENGINE / "pyproject.toml"))
-    image = image.add_local_dir(KIT_ENGINE / "rc_engine", "/opt/practice/rc_engine",
-                                ignore=["**/__pycache__/**", "**/*.pyc"])
-for directory in ("policy", "expert", "tools", "tasks"):
-    image = image.add_local_dir(REPO / directory, f"/root/{directory}", ignore=["**/__pycache__/**", "**/*.pyc"])
-
-
-@app.function(image=image, cpu=1.0, memory=4096, max_containers=WORKERS, timeout=300, include_source=False)
-def remote_episode(task: str, seed: int, candidate: str, overrides: dict, profile: str, noise_scale: float) -> dict:
-    return evaluate_episode(task, seed, candidate, overrides, profile, noise_scale)
-
-
-@app.local_entrypoint()
-def main(tasks: str = "all", variation_profile: str = "eval", noise_scale: float = 1.0, count: int = 24,
-         tune_seeds: int = 6, holdout_seeds: int = 24, output: str = "",
-         holdout_seed_start: int = HOLDOUT_SEED_START) -> None:
-    run_search(remote_episode.starmap, tasks, variation_profile, noise_scale, count, tune_seeds, holdout_seeds, output,
-               holdout_seed_start=holdout_seed_start)
 
 
 if __name__ == "__main__":

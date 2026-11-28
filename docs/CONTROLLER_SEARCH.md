@@ -5,11 +5,11 @@ Run from this repository's root, with `RC_KIT_ENGINE` pointing to the pack's `en
 
 ```sh
 export RC_KIT_ENGINE=/absolute/path/to/reality-check-contestants/engine
-python -m pip install modal mujoco==4.0.1 numpy==2.4.6 pillow==13.0.0
-mkdir -p runs
+python -m pip install mujoco==4.0.1 numpy==2.4.6 pillow==13.0.0
 OPENBLAS_NUM_THREADS=1 MUJOCO_GL=disable python -m tools.controller_search --seeds 3 --output runs/controller-smoke.json
+python -m pip install modal
 modal app list
-modal run -m tools.controller_search::main --output runs/controller-search.json
+modal run -m tools.controller_search_modal::main --output runs/controller-search.json
 ```
 
 The smoke test runs only the default controller, in-process. The Modal app runs the same headless rollout
@@ -45,7 +45,7 @@ configuration finished **192/312 (61.5%)** versus **181/312 (58.0%)** for the or
 defaults: **+3.5 percentage points** (paired 95% CI **+1.3 to +5.8 pp**). It finished
 one fewer episode each on the standing-bolt tray and washer-on-bolt proxy tasks, but
 improved overall and on both public tasks, so its parameters became the defaults.
-To reproduce this comparison, run the command above from the original commit
-`9544d82`, which defaults to holdout seeds 6–29. On the updated branch,
+To reproduce this comparison, run `modal run -m tools.controller_search::main` from the
+original commit `9544d82`, which defaults to holdout seeds 6–29. On the updated branch,
 `--holdout-seed-start 6 --holdout-seeds 24` explicitly replays those historical
 seeds against the newly tuned defaults; do not use that replay as fresh validation.
