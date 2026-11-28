@@ -1,0 +1,161 @@
+{
+ "python": "3.12.3",
+ "machine": "x86_64",
+ "cpus": 8,
+ "env": {
+  "HF_HUB_OFFLINE": "1",
+  "TRANSFORMERS_OFFLINE": "1",
+  "MUJOCO_GL": "egl",
+  "PYOPENGL_PLATFORM": null,
+  "NVIDIA_VISIBLE_DEVICES": "all"
+ },
+ "network": "unreachable (gaierror)",
+ "mujoco_load": {
+  "ok": true,
+  "mujoco_version": "4.0.1",
+  "load_s": 0.058199977000015224,
+  "nbody": 23,
+  "njnt": 14,
+  "ncam": 1,
+  "has_wrist_camera": true
+ },
+ "render": {
+  "egl": {
+   "MUJOCO_GL": "egl",
+   "context_s": 0.2106038459999695,
+   "gl_vendor_renderer": "Mesa / llvmpipe (LLVM 20.1.2, 256 bits)",
+   "ok": true,
+   "shape": [
+    360,
+    640,
+    3
+   ],
+   "wrist_mean_pixel": 1.6619791666666666,
+   "free_cam_mean_pixel": 2.5453370949074072,
+   "free_cam_pixel_std": 13.294818791567007,
+   "n": 50,
+   "render_ms_median": 12.857403999987582,
+   "render_ms_min": 12.536120999982359,
+   "render_ms_max": 16.15260699998089
+  },
+  "osmesa": {
+   "MUJOCO_GL": "osmesa",
+   "context_s": 0.20714593200000309,
+   "gl_vendor_renderer": "Mesa / llvmpipe (LLVM 20.1.2, 256 bits)",
+   "ok": true,
+   "shape": [
+    360,
+    640,
+    3
+   ],
+   "wrist_mean_pixel": 1.6619791666666666,
+   "free_cam_mean_pixel": 2.5453370949074072,
+   "free_cam_pixel_std": 13.294818791567007,
+   "n": 50,
+   "render_ms_median": 13.056035999966298,
+   "render_ms_min": 12.688000999958149,
+   "render_ms_max": 13.586979999956839
+  }
+ },
+ "imports": {
+  "torchvision": {
+   "ok": true,
+   "version": "0.29.1+cu130",
+   "import_s": 7.545260135000035
+  },
+  "cv2": {
+   "ok": true,
+   "version": "4.13.0",
+   "import_s": 0.031539243999986866
+  },
+  "scipy": {
+   "ok": true,
+   "version": "1.18.1",
+   "import_s": 0.009806041999979698
+  },
+  "timm": {
+   "ok": true,
+   "version": "1.0.31",
+   "import_s": 1.4538701430000174
+  }
+ },
+ "fit_fixture": {
+  "n": 10,
+  "total_s": 0.1789537260000884,
+  "median_s": 0.01698385050002571,
+  "min_s": 0.013366124000015134,
+  "max_s": 0.025964882000039324,
+  "rows": [
+   {
+    "sample": "bolt_and_nut_to_fixture__eval__s0__roll117",
+    "fit_s": 0.016068010000026334,
+    "iou": 0.45807630797349785,
+    "err_mm": 42.83645240496608,
+    "err_yaw_deg": -60.11181844868555
+   },
+   {
+    "sample": "bolt_and_nut_to_fixture__eval__s0__roll232",
+    "fit_s": 0.016413182000007964,
+    "iou": 0.5698267074413863,
+    "err_mm": 14.488187645035918,
+    "err_yaw_deg": 2.8881815513144544
+   },
+   {
+    "sample": "bolt_and_nut_to_fixture__eval__s1__roll134",
+    "fit_s": 0.017525314000010894,
+    "iou": 0.5216191531121864,
+    "err_mm": 51.5813322349438,
+    "err_yaw_deg": -34.85468723361607
+   },
+   {
+    "sample": "bolt_and_nut_to_fixture__eval__s1__roll456",
+    "fit_s": 0.020681443000000854,
+    "iou": 0.49723639455782315,
+    "err_mm": 43.097638340642746,
+    "err_yaw_deg": -56.97968723361604
+   },
+   {
+    "sample": "bolt_and_nut_to_fixture__eval__s2__goal",
+    "fit_s": 0.013366124000015134,
+    "iou": 0.8746087112065111,
+    "err_mm": 3.65284328570647,
+    "err_yaw_deg": 0.5237513443308605
+   },
+   {
+    "sample": "bolt_and_nut_to_fixture__eval__s2__look2",
+    "fit_s": 0.01770406399998592,
+    "iou": 0.9889716332215337,
+    "err_mm": 1.5994249179094986,
+    "err_yaw_deg": -0.10124865566915152
+   },
+   {
+    "sample": "bolt_and_nut_to_fixture__eval__s2__roll28",
+    "fit_s": 0.016442387000040526,
+    "iou": 0.9946137386556482,
+    "err_mm": 1.4015937395356186,
+    "err_yaw_deg": -0.10124865566915152
+   },
+   {
+    "sample": "bolt_and_nut_to_fixture__eval__s2__roll35",
+    "fit_s": 0.025964882000039324,
+    "iou": 0.9958666299255994,
+    "err_mm": 1.207481095310595,
+    "err_yaw_deg": 0.523751344330886
+   },
+   {
+    "sample": "bolt_and_nut_to_fixture__eval__s3__goal",
+    "fit_s": 0.015165106999972977,
+    "iou": 0.8287503172857263,
+    "err_mm": 2.731248487923476,
+    "err_yaw_deg": -0.4566913870353804
+   },
+   {
+    "sample": "bolt_and_nut_to_fixture__eval__s3__roll104",
+    "fit_s": 0.019623212999988482,
+    "iou": 0.996892577293405,
+    "err_mm": 2.141316138452549,
+    "err_yaw_deg": 0.16830861296468247
+   }
+  ]
+ }
+}
