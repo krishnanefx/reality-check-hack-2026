@@ -95,3 +95,10 @@ def test_repo_limits_ignores_gitignored_data(tmp_path: Path):
     by = _by_name(res)
     assert by["repo.forbidden_files"].status == "PASS"
     assert by["repo.file_count"].detail.startswith("2 /")
+
+
+def test_standalone_program_entry_without_policy_dir(tmp_path: Path):
+    (tmp_path / "manifest.json").write_text(json.dumps({"contract": "v0", "entry_point": "serve.py"}))
+    (tmp_path / "serve.py").write_text("import json\nprint(json.dumps({}))\n")
+    res = audit.run_audit(tmp_path, docker=False)
+    assert all(r.status != "FAIL" for r in res), [r for r in res if r.status == "FAIL"]

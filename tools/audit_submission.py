@@ -235,21 +235,38 @@ def audit_manifest(repo: Path, strict_entry: bool = False) -> tuple[list[CheckRe
     return results, manifest
 
 
-def _collect_policy_ast(policy_dir: Path) -> dict[str, ast.Module]:
+def _collect_ast_files(repo: Path, entry_point: str | None = None) -> dict[str, ast.Module]:
     trees: dict[str, ast.Module] = {}
-    for p in sorted(policy_dir.rglob("*.py")):
-        rel = str(p.relative_to(policy_dir.parent))
-        trees[rel] = ast.parse(p.read_text(encoding="utf-8"), filename=rel)
+    policy_dir = repo / "policy"
+    if policy_dir.is_dir():
+        for p in sorted(policy_dir.rglob("*.py")):
+            rel = str(p.relative_to(repo))
+            trees[rel] = ast.parse(p.read_text(encoding="utf-8"), filename=rel)
+    if entry_point:
+        try:
+            kind = _entry_kind(entry_point)
+        except ValueError:
+            kind = None
+        if kind == "file":
+            ep_file = repo / entry_point
+            if ep_file.is_file():
+                rel = str(ep_file.relative_to(repo))
+                trees.setdefault(rel, ast.parse(ep_file.read_text(encoding="utf-8"), filename=rel))
+        elif kind == "module":
+            mod_rel = Path(*entry_point.split("."))
+            for cand in (repo / f"{mod_rel}.py", repo / mod_rel / "__init__.py"):
+                if cand.is_file():
+                    rel = str(cand.relative_to(repo))
+                    trees.setdefault(rel, ast.parse(cand.read_text(encoding="utf-8"), filename=rel))
+                    break
     return trees
 
 
-def audit_policy_static(repo: Path) -> list[CheckResult]:
+def audit_policy_static(repo: Path, entry_point: str | None = None) -> list[CheckResult]:
     results: list[CheckResult] = []
-    policy_dir = repo / "policy"
-    if not policy_dir.is_dir():
-        return [CheckResult("static", "FAIL", "policy_dir", "policy/ directory missing")]
-
-    trees = _collect_policy_ast(policy_dir)
+    trees = _collect_ast_files(repo, entry_point=entry_point)
+    if not trees:
+        return [CheckResult("static", "FAIL", "policy_dir", "no policy/ package or program entry_point Python files found")]
     stdlib = sys.stdlib_module_names
     forbidden_hits: list[str] = []
     unknown_pkgs: dict[str, list[str]] = {}
@@ -323,7 +340,7 @@ def audit_policy_static(repo: Path) -> list[CheckResult]:
         results.append(CheckResult("static", "PASS", "offline_weight_hazards", "no unguarded online weight downloads detected"))
 
     # Check if ExpertPolicy still requires RC_ORACLE_URL
-    ep_path = policy_dir / "expert_policy.py"
+    ep_path = repo / "policy" / "expert_policy.py"
     if ep_path.is_file():
         ep_text = ep_path.read_text(encoding="utf-8")
         if "no scene source: set RC_ORACLE_URL" in ep_text:
@@ -468,37 +485,43 @@ def audit_docker_offline(repo: Path, image: str, weights: Path | None, entry_poi
             )
         )
 
-        # 2. Isolated import of all policy/*.py modules
-        mods = [
-            "policy" if p.stem == "__init__" else f"policy.{p.stem}"
-            for p in sorted((repo / "policy").glob("*.py"))
-        ]
-        imp_code = (
-            "import importlib, json, sys\n"
-            "sys.path.append('/submission')\n"
-            f"mods = {mods!r}\n"
-            "out = {}\n"
-            "for m in mods:\n"
-            "    try:\n"
-            "        importlib.import_module(m)\n"
-            "        out[m] = 'OK'\n"
-            "    except Exception as e:\n"
-            "        out[m] = f'FAIL: {type(e).__name__}: {e}'\n"
-            "print(json.dumps(out))\n"
+        # 2. Isolated import of all policy/*.py modules (when policy/ exists)
+        policy_dir = repo / "policy"
+        mods = (
+            [
+                "policy" if p.stem == "__init__" else f"policy.{p.stem}"
+                for p in sorted(policy_dir.glob("*.py"))
+            ]
+            if policy_dir.is_dir()
+            else []
         )
-        imp = subprocess.run(
-            base_cmd + ["--entrypoint", "python3", image, "-I", "-c", imp_code],
-            capture_output=True, text=True, timeout=120,
-        )
-        if imp.returncode == 0:
-            parsed = json.loads(imp.stdout.strip().splitlines()[-1])
-            failed = {k: v for k, v in parsed.items() if v != "OK"}
-            if failed:
-                results.append(CheckResult("docker", "FAIL", "policy_imports", json.dumps(failed)))
+        if mods:
+            imp_code = (
+                "import importlib, json, sys\n"
+                "sys.path.append('/submission')\n"
+                f"mods = {mods!r}\n"
+                "out = {}\n"
+                "for m in mods:\n"
+                "    try:\n"
+                "        importlib.import_module(m)\n"
+                "        out[m] = 'OK'\n"
+                "    except Exception as e:\n"
+                "        out[m] = f'FAIL: {type(e).__name__}: {e}'\n"
+                "print(json.dumps(out))\n"
+            )
+            imp = subprocess.run(
+                base_cmd + ["--entrypoint", "python3", image, "-I", "-c", imp_code],
+                capture_output=True, text=True, timeout=120,
+            )
+            if imp.returncode == 0:
+                parsed = json.loads(imp.stdout.strip().splitlines()[-1])
+                failed = {k: v for k, v in parsed.items() if v != "OK"}
+                if failed:
+                    results.append(CheckResult("docker", "FAIL", "policy_imports", json.dumps(failed)))
+                else:
+                    results.append(CheckResult("docker", "PASS", "policy_imports", f"all {len(parsed)} policy/* modules imported offline"))
             else:
-                results.append(CheckResult("docker", "PASS", "policy_imports", f"all {len(parsed)} policy/* modules imported offline"))
-        else:
-            results.append(CheckResult("docker", "FAIL", "policy_imports", imp.stderr.strip()[-300:]))
+                results.append(CheckResult("docker", "FAIL", "policy_imports", imp.stderr.strip()[-300:]))
 
         # 3. scripts/selftest.py inside judged image
         if weights_mount is not None:
@@ -535,8 +558,8 @@ def run_audit(
     results.extend(audit_repo_limits(repo))
     m_res, manifest = audit_manifest(repo, strict_entry=strict_entry)
     results.extend(m_res)
-    results.extend(audit_policy_static(repo))
     entry = manifest.get("entry_point") if manifest else None
+    results.extend(audit_policy_static(repo, entry_point=entry))
     if weights is not None:
         results.extend(audit_weights_dir(weights, entry))
     if docker:
