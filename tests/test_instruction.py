@@ -21,7 +21,8 @@ from policy import instruction as ins  # noqa: E402
 def _parse(text, codes, *, partial_scene=False, **kw):
     item = {"parts": [E.CODES[c] for c in codes.split()], "near": kw.get("near")}
     parts, seats = E.synth_scene(item, random.Random(0))
-    return ins.parse(text, parts, seats, partial_scene=partial_scene)
+    return ins.parse(text, parts, seats, partial_scene=partial_scene,
+                     expected_parts=parts if kw.get("inventory_known") else ())
 
 
 def test_public_bolt_and_nut():
@@ -63,9 +64,21 @@ def test_comparison_waits_for_the_explicit_number_of_candidates():
 
 def test_position_cue_does_not_require_two_explicitly_sized_parts():
     text = "Insert the M24 bolt on the left into its matching hole."
-    plan = _parse(text, "b16 b24 n30", partial_scene=True)
+    plan = _parse(text, "b16 b24 n30", partial_scene=True, inventory_known=True)
     assert not plan.missing_parts
     assert [(g.part, g.seat) for g in plan.goals] == [("bolt_m24x70", "bore_m24")]
+
+
+def test_position_cue_waits_for_the_missed_same_size_bolt():
+    text = "Insert the M24 bolt on the left into its matching hole."
+    left = {"id": "left", "cls": "bolt_m24x70", "pos": [.55, .15, .02]}
+    right = {"id": "right", "cls": "bolt_m24x70", "pos": [.55, -.15, .02]}
+    for goal_parts in (None, [left, right]):
+        incomplete = ins.understand(text, [right], {}, goal_parts=goal_parts, partial_scene=True)
+        assert incomplete.missing_parts and not incomplete.goals
+    complete = ins.understand(text, [right, left], {}, goal_parts=[left, right], partial_scene=True)
+    assert not complete.missing_parts
+    assert [(g.part, g.seat) for g in complete.goals] == [("left", "bore_m24")]
 
 
 def test_goal_image_does_not_reference_a_bolt_missing_from_start():

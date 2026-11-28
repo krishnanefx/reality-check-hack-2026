@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -692,7 +693,7 @@ def _seat_xy(seats, key: str):
 
 
 class _Resolver:
-    def __init__(self, parts: list[P], seats, partial_scene: bool):
+    def __init__(self, parts: list[P], seats, partial_scene: bool, expected_parts):
         self.parts = parts
         self.seats = seats
         self.kit = [p for p in parts if p.kit]
@@ -703,6 +704,7 @@ class _Resolver:
         self.used: set[str] = set()
         self.missing_parts = False
         self.partial_scene = partial_scene
+        self.expected_sizes = Counter((p.shape, p.size) for p in expected_parts)
         self.scope_kinds: set[str] = set()
         self.scope_scan = False
 
@@ -741,9 +743,12 @@ class _Resolver:
                 self.notes.append(f"no M{pr.msize} {pr.kind}")
                 self.missing_parts = True
         size_comparison = pr.comp and not pr.msize and (not multi or pr.count)
-        position_comparison = (pr.near or pr.side) and (not pr.msize or pr.count > 1)
-        if (self.partial_scene and (size_comparison or position_comparison)
-                and len(c) < max(pr.count, 3 if size_comparison and pr.comp == "mid" else 2)):
+        position_comparison = pr.near or pr.side
+        expected = self.expected_sizes[pr.kind, pr.msize] if pr.msize else 0
+        size_count = (3 if pr.comp == "mid" else 2) if size_comparison else 0
+        position_count = (expected or 2) if position_comparison else 0
+        if (self.partial_scene and (size_count or position_count)
+                and len(c) < max(pr.count, size_count, position_count)):
             self.missing_parts = True
             self.notes.append(f"too few {pr.kind} candidates for the relative reference")
             return []
@@ -834,13 +839,13 @@ class _Resolver:
 
 
 # --------------------------------------------------------------------------------------------- parse
-def parse(instruction: str, parts, seats, *, partial_scene: bool = False) -> TaskPlan:
+def parse(instruction: str, parts, seats, *, partial_scene: bool = False, expected_parts=()) -> TaskPlan:
     """The instruction -> goals over concrete part ids. `parts`: detected parts; `seats`: seat id -> Seat/xy."""
     plist = [_norm_part(p) for p in parts]
     toks = tokenize(instruction)
     ch = _Chunker(toks)
     ch.run()
-    rs = _Resolver(plist, seats, partial_scene)
+    rs = _Resolver(plist, seats, partial_scene, map(_norm_part, expected_parts))
     goals: list[Goal] = []
     notes = list(ch.notes)
     unit_goals: list[list[Goal]] = []
@@ -1175,7 +1180,7 @@ def combine(text_plan: TaskPlan, image_goals: list[Goal], image_conf: float, par
 
 def understand(instruction: str, parts, seats, start_parts=None, goal_parts=None, *, partial_scene: bool = False) -> TaskPlan:
     """Instruction text plus (optionally) the start and goal scenes -> one plan."""
-    t = parse(instruction, parts, seats, partial_scene=partial_scene)
+    t = parse(instruction, parts, seats, partial_scene=partial_scene, expected_parts=goal_parts or ())
     if goal_parts is None or (partial_scene and t.missing_parts):
         return t
     ig, ic, inotes = infer_from_goal_scene(start_parts if start_parts is not None else parts, goal_parts, seats)
