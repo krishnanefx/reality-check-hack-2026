@@ -568,6 +568,11 @@ class Expert:
                         R = Rt
                         break
         R = self._pick_orientation(centre, R, width, depth, floor, approach)
+        if self.fast and not self.vary and R[2, 2] < -0.999 and self._dense_fixture_plan():
+            part = self.part(name)
+            if part.shape in ("bolt", "nut"):
+                symmetries = 6 if part.shape == "nut" and abs(width - part.across_flats) < 1e-6 else 2
+                R = self._pick_symmetric_yaw(centre, R, width, depth, floor, approach, symmetries)
         p = self.grasp_tcp(centre, R, width, depth, floor=floor)
         pre = p - R[:, 2] * approach
         self.grip = max(self.grip, cmd_for_gap(gap))
@@ -752,6 +757,40 @@ class Expert:
                 return R  # keep the camera-side choice near the fixture
             return min(feasible, key=lambda c: c[1])[0]  # else keep wrist 3 near HOME (no wind-up)
         return best if best is not None else R
+
+    def _pick_symmetric_yaw(self, centre, R, width, depth, floor, approach, symmetries):
+        p0, _ = self.tcp()
+        fp = self.env.fixture_pose
+        away = centre[:2] - [fp.x, fp.y]
+        near_fixture = np.linalg.norm(away) < 0.20
+        best, best_turn = R, math.inf
+        for i in range(symmetries):
+            cand = R if i == 0 else R @ rot_axis(UP, i * 2 * math.pi / symmetries)
+            if i and near_fixture and (-cand[:2, 0]) @ away < 0:
+                continue
+            p = self.grasp_tcp(centre, cand, width, depth, floor=floor)
+            pre = p - cand[:, 2] * approach
+            try:
+                path = self._plan_path([np.r_[p0[:2], max(TRANSIT_Z, p0[2])],
+                                        np.r_[pre[:2], max(TRANSIT_Z, pre[2])], pre], cand, speed=0.50)
+            except ExpertFail:
+                continue
+            q = path[-1]
+            turn = sum(abs(b[5] - a[5]) for a, b in zip([self.q, *path], path))
+            if turn >= best_turn:
+                continue
+            if i == 0:
+                best_turn = turn
+                continue
+            for t in np.linspace(0.125, 1.0, 8):
+                q, ok = self.ik.solve(q, pre + t * (p - pre), cand, restarts=0)
+                if not ok:
+                    break
+                path.append(q)
+            else:
+                if all(self.ik.hi[5] - abs(q[5]) > 0.6 for q in path):
+                    best, best_turn = cand, turn
+        return best
 
     def _reachable(self, p: np.ndarray, R: np.ndarray) -> bool:
         _, ok = self.ik.solve(self.q, p, R, iters=200)
@@ -1007,11 +1046,19 @@ class Expert:
         z = seat.floor_z + 0.5 * part.across_flats + 0.012
         yield from self._place(name, np.array([p_goal[0], p_goal[1], z]), Rp)
 
+    def _dense_fixture_plan(self) -> bool:
+        goals = self.env.task.goals
+        seats = self.env.seats
+        if len(goals) < 4 or any(g.seat not in seats for g in goals):
+            return False
+        kinds = {seats[g.seat].kind for g in goals}
+        return {"hex_pocket", "hole_vertical"} <= kinds <= {"hex_pocket", "hole_vertical", "tray"}
+
     def _nut_to_pocket(self, name, seat):
         part = self.part(name)
         seats = self.env.seats
         goals = self.env.task.goals
-        retime = 1 <= len(goals) <= 2 and all(
+        retime = self._dense_fixture_plan() or 1 <= len(goals) <= 2 and all(
             g.seat in seats and seats[g.seat].kind == "hex_pocket" for g in goals)
         pos, rot = self.pose(name)
         finger = self.finger_choice(unit(np.array([rot[0, 0], rot[1, 0], 0.0])), at=pos)
@@ -1123,14 +1170,15 @@ class Expert:
             R, centre, width = self._bolt_lying_grasp(name, tilt=tl, toward_head=toward_head)
             if self._grasp_reachable(R, centre, width):
                 break
-        yield from self._pick(name, R, centre, width)
+        retime = self._dense_fixture_plan()
+        yield from self._pick(name, R, centre, width, retime_transit=retime)
         pp, Rp = self.pose(name)
         R_part = rot_axis(*_align(Rp[:, 0], UP)) @ Rp
         # Shank tip just inside the hole's chamfer, then let go: it drops in and seats on its head.
         tip_depth = 0.010
         z = seat.top_z - tip_depth - part.tip_x
         yield from self._place(name, np.array([seat.xy[0], seat.xy[1], z]), R_part, above=0.05,
-                               face_outward=True)
+                               face_outward=True, retime_transit=retime)
         if os.environ.get("RC_BOLT_PRESS", "1") == "1":
             yield from self._press_head(name, seat)
 
