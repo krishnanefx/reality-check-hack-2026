@@ -561,6 +561,9 @@ class Expert:
         bottom = self.sc.part_pose(name)[0][2] - 0.5 * part.thickness
         self._go(self.cmd + [0, 0, z_bottom - bottom], R, hold_g, hold=3)
         self._go(self.cmd, R, self.free_g, hold=12)
+        err = self.sc.part_pose(name)[0][:2] - self.cmd[:2]  # centre the closed fingers in the hole before lifting
+        if np.linalg.norm(err) < 0.006:
+            self._go(self.cmd + [err[0], err[1], 0.0], R, self.free_g, hold=3)
         self._go(self.cmd + [0, 0, 0.12], R, self.free_g)
 
     def settle_washer(self, name: str, rest_z: float, centre_xy=None) -> None:
