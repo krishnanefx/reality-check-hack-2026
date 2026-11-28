@@ -17,8 +17,10 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
+import cv2
 import mujoco
 import numpy as np
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -50,6 +52,7 @@ def load_scenes(root: Path, tasks=None, max_scenes=None, profiles=None) -> dict:
             lab = json.loads(lj.read_text())
         except Exception:  # noqa: BLE001
             continue
+        lab["_dir"] = str(lj.parent)
         if lab.get("kind") not in ("start", "look"):
             continue
         key = (lab["task"], lab["profile"], lab["seed"])
@@ -66,6 +69,35 @@ def load_scenes(root: Path, tasks=None, max_scenes=None, profiles=None) -> dict:
     if max_scenes:
         keys = keys[:: max(1, len(keys) // max_scenes)][:max_scenes]
     return {k: out[k] for k in keys}
+
+
+_SEG: dict = {}
+
+
+def seg_of(lab: dict, cam: str) -> np.ndarray:
+    k = (lab["_dir"], cam)
+    if k not in _SEG:
+        if len(_SEG) > 64:
+            _SEG.clear()
+        _SEG[k] = np.asarray(Image.open(f"{lab['_dir']}/{cam}_seg.png"))
+    return _SEG[k]
+
+
+def corrupt_mask(m: np.ndarray, lv: dict, rng: np.random.Generator) -> np.ndarray:
+    """A predicted-mask stand-in: a per-mask boundary bias (dilate/erode), blur-threshold boundary noise, 1 px shift."""
+    m = m.astype(np.uint8)
+    d = rng.normal(0, 0.5 * lv["sigma"])
+    r = int(round(abs(d)))
+    if r:
+        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+        m = cv2.dilate(m, k) if d > 0 else cv2.erode(m, k)
+    b = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 0.7 + 0.3 * lv["sigma"])
+    m = (b > 0.5 + rng.normal(0, 0.08)).astype(np.uint8)
+    dx, dy = rng.integers(-1, 2, 2) if lv["sigma"] > 1 else (0, 0)
+    return np.roll(np.roll(m, int(dy), 0), int(dx), 1).astype(bool)
+
+
+USE_MASKS = False
 
 
 def corrupt_dets(lab: dict, cam: str, lv: dict, rng: np.random.Generator) -> list:
@@ -96,7 +128,8 @@ def corrupt_dets(lab: dict, cam: str, lv: dict, rng: np.random.Generator) -> lis
                 cls = order[min(max(j, 0), len(order) - 1)]
             if rng.random() < lv["label"]:
                 label = str(rng.choice([x for x in ALL_LABELS[KIT[cls].shape] if x != label]))
-        dets.append(G.Detection(cls, kps, label, float(rng.uniform(0.7, 1.0))))
+        mask = corrupt_mask(seg_of(lab, cam) == i["id"], lv, rng) if USE_MASKS and cls != "fixture" else None
+        dets.append(G.Detection(cls, kps, label, float(rng.uniform(0.7, 1.0)), mask))
     for _ in range(rng.poisson(lv["fp"])):
         cls = str(rng.choice(list(KIT)))
         c = np.array([rng.uniform(40, 600), rng.uniform(40, 320)])
@@ -258,12 +291,16 @@ def main() -> None:
     ap.add_argument("--tasks", default="")
     ap.add_argument("--profiles", default="public,eval")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--mask-sigma", type=float, default=1.5)
     ap.add_argument("--no-refine", action="store_true")
+    ap.add_argument("--masks", action="store_true", help="give the estimator (corrupted GT) masks: silhouette refinement")
     ap.add_argument("--verbose", action="store_true")
     args = ap.parse_args()
     model = mujoco.MjModel.from_binary_path(str(Path(args.weights) / "arm" / "arm.mjb"))
     scenes = load_scenes(Path(args.data), set(filter(None, args.tasks.split(","))), args.max_scenes or None,
                          set(args.profiles.split(",")))
+    global USE_MASKS
+    USE_MASKS = args.masks
     print(f"{len(scenes)} scenes from {args.data}")
     for lvl in args.levels.split(","):
         for cfg in args.configs.split(","):
@@ -275,6 +312,8 @@ def main() -> None:
                     continue
                 est = build_estimator(model, frames, LEVELS[lvl], rng, sides)
                 est.refine_with_parts = not args.no_refine
+                est.use_masks = args.masks
+                est.mask_sigma = args.mask_sigma
                 t0 = time.time()
                 out = est.estimate()
                 dt = time.time() - t0

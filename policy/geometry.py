@@ -24,6 +24,7 @@ import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import cv2
 import numpy as np
 from scipy.optimize import least_squares, linear_sum_assignment
 
@@ -280,12 +281,19 @@ LABELS = {"bolt": ("lying", "standing", "leaning", "inverted"), "nut": ("flat", 
 DEFAULT_LABEL = {"bolt": "lying", "nut": "flat", "washer": "flat"}
 
 
+def _rx(a: float) -> np.ndarray:
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+
+
 def _pose_from(spec: PartSpec, mode: str, p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     t = spec.thickness
     if spec.shape == "bolt":
         if mode == "stand":
-            return np.array([p[0], p[1], 0.5 * (spec.length + spec.head_height)]), STAND_R
-        return p[:3].copy(), _bolt_R(p[3], p[4])
+            roll = p[2] if len(p) > 2 else 0.0
+            return np.array([p[0], p[1], 0.5 * (spec.length + spec.head_height)]), STAND_R @ _rx(roll)
+        roll = p[5] if len(p) > 5 else 0.0
+        return p[:3].copy(), _bolt_R(p[3], p[4]) @ _rx(roll)
     if mode == "flat":
         yaw = p[2] if spec.shape == "nut" else 0.0
         return np.array([p[0], p[1], 0.5 * t]), rz(yaw)
@@ -299,6 +307,86 @@ def _flat_candidates(af: float) -> np.ndarray:
     return np.stack([0.5 * af * np.cos(a), 0.5 * af * np.sin(a), np.zeros(6)], 1)
 
 
+# ---------------------------------------------------------------------------------------------- silhouettes
+def part_components(spec: PartSpec) -> list:
+    """Convex components of the part's CAD (analytic: the engine's meshes are these primitives), body frame."""
+    if spec.shape == "bolt":
+        r = spec.across_flats / math.sqrt(3)
+        a = np.arange(6) * math.pi / 3
+        hx = [spec.under_head_x, spec.under_head_x + spec.head_height]
+        head = np.array([[x, r * math.cos(t), r * math.sin(t)] for x in hx for t in a])
+        shank = np.vstack([_ring(0.5 * spec.diameter, spec.tip_x, 12), _ring(0.5 * spec.diameter, spec.under_head_x, 12)])
+        return [head, shank]
+    if spec.shape == "nut":
+        r = spec.across_flats / math.sqrt(3)
+        a = math.pi / 6 + np.arange(6) * math.pi / 3
+        return [np.array([[r * math.cos(t), r * math.sin(t), z] for z in (-0.5 * spec.thickness, 0.5 * spec.thickness) for t in a])]
+    r = 0.5 * spec.outer_diameter
+    ring = _ring(r, 0.0, 24)[:, [1, 2, 0]]
+    return [np.vstack([ring + [0, 0, 0.5 * spec.thickness], ring - [0, 0, 0.5 * spec.thickness]])]
+
+
+@dataclass
+class MaskObs:
+    sdm: np.ndarray  # signed distance to the mask boundary (px, + outside), on an ROI
+    x0: int
+    y0: int
+    contour: np.ndarray  # (N, 2) boundary samples, image coords
+    sigma: float = 1.5
+
+
+def make_mask_obs(mask: np.ndarray, pad: int = 30, sigma: float = 1.5) -> MaskObs | None:
+    m = np.asarray(mask, bool)
+    ys, xs = np.nonzero(m)
+    if len(xs) < 30:
+        return None
+    x0, x1 = max(xs.min() - pad, 0), min(xs.max() + 1 + pad, m.shape[1])
+    y0, y1 = max(ys.min() - pad, 0), min(ys.max() + 1 + pad, m.shape[0])
+    roi = m[y0:y1, x0:x1].astype(np.uint8)
+    dout = cv2.distanceTransform(1 - roi, cv2.DIST_L2, 5)
+    din = cv2.distanceTransform(roi, cv2.DIST_L2, 5)
+    sdm = np.where(roi > 0, -(din - 0.5), dout - 0.5).astype(np.float32)
+    cs, _ = cv2.findContours(roi, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    c = max(cs, key=len).reshape(-1, 2).astype(np.float64)
+    c = c[:: max(1, len(c) // 40)] + 0.5 + [x0, y0]
+    return MaskObs(sdm, int(x0), int(y0), c, sigma)
+
+
+def _hull_ccw(uv: np.ndarray) -> np.ndarray:
+    h = cv2.convexHull(uv.astype(np.float32)).reshape(-1, 2).astype(np.float64)
+    area = 0.5 * np.sum(h[:, 0] * np.roll(h[:, 1], -1) - np.roll(h[:, 0], -1) * h[:, 1])
+    return h if area > 0 else h[::-1]
+
+
+def _signed_in(poly: np.ndarray, pts: np.ndarray) -> np.ndarray:
+    """Signed distance (px) of points to a convex CCW polygon, + inside (exact inside, edge-limited outside)."""
+    a, b = poly, np.roll(poly, -1, 0)
+    e = b - a
+    n = np.linalg.norm(e, axis=1) + 1e-9
+    d = (e[:, 0][None, :] * (pts[:, 1][:, None] - a[:, 1][None, :]) - e[:, 1][None, :] * (pts[:, 0][:, None] - a[:, 0][None, :])) / n[None, :]
+    return d.min(axis=1)
+
+
+def mask_residual(cam: Camera, mo: MaskObs, pos: np.ndarray, R: np.ndarray, comps: list) -> np.ndarray:
+    polys = [_hull_ccw(cam.project(pos + c @ R.T)) for c in comps]
+    t = (np.arange(4) / 4.0)[None, :, None]
+    samples = []
+    for i, poly in enumerate(polys):
+        sm = (poly[:, None, :] * (1 - t) + np.roll(poly, -1, 0)[:, None, :] * t).reshape(-1, 2)
+        for j, o in enumerate(polys):
+            if j != i and len(sm):
+                sm = sm[_signed_in(o, sm) < 0.5]
+        samples.append(sm)
+    sm = np.vstack(samples)
+    if len(sm) == 0:
+        return np.full(8, 20.0)
+    mx = (sm[:, 0] - 0.5 - mo.x0).astype(np.float32).reshape(-1, 1)
+    my = (sm[:, 1] - 0.5 - mo.y0).astype(np.float32).reshape(-1, 1)
+    r1 = cv2.remap(mo.sdm, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE).ravel()
+    r2 = np.max([_signed_in(poly, mo.contour) for poly in polys], axis=0)
+    return np.concatenate([r1, r2]) / mo.sigma
+
+
 @dataclass
 class PartFit:
     spec: PartSpec
@@ -310,9 +398,11 @@ class PartFit:
     n_obs: int
     xy_std_mm: float
     n_views: int
+    p: np.ndarray | None = None
 
 
-def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float = 0.002) -> PartFit | None:
+def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float = 0.002, mobs: list | None = None,
+             init: np.ndarray | None = None) -> PartFit | None:
     """vobs: [(Camera, {kp: (u, v, w)}, sigma)]. Robust LS over the label's pose manifold with contact priors."""
     mode = MODES[spec.shape][label]
     body = bolt_body_points(spec) if spec.shape == "bolt" else nut_body_points(spec)
@@ -322,6 +412,7 @@ def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float 
     if nobs == 0:
         return None
     cv = contact_vertices(spec)
+    comps = part_components(spec) if mobs else None
     flat_c = _flat_candidates(spec.across_flats) if spec.shape == "nut" else None
 
     def res(p):
@@ -360,13 +451,16 @@ def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float 
             else:
                 zm = (pos + cv["all"] @ R.T)[:, 2].min()
                 out.append(np.array([zm / sigma_prior_contact]))
+        if mobs:
+            for cam, mo in mobs:
+                out.append(mask_residual(cam, mo, pos, R, comps))
         return np.concatenate(out)
 
-    inits = _inits(spec, mode, label, vobs, body)
+    inits = [init] if init is not None else _inits(spec, mode, label, vobs, body)
     best = None
     for p0 in inits:
         try:
-            r = least_squares(res, p0, loss="soft_l1", f_scale=2.0, max_nfev=60)
+            r = least_squares(res, p0, loss="soft_l1", f_scale=2.0, max_nfev=60 if init is None else 30)
         except Exception:  # noqa: BLE001
             continue
         if best is None or r.cost < best.cost:
@@ -396,7 +490,7 @@ def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float 
         xy_std = float(math.sqrt(max(cov[0, 0] + cov[1, 1], 0.0))) * 1000
     except np.linalg.LinAlgError:
         xy_std = 99.0
-    return PartFit(spec, label, pos, R, float(best.cost), rms, len(errs), xy_std, len(vobs))
+    return PartFit(spec, label, pos, R, float(best.cost), rms, len(errs), xy_std, len(vobs), best.x)
 
 
 def _plane_pt(cam: Camera, uv, z: float) -> np.ndarray:
@@ -528,6 +622,10 @@ class Estimator:
         self.side_sigma_scale = side_sigma_scale
         self.name_counter: dict = {}
         self.refine_with_parts = True
+        self.use_masks = False
+        self.min_single_conf = 0.55
+        self.mask_sigma = 1.5
+        self.mask_gate_px = 4.0
 
     # --------------------------------------------------------------- inputs
     def add_wrist(self, dets: list, q, sigma: float = 2.0) -> None:
@@ -702,13 +800,67 @@ class Estimator:
         if best is None:
             return None
         f, score, cls = best
+        if self.use_masks:
+            f = self._refine_masks(t, f) or f
         kc = np.mean([np.mean([k[2] for k in d.kps.values()]) for _, d in t.members if d.kps])
         conf = float(np.clip(kc * min(1.0, f.n_obs / 6) * math.exp(-(f.rms_px / 6) ** 2) * (1.0 if f.label == labels[0] else 0.7), 0, 1))
         pe = PartEstimate("", f.spec, f.pos, f.R, f.label, conf, f.n_views, f.rms_px, f.xy_std_mm, votes,
                           tuple(sorted({self.views[vi].name for vi, _ in t.members})))
         pe.cls_best = cls
         pe.n_exact = n_exact
+        pe.n_members = len(t.members)
+        member_views = {vi for vi, _ in t.members}
+        expected = 0
+        for vi, v in enumerate(self.views):
+            if vi in member_views:
+                continue
+            uv = v.cam.project(pe.pos[None])[0]
+            front = (pe.pos - v.cam.pos) @ (-v.cam.R[:, 2]) > 0.05
+            if front and 15 < uv[0] < 625 and 15 < uv[1] < 345:
+                expected += 1
+        pe.expected = expected
+        det_conf = float(np.mean([d.conf * np.mean([k[2] for k in d.kps.values()]) for _, d in t.members if d.kps]))
+        pe.det_conf = det_conf
+        if pe.n_members == 1 and expected >= 2 and det_conf < self.min_single_conf:
+            return None  # a weak sighting that two or more other views should confirm but do not
+        pe.conf = float(pe.conf * (1.0 if expected == 0 else min(1.0, (pe.n_members + 0.5) / (pe.n_members + expected))))
         return pe
+
+    def _refine_masks(self, t: Track, f: PartFit) -> PartFit | None:
+        """Add the silhouette term (render-and-compare on the CAD hulls) to the keypoint fit, starting from it."""
+        mobs, vobs = [], []
+        comps = part_components(f.spec)
+        for vi, d in t.members:
+            v = self.views[vi]
+            if d.mask is None:
+                continue
+            mo = make_mask_obs(d.mask, sigma=self.mask_sigma * (1.0 if v.exact else 1.5))
+            if mo is None:
+                continue
+            r = mask_residual(v.cam, mo, f.pos, f.R, comps)
+            n1 = len(r) - len(mo.contour)
+            if np.mean(np.abs(r[:n1])) * mo.sigma > self.mask_gate_px:
+                continue  # the silhouette disagrees with the keypoint pose: occluded or merged mask, skip it
+            mobs.append((v.cam, mo))
+        if not mobs:
+            return None
+        base = f.p
+        if f.spec.shape == "bolt":
+            starts = [np.append(base, e) for e in (0.0, math.pi / 6)]
+        else:
+            starts = [base]
+        vobs = [(self.views[vi].cam, d.kps, self.views[vi].sigma) for vi, d in t.members]
+        best = None
+        for p0 in starts:
+            g = fit_part(f.spec, f.label, vobs, mobs=mobs, init=p0)
+            if g is not None and (best is None or g.cost < best.cost):
+                best = g
+        if best is None:
+            return None
+        if np.linalg.norm(best.pos[:2] - f.pos[:2]) > 0.02:
+            return None  # a refinement that moves the part by more than 2 cm is a bad match, keep the keypoints
+        best.n_obs, best.rms_px = f.n_obs, f.rms_px
+        return best
 
     # ---------------------------------------------------------------- output
     def scene_state(self, est: Estimate, goals: list | None = None, min_conf: float = 0.0) -> SceneState:
