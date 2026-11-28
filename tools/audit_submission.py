@@ -565,23 +565,35 @@ def _stage_submission_host(repo: Path, exclude_dir: Path | None = None) -> Path:
                     p = Path(root) / fn
                     rel_files.append(p.relative_to(repo))
 
+        repo_resolved = repo.resolve()
         for rel in rel_files:
             if not rel.parts or rel.parts[0] in STAGING_IGNORED:
                 continue
             if rel.name in FORBIDDEN_NAMES or rel.name.startswith(".env."):
                 continue
             src = repo / rel
-            if not src.is_file() or src.is_symlink():
+            if src.is_symlink():
+                try:
+                    resolved_target = src.resolve(strict=True)
+                    resolved_target.relative_to(repo_resolved)
+                except (OSError, ValueError):
+                    continue
+                if not resolved_target.is_file() or resolved_target.name in FORBIDDEN_NAMES or resolved_target.name.startswith(".env."):
+                    continue
+                copy_src = resolved_target
+            elif src.is_file():
+                copy_src = src
+            else:
                 continue
             if excl_resolved is not None:
                 try:
-                    src.resolve().relative_to(excl_resolved)
+                    copy_src.resolve().relative_to(excl_resolved)
                     continue
                 except ValueError:
                     pass
             target = dest / rel
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, target)
+            shutil.copy2(copy_src, target)
 
         os.chmod(staged, 0o755)
         for root, dirs, files in os.walk(dest):

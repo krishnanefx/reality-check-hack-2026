@@ -206,6 +206,8 @@ def test_staging_excludes_dotenv_and_weights(tmp_path: Path):
     import shutil
 
     (tmp_path / "manifest.json").write_text("{}")
+    (tmp_path / "target.txt").write_text("hello")
+    (tmp_path / "alias.txt").symlink_to("target.txt")
     (tmp_path / ".env").write_text("SECRET=123\n")
     w = tmp_path / "weights"
     w.mkdir()
@@ -213,6 +215,7 @@ def test_staging_excludes_dotenv_and_weights(tmp_path: Path):
     staged = audit._stage_submission_host(tmp_path, exclude_dir=w)
     try:
         assert (staged / "manifest.json").is_file()
+        assert (staged / "alias.txt").read_text() == "hello"
         assert not (staged / ".env").exists()
         assert not (staged / "weights" / "big.bin").exists()
     finally:
