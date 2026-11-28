@@ -2,9 +2,7 @@
 
 Paste everything below the line into one Devin session.
 
-**Before you start it, the team provides:**
-1. The branch `perception` of `krishnanefx/reality-check-hack-2026` pushed to GitHub (it holds the code this task reads).
-2. The arm model `arm.mjb` (34 MB) and a sample of 300 simulator frames. Either upload them to a Hugging Face repo and put its id in step 0, or give Devin the practice kit (`~/Downloads/reality-check-practice/`). With the kit, `tools/export_arm.py` writes `arm.mjb` and `tools/gen_dataset.py` renders sim frames.
+**Ready to start.** The branch `perception` is on GitHub. The arm model and 300 labelled sim frames are in the public Hugging Face dataset `Krishnan231/reality-check-perception-sample` (see step 0).
 
 ---
 
@@ -23,7 +21,12 @@ Paste everything below the line into one Devin session.
 - **Side cameras:** nominal poses in `policy/cell_cameras.json` (MuJoCo `xyaxes`: camera x right, y up, looking along −z; vertical FOV 54.9°). The organisers say the robot's place in the scans and the side-camera poses "may move by a few centimetres".
 - **Fixture model:** `policy/fixture_geom.py` (`BLOCK`, `TRAY`, `fixture_points`, `seats_for`). The keypoint names are in `tools/gen_dataset.py: fixture_keypoints`.
 
-**Step 0. Setup.** Python 3.12 with `lerobot==0.7.0 mujoco==4.0.1 opencv-python numpy scipy pillow`. Fetch `arm.mjb` and the sim sample frames from where the team says (see above).
+**Step 0. Setup.**
+- Install Python 3.12 with `lerobot==0.7.0 mujoco==4.0.1 opencv-python numpy scipy pillow`.
+- Download the inputs: `hf download Krishnan231/reality-check-perception-sample --repo-type dataset --local-dir data/sample`.
+  - It contains `arm/arm.mjb`, the arm model with the `wrist` camera, in the simulator's world frame.
+  - It also contains `sim_frames/<sample>/`: 300 simulator samples, each with the three JPEGs, instance masks and a `labels.json`. They're spread evenly over the public and a wider variation profile, and over start, goal, close-up and mid-episode frames.
+- Read the dataset's README for licences.
 
 **Step 1. Extract real frames.**
 - For all 93 episodes, take frame 0 (the arm at home) plus every 20th frame.
