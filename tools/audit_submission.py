@@ -354,6 +354,19 @@ def _classify_import(
         unknown_pkgs.setdefault(top, []).append(rel)
 
 
+def _external_symlinks(root: Path) -> list[str]:
+    """Return relative paths of symlinks under `root` whose resolved target lies outside `root`."""
+    base = root.resolve()
+    bad: list[str] = []
+    for p in root.rglob("*"):
+        if p.is_symlink():
+            try:
+                p.resolve().relative_to(base)
+            except ValueError:
+                bad.append(str(p.relative_to(root)))
+    return sorted(bad)
+
+
 def audit_weights_dir(weights: Path, entry_point: str | None) -> list[CheckResult]:
     results: list[CheckResult] = []
     if not weights.is_dir():
@@ -361,6 +374,20 @@ def audit_weights_dir(weights: Path, entry_point: str | None) -> list[CheckResul
     files = [p for p in weights.rglob("*") if p.is_file()]
     if not files:
         return [CheckResult("weights", "FAIL", "non_empty", f"{weights} is empty")]
+
+    ext_links = _external_symlinks(weights)
+    if ext_links:
+        results.append(
+            CheckResult(
+                "weights",
+                "FAIL",
+                "self_contained",
+                f"symlinks point outside weights dir (breaks Docker /weights mount, e.g. HF cache snapshots): "
+                f"{', '.join(ext_links[:5])}; use `hf download --local-dir` or `cp -rL`",
+            )
+        )
+    else:
+        results.append(CheckResult("weights", "PASS", "self_contained", "no symlinks pointing outside weights dir"))
 
     archives = [str(p.relative_to(weights)) for p in files if p.suffix.lower() in ARCHIVE_EXTS]
     if archives:
@@ -415,6 +442,17 @@ def audit_docker_offline(repo: Path, image: str, weights: Path | None, entry_poi
             "--tmpfs", "/scratch:rw,size=512m",
         ]
         if weights_mount is not None:
+            ext_links = _external_symlinks(weights_mount)
+            if ext_links:
+                return [
+                    CheckResult(
+                        "docker",
+                        "FAIL",
+                        "weights_mount",
+                        f"cannot bind-mount weights dir with external symlinks ({', '.join(ext_links[:5])}); "
+                        "use `hf download --local-dir` or `cp -rL` first",
+                    )
+                ]
             base_cmd += ["-v", f"{weights_mount.resolve()}:/weights:ro"]
 
         # 1. rc_runtime --selfcheck

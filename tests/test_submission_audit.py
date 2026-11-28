@@ -72,6 +72,17 @@ def test_weights_dir_checks_archives_and_files(tmp_path: Path):
     assert by["weights.example_weights"].status == "PASS"
 
 
+def test_weights_dir_flags_external_symlinks(tmp_path: Path):
+    blob = tmp_path / "blob.bin"
+    blob.write_bytes(b"weights")
+    snap = tmp_path / "snapshot"
+    snap.mkdir()
+    (snap / "model.safetensors").symlink_to(blob)
+    res = audit.audit_weights_dir(snap, "policy.example:ExamplePolicy")
+    by = _by_name(res)
+    assert by["weights.self_contained"].status == "FAIL"
+
+
 def test_repo_limits_ignores_gitignored_data(tmp_path: Path):
     import subprocess
 
