@@ -17,7 +17,7 @@ import modal
 
 REPO = Path(__file__).resolve().parents[1]
 PACK_ENGINE = Path(os.environ.get("RC_PACK_ENGINE", REPO / "reality-check-contestant-pack/reality-check-practice/engine"))
-FLUX_SRC = Path(os.environ.get("FLUX_SRC", REPO / "third_party/flux-action/src"))
+FLUX_SRC = Path(os.environ.get("FLUX_SRC", REPO))  # flux_action/ is vendored at the repo root
 JUDGE_IMAGE = "ghcr.io/lucasucal/rc-policy@sha256:35798e9e7beb1bad67e375b3b8b6ad4173672dd4bd72c33e182bfba9ea3850f4"
 IGNORE = ["**/__pycache__", "**/*.pyc"]
 EGL_VENDOR = '{"file_format_version": "1.0.0", "ICD": {"library_path": "libEGL_nvidia.so.0"}}'
@@ -111,9 +111,12 @@ def _seeds(text: str) -> list:
 
 @app.local_entrypoint()
 def main(export: str = "v1", tasks: str = "bolt_to_tray,bolt_and_nut_to_fixture", seeds: str = "0-3",
-         profile: str = "public", chunk: int = 0, mode: str = "", lead: int = -1, stub: bool = False, label: str = ""):
+         profile: str = "public", chunk: int = 0, mode: str = "", lead: int = -1, stub: bool = False, label: str = "",
+         steps: int = 0, guidance: float = -1.0, sampler: str = ""):
     overrides = {k: v for k, v in (("chunk", chunk or None), ("mode", mode or None),
-                                   ("lead", lead if lead >= 0 else None)) if v is not None}
+                                   ("lead", lead if lead >= 0 else None), ("steps", steps or None),
+                                   ("guidance", guidance if guidance >= 0 else None), ("sampler", sampler or None))
+                 if v is not None}
     args = [(export, t, _seeds(seeds), profile, overrides, stub, label) for t in tasks.split(",")]
     rows = [r for res in eval_task.starmap(args, return_exceptions=True)
             for r in (res if isinstance(res, list) else [{"error": repr(res)[:400]}])]

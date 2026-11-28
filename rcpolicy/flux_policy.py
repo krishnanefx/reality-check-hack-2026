@@ -3,7 +3,11 @@
 Weights dir (``RC_WEIGHTS_DIR``, default ``/weights``) holds ``rc_policy.json``::
 
     {"model": "flux" | "stub", "chunk": 16, "mode": "measured", "lead": 1,
-     "resync_tol": 0.5, "device": "cuda"}
+     "resync_tol": 0.5, "device": "cuda",
+     "sampler": "cosmos_unipc", "steps": 4, "guidance": 1.0, "guidance_action": 1.0, "shift": 5.0}
+
+The sampler keys are the inference settings (a fine-tuned export carries none); the defaults are the
+DROID reference sampler with video guidance off (gate G2: ~0.5 s per call on the RTX PRO 6000).
 
 and, for ``"flux"``: ``policy/`` (FluxActionPolicy export), ``video_vae.safetensors`` and
 ``text_encoder/`` (Qwen3-VL-4B). ``RC_FLUX_STUB=1`` forces the stub model.
@@ -30,7 +34,8 @@ from .convert import HOME_Q, TargetTracker
 
 VIEWS = ("wrist", "left", "right")
 DEFAULTS = {"model": "flux", "chunk": 16, "mode": "measured", "lead": 1, "resync_tol": 0.5,
-            "device": "cuda"}
+            "device": "cuda", "sampler": "cosmos_unipc", "steps": 4, "guidance": 1.0, "guidance_action": 1.0,
+            "shift": 5.0}
 MAX_EPISODES = 8
 WARMUP_CALLS = 3
 WARMUP_TASK = "Move the bolt to the tray."
@@ -132,6 +137,13 @@ class FluxPolicy(Policy):
         model = FluxActionPolicy.from_pretrained(
             str(policy_path), video_vae=video_vae, text_encoder=text_encoder, device=str(self.device))
         log(f"policy: {time.monotonic() - t:.1f} s")
+        pc = model.config
+        pc.sampler, pc.num_inference_steps = str(self.cfg["sampler"]), int(self.cfg["steps"])
+        pc.guidance_scale, pc.guidance_scale_action = float(self.cfg["guidance"]), float(self.cfg["guidance_action"])
+        pc.sampler_shift = float(self.cfg["shift"])
+        pc.validate_inference()
+        log(f"sampler {pc.sampler} x{pc.num_inference_steps}, guidance {pc.guidance_scale}/"
+            f"{pc.guidance_scale_action}, shift {pc.sampler_shift}")
         t = time.monotonic()
         prepared = model.prepare_inference(compile=True)
         log(f"prepare_inference(compile=True) -> {prepared}: {time.monotonic() - t:.1f} s")

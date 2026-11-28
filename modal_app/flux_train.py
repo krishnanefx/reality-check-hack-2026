@@ -262,7 +262,8 @@ def export(run: str, step: int | None = None, profile: str = "ema_0p10", tag: st
     _licence_files(dest)
     (dest / "rc_policy.json").write_text(json.dumps(
         # Trained on action.target (the engine's commanded target after each step): convert exactly.
-        {"model": "flux", "chunk": 16, "mode": "target", "lead": 0, "resync_tol": 0.5, "device": "cuda"},
+        {"model": "flux", "chunk": 16, "mode": "target", "lead": 0, "resync_tol": 0.5, "device": "cuda",
+         "sampler": "cosmos_unipc", "steps": 4, "guidance": 1.0, "guidance_action": 1.0, "shift": 5.0},
         indent=2) + "\n")
     flux.commit()
     sizes = {p.name: round(sum(f.stat().st_size for f in ([p] if p.is_file() else p.rglob("*")) if f.is_file())
