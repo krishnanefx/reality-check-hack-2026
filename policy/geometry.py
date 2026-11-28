@@ -29,7 +29,7 @@ import numpy as np
 from scipy.optimize import least_squares, linear_sum_assignment
 
 from .fixture_geom import BLOCK, TRAY, FixturePose, NOMINAL_XY, NOMINAL_YAW, seats_for
-from .perception import KIT, Camera, WristCameraModel
+from .perception import H, KIT, W, Camera, WristCameraModel
 from .scene import Goal, PartSpec, PartState, SceneState
 
 CELL = json.loads((Path(__file__).with_name("cell_cameras.json")).read_text())
@@ -71,9 +71,40 @@ def jitter_camera(nom: Camera, dpos, drot) -> Camera:
     return Camera(nom.pos + np.asarray(dpos, float), nom.R @ rot(drot), nom.fovy)
 
 
+MIN_DEPTH = 1e-3  # m: points at or behind the camera plane are projected as if this far in front (huge, finite residual)
+MIN_RAY_DZ = 1e-6  # |ray z| below this is parallel to a horizontal plane
+
+
+def _proj(cam: Camera, pts: np.ndarray) -> np.ndarray:
+    """`Camera.project` with the depth clamped to MIN_DEPTH, so a point behind the camera cannot flip sign or divide by 0."""
+    pts = np.asarray(pts, float)
+    c = (pts - cam.pos) @ cam.R
+    z = np.maximum(-c[:, 2], MIN_DEPTH)
+    f = cam.f
+    return np.stack([W / 2 + f * c[:, 0] / z, H / 2 - f * c[:, 1] / z], axis=1)
+
+
+def _plane_hit(cam: Camera, uv, z: float) -> np.ndarray | None:
+    """The point where the ray of pixel `uv` meets the horizontal plane at height z; None if the ray is parallel to the
+    plane, points away from it, or the input is not finite."""
+    uv = np.asarray(uv, float).reshape(1, 2)
+    if not np.all(np.isfinite(uv)):
+        return None
+    d = cam.rays(uv)[0]
+    if abs(d[2]) < MIN_RAY_DZ * np.linalg.norm(d):
+        return None
+    t = (z - cam.pos[2]) / d[2]
+    if not np.isfinite(t) or t <= 0:
+        return None
+    return cam.pos + d * t
+
+
 def ray_point_distance(cam: Camera, uv, p: np.ndarray) -> float:
     d = cam.rays(np.array([uv], float))[0]
-    d = d / np.linalg.norm(d)
+    n = np.linalg.norm(d)
+    if not np.isfinite(n) or n < 1e-12:
+        return float("inf")
+    d = d / n
     v = p - cam.pos
     return float(np.linalg.norm(v - d * (v @ d)))
 
@@ -98,6 +129,7 @@ class View:
 
     def __post_init__(self):
         self.base_cam = self.cam
+        self.calibrated = bool(self.exact)  # a side view becomes calibrated when Estimator accepts its camera fit
 
 
 @dataclass
@@ -128,42 +160,65 @@ def _fx_world(p, local: np.ndarray) -> np.ndarray:
     return np.stack([p[0] + c * local[:, 0] - s * local[:, 1], p[1] + s * local[:, 0] + c * local[:, 1], local[:, 2]], 1)
 
 
+FIX_MAX_RMS_PX = 6.0  # inlier rms above this: the fixture fit is not trusted
+FIX_MIN_INLIERS = 4
+FIX_MIN_INLIERS_ONE_VIEW = 6  # a fit supported by a single view needs this many inliers
+
+
 @dataclass
 class FixtureFit:
     pose: FixturePose
     n_inliers: int
     rms_px: float
-    ok: bool
+    ok: bool  # True only for a fit from exact (wrist) views with enough inliers, a bounded rms, and 2 views or >= 6 inliers
+    exact: bool = False  # every view the fit used has an exact (FK) camera; False: a nominal-side-camera fit, never ok
+    n_views: int = 0  # views that contribute inliers
+    reason: str = ""  # why ok is False
+
+
+def _nominal_fixture(reason: str, exact: bool = False) -> FixtureFit:
+    return FixtureFit(FixturePose(*NOMINAL_XY, NOMINAL_YAW), 0, 0.0, False, exact, 0, reason)
 
 
 def fit_fixture(views: list, thr_px: float = 7.0, rng_seed: int = 0) -> FixtureFit:
-    """Fixture pose from the keypoints of the given (exact-camera) views."""
+    """Fixture pose from the keypoints of the given views. `ok` needs exact (wrist) views: a fit from the jittered nominal
+    side cameras alone is ~25 mm off (p90 65 mm), so it is returned for information with ok=False and never anchors anything.
+    Non-finite keypoints are dropped; with too little data the nominal pose comes back with ok=False."""
+    exact = bool(views) and all(v.exact for v in views)
     obs = []  # (view idx, local xyz, uv, weight)
     for vi, v in enumerate(views):
-        fx = [d for d in v.dets if d.cls == "fixture"]
+        fx = [d for d in v.dets if d.cls == "fixture" and np.isfinite(d.conf)]
         if not fx:
             continue
         d = max(fx, key=lambda d: d.conf)
         for k, (u, w, c) in d.kps.items():
-            if k in FIXTURE_LOCAL and c >= MIN_KP_CONF:
-                obs.append((vi, FIXTURE_LOCAL[k], np.array([u, w]), math.sqrt(c) / v.sigma))
+            if k in FIXTURE_LOCAL and np.isfinite(u) and np.isfinite(w) and np.isfinite(c) and c >= MIN_KP_CONF:
+                obs.append((vi, FIXTURE_LOCAL[k], np.array([u, w], float), math.sqrt(c) / v.sigma))
     if len(obs) < 3:
-        return FixtureFit(FixturePose(*NOMINAL_XY, NOMINAL_YAW), 0, 0.0, False)
+        return _nominal_fixture("fewer than 3 fixture keypoints", exact)
+    cams = [v.cam for v in views]
+    keep_o = []
+    plane_l = []
+    for o in obs:  # world xy of each keypoint if the view is right about its height; drop rays that miss the plane
+        pt = _plane_hit(cams[o[0]], o[2], o[1][2])
+        if pt is not None:
+            keep_o.append(o)
+            plane_l.append(pt[:2])
+    obs = keep_o
+    if len(obs) < 3:
+        return _nominal_fixture("fixture rays do not meet the table", exact)
+    plane = np.array(plane_l)
     L = np.array([o[1] for o in obs])
     UV = np.array([o[2] for o in obs])
     Wt = np.array([o[3] for o in obs])
     VI = np.array([o[0] for o in obs])
-    cams = [v.cam for v in views]
-    plane = np.zeros((len(obs), 2))
-    for i, o in enumerate(obs):  # world xy of each keypoint if the view is right about its height
-        plane[i] = cams[o[0]].to_plane(UV[i:i + 1], L[i, 2])[0][:2]
 
     def reproj(p, idx=None) -> np.ndarray:
         pts = _fx_world(p, L)
         err = np.zeros(len(obs))
         for vi in set(VI.tolist()):
             m = VI == vi
-            err[m] = np.linalg.norm(cams[vi].project(pts[m]) - UV[m], axis=1)
+            err[m] = np.linalg.norm(_proj(cams[vi], pts[m]) - UV[m], axis=1)
         return err
 
     rng = np.random.default_rng(rng_seed)
@@ -181,8 +236,10 @@ def fit_fixture(views: list, thr_px: float = 7.0, rng_seed: int = 0) -> FixtureF
         p = np.array([x, y, yaw])
         e = reproj(p)
         score = float(np.sum(Wt * 0 + np.exp(-(e / thr_px) ** 2)))
-        if score > best:
+        if np.isfinite(score) and score > best:
             best, best_p = score, p
+    if best_p is None:  # no keypoint pair far enough apart (or only non-finite hypotheses)
+        return _nominal_fixture("no usable keypoint pair", exact)
     p = best_p
     for _ in range(2):
         e = reproj(p)
@@ -193,20 +250,40 @@ def fit_fixture(views: list, thr_px: float = 7.0, rng_seed: int = 0) -> FixtureF
             out = []
             for vi in set(VI[keep].tolist()):
                 m = VI[keep] == vi
-                out.append(((cams[vi].project(pts[m]) - UV[keep][m]) * Wt[keep][m][:, None]).ravel())
+                out.append(((_proj(cams[vi], pts[m]) - UV[keep][m]) * Wt[keep][m][:, None]).ravel())
             return np.concatenate(out)
 
         if keep.sum() < 3:
             break
-        r = least_squares(res, p, loss="soft_l1", f_scale=2.0)
-        p = r.x
+        try:
+            r = least_squares(res, p, loss="soft_l1", f_scale=2.0)
+        except Exception:  # noqa: BLE001
+            break
+        if np.all(np.isfinite(r.x)):
+            p = r.x
     e = reproj(p)
     inl = e < thr_px
+    n_in = int(inl.sum())
     rms = float(np.sqrt(np.mean(e[inl] ** 2))) if inl.any() else 99.0
-    return FixtureFit(FixturePose(float(p[0]), float(p[1]), wrap(float(p[2]))), int(inl.sum()), rms, bool(inl.sum() >= 4))
+    nv = len(set(VI[inl].tolist()))
+    reason = ""
+    if not exact:
+        reason = "no exact (wrist) view: side-only fit"
+    elif n_in < FIX_MIN_INLIERS:
+        reason = "too few inliers"
+    elif nv < 2 and n_in < FIX_MIN_INLIERS_ONE_VIEW:
+        reason = "one view with too few inliers"
+    elif not rms <= FIX_MAX_RMS_PX:
+        reason = "rms too high"
+    return FixtureFit(FixturePose(float(p[0]), float(p[1]), wrap(float(p[2]))), n_in, rms, not reason, exact, nv, reason)
 
 
 # ---------------------------------------------------------------------------------------------- side camera
+SIDE_MAX_RMS_PX = 5.0  # a side-camera fit must reach this inlier rms ...
+SIDE_MIN_INLIERS = 6  # ... with at least this many inliers, else the camera stays nominal and is down-weighted
+UNCAL_SIGMA_SCALE = 3.0  # pixel sigma multiplier for the rays of an uncalibrated (nominal, jittered) side camera
+
+
 def calibrate_side(nom: Camera, pts3d: np.ndarray, uv: np.ndarray, w: np.ndarray,
                    pos_sigma: float = 0.06, rot_sigma_deg: float = 4.5) -> tuple[Camera, float, int]:
     """Robust PnP of a jittered tripod camera from known world points. Returns camera, rms px (inliers), n."""
@@ -216,14 +293,14 @@ def calibrate_side(nom: Camera, pts3d: np.ndarray, uv: np.ndarray, w: np.ndarray
         return jitter_camera(nom, q[:3], q[3:])
 
     def res(q):
-        r = (cam_of(q).project(pts3d) - uv) * w[:, None]
+        r = (_proj(cam_of(q), pts3d) - uv) * w[:, None]
         pri = np.concatenate([q[:3] / pos_sigma, q[3:] / math.radians(rot_sigma_deg)])
         return np.concatenate([r.ravel(), pri])
 
     q = np.zeros(6)
     for _ in range(2):
         q = least_squares(res, q, loss="soft_l1", f_scale=2.0).x
-    e = np.linalg.norm(cam_of(q).project(pts3d) - uv, axis=1)
+    e = np.linalg.norm(_proj(cam_of(q), pts3d) - uv, axis=1)
     inl = e < 8.0
     rms = float(np.sqrt(np.mean(e[inl] ** 2))) if inl.any() else 99.0
     return cam_of(q), rms, int(inl.sum())
@@ -262,13 +339,12 @@ STAND_R = np.array([[0, 0, 1.0], [0, 1, 0], [-1, 0, 0]])  # body +x (head) point
 def contact_vertices(s: PartSpec) -> dict:
     """Body-frame vertex groups that touch the table: name -> (N, 3)."""
     if s.shape == "bolt":
-        rho = 0.5 * s.across_flats * 1.07
-        head = np.vstack([_ring(rho, s.under_head_x), _ring(rho, s.under_head_x + s.head_height)])
+        head = np.vstack(part_components(s)[0])  # the hex head's 12 corners (corner radius af / sqrt 3)
         shank = np.vstack([_ring(0.5 * s.diameter, s.tip_x), _ring(0.5 * s.diameter, s.under_head_x)])
         return {"head": head, "shank": shank}
     if s.shape == "nut":
         r = s.across_flats / math.sqrt(3)
-        a = np.linspace(0, 2 * math.pi, 6, endpoint=False)
+        a = math.pi / 6 + np.arange(6) * math.pi / 3  # flats at 0 deg (as in part_components and the flat keypoint), corners at 30 + k 60
         ring = np.stack([r * np.cos(a), r * np.sin(a)], 1)
         return {"all": np.vstack([np.c_[ring, np.full(6, 0.5 * s.thickness)], np.c_[ring, np.full(6, -0.5 * s.thickness)]])}
     r = 0.5 * s.outer_diameter
@@ -368,7 +444,7 @@ def _signed_in(poly: np.ndarray, pts: np.ndarray) -> np.ndarray:
 
 
 def mask_residual(cam: Camera, mo: MaskObs, pos: np.ndarray, R: np.ndarray, comps: list) -> np.ndarray:
-    polys = [_hull_ccw(cam.project(pos + c @ R.T)) for c in comps]
+    polys = [_hull_ccw(_proj(cam, pos + c @ R.T)) for c in comps]
     t = (np.arange(4) / 4.0)[None, :, None]
     samples = []
     for i, poly in enumerate(polys):
@@ -399,7 +475,15 @@ class PartFit:
     xy_std_mm: float
     n_views: int
     p: np.ndarray | None = None
-    yaw_std_deg: float = float("nan")
+    yaw_std_deg: float = float("inf")  # inf: yaw not estimated (only a flat nut's yaw is)
+    axis_std_deg: float = float("inf")  # free bolts: axis direction std; >= 90 when ambiguous; 0 standing; inf nut/washer
+    ambiguous: bool = False  # a second solution with an axis > AMBIG_ANGLE_DEG away fits almost as well
+    alt_gap: float = float("inf")  # cost of that second solution minus the best cost
+
+
+AMBIG_ANGLE_DEG = 60.0
+AMBIG_GAP_ABS = 3.0
+AMBIG_GAP_REL = 0.3
 
 
 def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float = 0.002, mobs: list | None = None,
@@ -425,18 +509,18 @@ def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float 
                 pts = pos + np.array([body[k] for k in names]) @ R.T
                 uv = np.array([kp[k][:2] for k in names])
                 w = np.array([math.sqrt(kp[k][2]) for k in names]) / sig
-                out.append(((cam.project(pts) - uv) * w[:, None]).ravel())
+                out.append(((_proj(cam, pts) - uv) * w[:, None]).ravel())
             if spec.shape != "bolt":
                 fk = [k for k in ("face_a", "face_b") if k in kp]
                 if fk:  # the nut/washer faces are symmetric: take the better of the two assignments
-                    pa = cam.project(pos + np.array([body["face_a"], body["face_b"]]) @ R.T)
+                    pa = _proj(cam, pos + np.array([body["face_a"], body["face_b"]]) @ R.T)
                     uvf = np.array([kp[k][:2] for k in fk])
                     wf = np.array([math.sqrt(kp[k][2]) for k in fk]) / sig
                     r1 = (pa[[0 if k == "face_a" else 1 for k in fk]] - uvf) * wf[:, None]
                     r2 = (pa[[1 if k == "face_a" else 0 for k in fk]] - uvf) * wf[:, None]
                     out.append((r1 if (r1 ** 2).sum() <= (r2 ** 2).sum() else r2).ravel())
             if "flat" in kp:
-                cand = cam.project(pos + flat_c @ R.T)
+                cand = _proj(cam, pos + flat_c @ R.T)
                 uvk = np.array(kp["flat"][:2])
                 j = int(np.argmin(np.sum((cand - uvk) ** 2, 1)))
                 out.append((cand[j] - uvk) * math.sqrt(kp["flat"][2]) / sig)
@@ -446,6 +530,11 @@ def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float 
                 zs = (pos + cv["shank"] @ R.T)[:, 2].min()
                 if label == "lying":
                     out.append(np.array([zh / sigma_prior_contact, zs / sigma_prior_contact]))
+                elif label == "leaning":
+                    # support prior: a leaning bolt stands on its head (a hex edge on the table) with the shank tip up against
+                    # the fixture face, so the head contact is on the table and the tip is not below it. Without this the
+                    # head/tip-swapped root fits a single wrist view just as well.
+                    out.append(np.array([zh / sigma_prior_contact, min(zs, 0.0) / 0.0015]))
                 else:
                     zm = min(zh, zs)
                     out.append(np.array([min(zm, 0.0) / 0.0015, zm / 0.03]))
@@ -459,11 +548,14 @@ def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float 
 
     inits = [init] if init is not None else _inits(spec, mode, label, vobs, body)
     best = None
+    sols = []  # (cost, x) of every converged start, to detect a second, different explanation of the data
     for p0 in inits:
         try:
             r = least_squares(res, p0, loss="soft_l1", f_scale=2.0, max_nfev=60 if init is None else 30)
         except Exception:  # noqa: BLE001
             continue
+        if np.isfinite(r.cost):
+            sols.append((float(r.cost), r.x))
         if best is None or r.cost < best.cost:
             best = r
     if best is None:
@@ -474,29 +566,50 @@ def fit_part(spec: PartSpec, label: str, vobs: list, sigma_prior_contact: float 
     for cam, kp, sig in vobs:
         for k, v in kp.items():
             if k == "flat":
-                cand = cam.project(pos + flat_c @ R.T)
+                cand = _proj(cam, pos + flat_c @ R.T)
                 errs.append(float(np.min(np.linalg.norm(cand - np.array(v[:2]), axis=1))))
             elif k in body:
                 q = body[k] if (spec.shape == "bolt" or k not in ("face_a", "face_b")) else body[k]
-                e = np.linalg.norm(cam.project((pos + R @ q)[None])[0] - np.array(v[:2]))
+                e = np.linalg.norm(_proj(cam, (pos + R @ q)[None])[0] - np.array(v[:2]))
                 if spec.shape != "bolt" and k in ("face_a", "face_b"):
                     o = body["face_b" if k == "face_a" else "face_a"]
-                    e = min(e, np.linalg.norm(cam.project((pos + R @ o)[None])[0] - np.array(v[:2])))
+                    e = min(e, np.linalg.norm(_proj(cam, (pos + R @ o)[None])[0] - np.array(v[:2])))
                 errs.append(float(e))
     errs = np.array(errs)
     inl = errs[errs < 8.0]
     rms = float(np.sqrt(np.mean(inl ** 2))) if len(inl) else 99.0
+    axis_std, ambiguous, gap = float("inf"), False, float("inf")
+    if spec.shape == "bolt":
+        axis_std = 0.0 if mode == "stand" else float("inf")
+        if mode == "free":
+            a_best = _bolt_R(best.x[3], best.x[4])[:, 0]
+            alts = [c for c, x in sols if float(_bolt_R(x[3], x[4])[:, 0] @ a_best) < math.cos(math.radians(AMBIG_ANGLE_DEG))]
+            if alts:
+                gap = min(alts) - float(best.cost)
+                ambiguous = bool(gap < AMBIG_GAP_ABS + AMBIG_GAP_REL * float(best.cost))
     try:
         cov = np.linalg.inv(best.jac.T @ best.jac + 1e-9 * np.eye(len(best.x)))
+        if spec.shape == "bolt" and mode == "free":
+            axis_std = math.degrees(math.sqrt(max(cov[4, 4] + math.cos(best.x[4]) ** 2 * cov[3, 3], 0.0)))
+            if ambiguous:
+                axis_std = max(axis_std, 90.0)
         xy_std = float(math.sqrt(max(cov[0, 0] + cov[1, 1], 0.0))) * 1000
-        yaw_std = (math.degrees(math.sqrt(max(cov[2, 2], 0.0))) if (spec.shape == "nut" and mode == "flat") else float("nan"))
+        yaw_std = (math.degrees(math.sqrt(max(cov[2, 2], 0.0))) if (spec.shape == "nut" and mode == "flat") else float("inf"))
     except np.linalg.LinAlgError:
-        xy_std, yaw_std = 99.0, float("nan")
-    return PartFit(spec, label, pos, R, float(best.cost), rms, len(errs), xy_std, len(vobs), best.x, yaw_std)
+        xy_std, yaw_std = 99.0, float("inf")
+        if ambiguous:
+            axis_std = 90.0
+    return PartFit(spec, label, pos, R, float(best.cost), rms, len(errs), xy_std, len(vobs), best.x, yaw_std,
+                   axis_std, ambiguous, gap)
 
 
 def _plane_pt(cam: Camera, uv, z: float) -> np.ndarray:
-    return cam.to_plane(np.array([uv], float), z)[0]
+    """Ray-plane point for initialisation: a ray parallel to the plane or pointing away is clamped to 3 m along the ray."""
+    pt = _plane_hit(cam, uv, z)
+    if pt is not None:
+        return pt
+    d = cam.rays(np.nan_to_num(np.array([uv], float)))[0]
+    return cam.pos + d / max(np.linalg.norm(d), 1e-9) * 3.0
 
 
 def _inits(spec: PartSpec, mode: str, label: str, vobs: list, body: dict) -> list:
@@ -515,6 +628,28 @@ def _inits(spec: PartSpec, mode: str, label: str, vobs: list, body: dict) -> lis
         # free bolts: tip on the table (z = shank radius), head along its ray at the bolt's length
         r = 0.5 * spec.diameter
         zh = 0.5 * spec.across_flats
+        if label == "leaning" and "head" in uvs:
+            # support prior: the head sits on the table, the shank leans up from it, so of the two ray-sphere roots for the
+            # tip only the one above the head is physical.
+            hd = _plane_pt(cam, uvs["head"], zh)
+            span = span_h(spec)
+            cands = []
+            if "tip" in uvs:
+                d = cam.rays(np.array([uvs["tip"]], float))[0]
+                d = d / np.linalg.norm(d)
+                oc = cam.pos - hd
+                b = oc @ d
+                disc = b * b - (oc @ oc - span * span)
+                if disc > 0:
+                    for sgn in (-1, 1):
+                        t = -b + math.sqrt(disc) * sgn
+                        if t > 0:
+                            tp = cam.pos + d * t
+                            if tp[2] > hd[2]:
+                                cands.append(tp)
+            cands = sorted(cands, key=lambda q: -q[2])[:2] or [hd + np.array([0.0, 0.0, span])]
+            for tp in cands:
+                out.append(_free_p(tp, (hd - tp) / np.linalg.norm(hd - tp), spec))
         if "tip" in uvs:
             tip = _plane_pt(cam, uvs["tip"], r)
             if "head" in uvs:
@@ -574,6 +709,19 @@ def _free_p(tip: np.ndarray, a: np.ndarray, spec: PartSpec) -> np.ndarray:
 
 
 # ---------------------------------------------------------------------------------------------- estimator
+def _clean_dets(dets: list) -> list:
+    """Drop non-finite keypoints (and detections left with none or with a non-finite confidence)."""
+    out = []
+    for d in dets:
+        if not np.isfinite(d.conf):
+            continue
+        kps = {k: tuple(v) for k, v in d.kps.items() if len(v) >= 3 and all(np.isfinite(x) for x in v[:3])}
+        if not kps:
+            continue
+        out.append(d if len(kps) == len(d.kps) else Detection(d.cls, kps, d.pose_label, d.conf, d.mask))
+    return out
+
+
 def size_of(spec: PartSpec) -> float:
     return spec.length + spec.head_height if spec.shape == "bolt" else (spec.across_flats if spec.shape == "nut" else spec.outer_diameter)
 
@@ -602,7 +750,9 @@ class PartEstimate:
     xy_std_mm: float
     cls_votes: dict
     views: tuple = ()
-    yaw_std_deg: float = float("nan")
+    yaw_std_deg: float = float("inf")
+    axis_std_deg: float = float("inf")
+    ambiguous: bool = False
 
 
 @dataclass
@@ -613,6 +763,8 @@ class Estimate:
     parts: list
     cams: dict  # view index -> Camera used
     side_info: dict
+    fixture_rms_px: float = 0.0
+    fixture_reason: str = ""  # why fixture_ok is False ("" when it is True)
 
 
 class Estimator:
@@ -643,18 +795,20 @@ class Estimator:
     # --------------------------------------------------------------- main
     def estimate(self) -> Estimate:
         views = self.views
-        exact = [v for v in views if v.exact]
         for v in views:
+            v.dets = _clean_dets(v.dets)
             if not v.exact:
                 v.cam = v.base_cam
-        fx = fit_fixture(exact if exact else views)
+            v.calibrated = bool(v.exact)
+        exact = [v for v in views if v.exact]
+        fx = fit_fixture(exact if exact else views)  # no exact view -> a side-only fit with ok=False
         side_info = {}
         self._calibrate_sides(fx, side_info)
         parts = self._parts(fx)
         if self.refine_with_parts and parts:
             self._calibrate_sides(fx, side_info, anchors=parts)
             parts = self._parts(fx)
-        return Estimate(fx.pose, fx.ok, fx.n_inliers, parts, {i: v.cam for i, v in enumerate(views)}, side_info)
+        return Estimate(fx.pose, fx.ok, fx.n_inliers, parts, {i: v.cam for i, v in enumerate(views)}, side_info, fx.rms_px, fx.reason)
 
     def _calibrate_sides(self, fx: FixtureFit, info: dict, anchors: list | None = None) -> None:
         for name in ("left", "right"):
@@ -664,14 +818,19 @@ class Estimator:
             pts, uv, w = [], [], []
             # one calibration per camera name (the tripod does not move), pooled over its views
             for v in vs:
-                for d in v.dets:
-                    if d.cls == "fixture" and fx.ok:
+                if fx.ok:  # only a fixture fitted from exact views is a reference; one best detection per view
+                    fxd = [d for d in v.dets if d.cls == "fixture"]
+                    if fxd:
+                        d = max(fxd, key=lambda d: d.conf)
                         for k, (u, vv, c) in d.kps.items():
                             if k in FIXTURE_LOCAL and c >= MIN_KP_CONF:
                                 pts.append(_fx_world([fx.pose.x, fx.pose.y, fx.pose.yaw], FIXTURE_LOCAL[k][None])[0])
                                 uv.append([u, vv])
                                 w.append(math.sqrt(c) / 2.0)
-                    elif anchors:
+                if anchors:
+                    for d in v.dets:
+                        if d.cls == "fixture":
+                            continue
                         for pe in anchors:
                             if pe.cls_best != d.cls or pe.n_exact < 1 or pe.rms_px > 4 or pe.label not in ("flat", "lying", "standing"):
                                 continue
@@ -686,9 +845,17 @@ class Estimator:
                                     w.append(0.7 * math.sqrt(c) / 2.0)
             if len(pts) >= 4:
                 cam, rms, n = calibrate_side(side_nominal(name), np.array(pts), np.array(uv), np.array(w))
-                for v in vs:
-                    v.cam = cam
-                info[name] = {"rms_px": rms, "n": n}
+                accepted = bool(n >= SIDE_MIN_INLIERS and rms <= SIDE_MAX_RMS_PX)
+                if accepted:
+                    for v in vs:
+                        v.cam = cam
+                        v.calibrated = True
+                info[name] = {"rms_px": rms, "n": n, "accepted": accepted}
+
+    def _sigma(self, v: View) -> float:
+        """Pixel sigma of a view's keypoints; a side camera that is not calibrated (no exact reference, or a rejected fit)
+        is only the nominal pose plus an unknown jitter, so its rays count for less."""
+        return v.sigma if v.calibrated else v.sigma * UNCAL_SIGMA_SCALE
 
     # ---------------------------------------------------------------- parts
     def _rough_point(self, v: View, d: Detection, spec: PartSpec) -> np.ndarray | None:
@@ -697,7 +864,7 @@ class Estimator:
             return None
         uv = np.mean(uvs, axis=0)
         z = prior_centre_z(spec, d.pose_label or DEFAULT_LABEL[spec.shape])
-        return _plane_pt(v.cam, uv, z)
+        return _plane_hit(v.cam, uv, z)
 
     def _parts(self, fx: FixtureFit) -> list:
         dets = []  # (view idx, det, spec)
@@ -753,14 +920,37 @@ class Estimator:
             pe = self._fit_track(t)
             if pe is not None:
                 out.append(pe)
-        # stable names: by class then position
-        out.sort(key=lambda p: (p.spec.part_id, p.pos[0], p.pos[1]))
-        cnt: dict = {}
-        for p in out:
-            k = cnt.get(p.spec.part_id, 0)
-            cnt[p.spec.part_id] = k + 1
-            p.name = f"{p.spec.part_id}#{k}"
+        self._name_parts(out)
         return out
+
+    NAME_MATCH_M = 0.03  # a part within this distance (xy) of one named in the previous estimate() keeps its name
+
+    def _name_parts(self, out: list) -> None:
+        """Names are "<part_id>#<k>". Within one Estimator they are stable across estimate() calls: a part of the same class
+        within NAME_MATCH_M of a previously named one keeps that name; new parts take the smallest free index (ordered by
+        position, so the first estimate is deterministic). Names are NOT stable across Estimators."""
+        prev = getattr(self, "_named", [])
+        out.sort(key=lambda p: (p.spec.part_id, p.pos[0], p.pos[1]))
+        used: set = set()
+        for cls in sorted({p.spec.part_id for p in out}):
+            cur = [p for p in out if p.spec.part_id == cls]
+            old = [q for q in prev if q[0] == cls]
+            if cur and old:
+                cost = np.array([[np.linalg.norm(p.pos[:2] - q[2]) for q in old] for p in cur])
+                cost[cost > self.NAME_MATCH_M] = 1e3
+                for a, b in zip(*linear_sum_assignment(cost)):
+                    if cost[a, b] < 1e2:
+                        cur[a].name = old[b][1]
+                        used.add(old[b][1])
+            k = 0
+            for p in cur:
+                if not p.name:
+                    while f"{cls}#{k}" in used:
+                        k += 1
+                    p.name = f"{cls}#{k}"
+                    used.add(p.name)
+        out.sort(key=lambda p: (p.spec.part_id, p.name))
+        self._named = [(p.spec.part_id, p.name, p.pos[:2].copy()) for p in out]
 
     def _fit_track(self, t: Track) -> PartEstimate | None:
         votes: dict = {}
@@ -782,7 +972,7 @@ class Estimator:
         n_exact = 0
         for vi, d in sorted(t.members, key=lambda m: not self.views[m[0]].exact):
             v = self.views[vi]
-            vobs.append((v.cam, d.kps, v.sigma))
+            vobs.append((v.cam, d.kps, self._sigma(v)))
             n_exact += v.exact
         best = None
         tried = 0
@@ -797,7 +987,7 @@ class Estimator:
                 if f is None:
                     continue
                 n = max(f.n_obs, 1)
-                score = f.cost / n + (0.0 if li == 0 else 1.0) + (0.0 if ci == 0 else 1.5 * votes[cls] / total_kc)
+                score = f.cost / n + (0.0 if li == 0 else 1.0) + (0.0 if ci == 0 else 1.5 * (1.0 - votes[cls] / total_kc))
                 if best is None or score < best[1]:
                     best = (f, score, cls)
         if best is None:
@@ -811,6 +1001,8 @@ class Estimator:
                           tuple(sorted({self.views[vi].name for vi, _ in t.members})))
         pe.cls_best = cls
         pe.yaw_std_deg = f.yaw_std_deg
+        pe.axis_std_deg = f.axis_std_deg
+        pe.ambiguous = f.ambiguous
         pe.n_exact = n_exact
         pe.n_members = len(t.members)
         member_views = {vi for vi, _ in t.members}
@@ -818,7 +1010,7 @@ class Estimator:
         for vi, v in enumerate(self.views):
             if vi in member_views:
                 continue
-            uv = v.cam.project(pe.pos[None])[0]
+            uv = _proj(v.cam, pe.pos[None])[0]
             front = (pe.pos - v.cam.pos) @ (-v.cam.R[:, 2]) > 0.05
             if front and 15 < uv[0] < 625 and 15 < uv[1] < 345:
                 expected += 1
@@ -853,7 +1045,7 @@ class Estimator:
             starts = [np.append(base, e) for e in (0.0, math.pi / 6)]
         else:
             starts = [base]
-        vobs = [(self.views[vi].cam, d.kps, self.views[vi].sigma) for vi, d in t.members]
+        vobs = [(self.views[vi].cam, d.kps, self._sigma(self.views[vi])) for vi, d in t.members]
         best = None
         for p0 in starts:
             g = fit_part(f.spec, f.label, vobs, mobs=mobs, init=p0)
@@ -875,5 +1067,7 @@ class Estimator:
                     "labels": {p.name: p.label for p in est.parts if p.conf >= min_conf},
                     "xy_std_mm": {p.name: p.xy_std_mm for p in est.parts if p.conf >= min_conf},
                     "yaw_std_deg": {p.name: p.yaw_std_deg for p in est.parts if p.conf >= min_conf},
+                    "axis_std_deg": {p.name: p.axis_std_deg for p in est.parts if p.conf >= min_conf},
+                    "ambiguous": {p.name: p.ambiguous for p in est.parts if p.conf >= min_conf},
                     "fixture_ok": est.fixture_ok, "fixture_inliers": est.fixture_inliers, "side": est.side_info}
         return sc
