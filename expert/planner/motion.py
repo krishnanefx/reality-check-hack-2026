@@ -19,6 +19,9 @@ from .kinematics import Arm, down_rotation
 
 DT = 0.05  # s per control step (20 Hz)
 STEP_CLAMP = 0.05  # rad per step, every joint
+# The judge protective-stops the arm when the flange (tool0) exceeds 0.6 m/s (contestants/SAFETY.md); every
+# step is scaled so the flange's displacement stays under this speed (margin for the servo's transients).
+FLANGE_SPEED_CAP = 0.45  # m/s
 HOME_Q = np.array([-2.932028, -1.278959, -2.076159, -1.365526, 1.570474, 0.615173307])
 IK_OK = 2e-3
 
@@ -78,6 +81,18 @@ def nearest_down(rot_now: np.ndarray, yaw: float) -> float:
     return now + d
 
 
+def cap_flange_speed(arm: Arm, q: np.ndarray, delta: np.ndarray, vmax: float = FLANGE_SPEED_CAP) -> np.ndarray:
+    """`delta` scaled (direction kept) so the flange moves at most vmax * DT from joint position q."""
+    p0 = arm.flange_pos(q)
+    lim = vmax * DT
+    for _ in range(4):  # FK is nonlinear in the step: rescale until it holds
+        d = float(np.linalg.norm(arm.flange_pos(q + delta) - p0))
+        if d <= lim:
+            break
+        delta = delta * (0.98 * lim / d)
+    return delta
+
+
 class Tracker:
     """Joint target bookkeeping plus the latest measured state."""
 
@@ -96,7 +111,7 @@ class Tracker:
             self.target = np.asarray(target, dtype=float).copy()
 
     def step_towards(self, q_goal: np.ndarray, phase: str) -> Command:
-        delta = np.clip(q_goal - self.target, -STEP_CLAMP, STEP_CLAMP)
+        delta = cap_flange_speed(self.arm, self.target, np.clip(q_goal - self.target, -STEP_CLAMP, STEP_CLAMP))
         self.target = self.target + delta
         return Command(delta, self.gripper, phase)
 

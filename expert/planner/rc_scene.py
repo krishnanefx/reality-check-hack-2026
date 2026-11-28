@@ -16,7 +16,7 @@ from rc_engine.schema import JointDelta
 from rc_engine.tasks import tabletop as tt
 
 from .kinematics import Arm
-from .motion import Tracker
+from .motion import Tracker, cap_flange_speed
 from .skills import goal_script
 
 
@@ -120,7 +120,8 @@ def run_episode(task, seed: int, *, record: bool = False, env: tt.TabletopEnv | 
         if noise > 0.0:
             ou = 0.85 * ou + rng.normal(0.0, noise, 6)
             if cmd.phase in NOISE_PHASES:
-                executed = np.clip(cmd.delta + ou, -0.05, 0.05)
+                executed = cap_flange_speed(tracker.arm, np.asarray(env.target, dtype=float),
+                                            np.clip(cmd.delta + ou, -0.05, 0.05))
         result = env.step(JointDelta(tuple(float(x) for x in executed), float(cmd.gripper)))
         obs = result.obs
         tracker.observe(result.obs.joint_pos, env.target)
@@ -136,7 +137,8 @@ def run_episode(task, seed: int, *, record: bool = False, env: tt.TabletopEnv | 
            "goals_met": [bool(g.met) for g in ev.goals], "violations": list(ev.violations), "success": bool(result.success),
            "steps": env.step_count, "score": round(float(result.score), 2), "last_phase": phases[-1],
            "phase_steps": {p: phases.count(p) for p in dict.fromkeys(phases)},
-           "safety_peaks": {k: round(float(v), 1) for k, v in peaks.items()}}
+           "safety_peaks": {k: round(float(v), 1) for k, v in peaks.items()},
+           "protective_stop": (result.limits or {}).get("protective_stop")}
     if record:
         out["trajectory"] = steps
     return out

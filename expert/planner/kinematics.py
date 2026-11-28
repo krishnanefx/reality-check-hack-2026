@@ -73,6 +73,7 @@ class Arm:
         self.model = model
         self.data = mujoco.MjData(model)
         self.site = model.site(SITE).id
+        self.flange = model.body("tool0").id  # the point the judge's 0.6 m/s protective stop measures
         self._jp = np.zeros((3, model.nv))
         self._jr = np.zeros((3, model.nv))
 
@@ -80,6 +81,11 @@ class Arm:
         self.data.qpos[:NUM_JOINTS] = q
         mujoco.mj_kinematics(self.model, self.data)
         return self.data.site_xpos[self.site].copy(), self.data.site_xmat[self.site].reshape(3, 3).copy()
+
+    def flange_pos(self, q: np.ndarray) -> np.ndarray:
+        self.data.qpos[:NUM_JOINTS] = q
+        mujoco.mj_kinematics(self.model, self.data)
+        return self.data.xpos[self.flange].copy()
 
     def site_yaw(self, q: np.ndarray) -> float:
         """Yaw (as in `down_rotation`) of the closing axis at q."""
