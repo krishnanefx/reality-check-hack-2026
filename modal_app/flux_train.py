@@ -31,6 +31,7 @@ BASE_REPO = "black-forest-labs/flux-3-action-base"
 HF_REPO = "HiPeople/reality_check"  # public, ungated: what the judged run mounts at /weights
 IGNORE = ["**/__pycache__", "**/*.pyc"]
 GPUS = 8
+GPU_TYPE = os.environ.get("RC_TRAIN_GPU", "H100")  # "B200": ~2x the H100's bf16 throughput (sm_100, CUDA 12.8)
 SMOKE_STEPS = 50
 COMMIT_EVERY_S = 600
 
@@ -127,6 +128,9 @@ def build_index(run: str, val_episodes: int = 40, rebuild: bool = False, action_
 
     shards = []
     for src in (sources or run).split(","):
+        if src.startswith("ds:"):  # an already merged dataset (an earlier build_index), e.g. ds:v1
+            shards.append(Path(f"/flux/datasets/{src[3:]}"))
+            continue
         root = Path(f"/data/shards/{src}")
         shards += sorted(p for p in root.iterdir() if (p / "meta" / "info.json").exists()) if root.exists() else []
     if not shards:
@@ -179,7 +183,7 @@ def _metrics_tail(path: Path, n: int = 12) -> list[dict]:
     return [{k: r[k] for k in keep if k in r} for r in rows[-n:]]
 
 
-@app.function(image=train_image, gpu=f"H100:{GPUS}", cpu=32.0, memory=256 * 1024, timeout=24 * 3600,
+@app.function(image=train_image, gpu=f"{GPU_TYPE}:{GPUS}", cpu=32.0, memory=256 * 1024, timeout=24 * 3600,
               volumes={"/flux": flux}, secrets=[hf_secret], retries=modal.Retries(max_retries=1, initial_delay=30.0))
 def train(run: str, config: str = "flux/ur12e_train.json", steps: int | None = None, tag: str = "") -> list:
     from flux import resolve_config
@@ -310,6 +314,8 @@ def main(step: str, run: str = "v1", val_episodes: int = 40, rebuild: bool = Fal
         build_index.remote(run, val_episodes, rebuild, "action.target", name, sources, weights)
     elif step == "smoke":
         train.remote(run, config, steps or SMOKE_STEPS, tag or "smoke")
+    elif step == "merge":  # merge + index one run's shards now, to be a ds:<run> source later
+        build_index.remote(run, val_episodes, rebuild, "action.target", name, sources, weights)
     elif step == "train":
         train.remote(run, config, steps or None, tag)
     elif step == "export":
