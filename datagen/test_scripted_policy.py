@@ -18,6 +18,8 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from datagen.expert import Expert
+
 
 class Oracle:
     def __init__(self, env, noise_mm: float = 0.0, noise_deg: float = 0.0, seed: int = 0) -> None:
@@ -72,6 +74,23 @@ class Oracle:
 
 
 PROFILE = {"profile": "public"}
+
+
+def test_pocket_nut_release_gap_by_part_type():
+    for part_id in ("nut_m24", "nut_m30", "nut_m36", "nut_m20"):
+        part = SimpleNamespace(part_id=part_id, across_flats=0.046, thickness=0.024)
+        seat = SimpleNamespace(seat_id="hex_m30", floor_z=0.0, xy=(0.0, 0.0))
+        calls = {}
+        expert = SimpleNamespace(
+            part=lambda name: part, pose=lambda name: (np.zeros(3), np.eye(3)),
+            _nut_pocket_grasp=lambda *args: (np.eye(3), 0.016),
+            env=SimpleNamespace(seated_pose=lambda goal: (None, [1.0, 0.0, 0.0, 0.0])),
+            _pick=lambda *args, **kwargs: calls.setdefault("pick", [kwargs]),
+            _place=lambda *args, **kwargs: calls.setdefault("place", [kwargs]),
+        )
+        list(Expert._nut_to_pocket(expert, "nut", seat))
+        expected = None if part_id == "nut_m20" else part.across_flats + 0.006
+        assert calls["place"][0]["release_gap"] == expected
 
 
 def test_duplicate_bolt_class_in_ordered_holes():
