@@ -29,6 +29,7 @@ LEAN_DEPTHS = (0.075, 0.03, 0.06, 0.09)  # grasp depth down a leaning bolt's sha
 PAD_FLOOR = 0.037            # lowest useful pinch height: the pad bottoms touch the table
 ROT_RATE_HELD = 0.03         # rad per step when turning a part in the hand (faster flings it out)
 RELEASE_ABOVE = 0.006        # let go of a bolt with its bearing face this far above its seated height
+TRANSIT_Z = 0.30            # pinch height for travelling over the fixture and the bolts standing in it
 VMAX = 0.012                 # m per step of the commanded pinch point (0.24 m/s)
 OPEN, CLOSED = 1.0, 0.0
 ARM_BODIES = ("forearm_link", "wrist_1_link", "wrist_2_link", "wrist_3_link")
@@ -249,7 +250,7 @@ class Expert:
             R_g = rot_down(nearest_yaw(yaw, ref_yaw))
             turn_axis, turn = 1, None  # about the finger axis, by whatever lays the shank flat
         approach = R_g[:, 2]
-        self._go(np.array([self.cmd[0], self.cmd[1], max(self.cmd[2], self.LIFT_Z)]), self.R, OPEN)
+        self.transit(g, R_g, OPEN)
         self._go(g - approach * 0.10, R_g, OPEN)
         self._go(g, R_g, OPEN, hold=3)
         self._go(g, R_g, CLOSED, hold=15)
@@ -342,6 +343,12 @@ class Expert:
                   f"grip={w.gripper:.2f}")
         return True
 
+    def transit(self, g: np.ndarray, R_g: np.ndarray, grip: float) -> None:
+        """Go to above `g` at a height that clears whatever stands in the fixture, then the caller descends
+        (a diagonal descent clips the fixture or a bolt standing in it with the open fingers)."""
+        self._go(np.array([self.cmd[0], self.cmd[1], max(self.cmd[2], TRANSIT_Z)]), self.R, grip)
+        self._go(np.array([g[0], g[1], max(self.cmd[2], TRANSIT_Z)]), R_g, grip)
+
     def _go(self, *args, **kw) -> None:
         if not self.move(*args, **kw):
             raise EpisodeOver
@@ -362,7 +369,7 @@ class Expert:
             hold_g, self.free_g = (OPEN, CLOSED) if kind == "inside" else (CLOSED, OPEN)
             approach = R_g[:, 2]
             z0 = self.sc.part_pose(name)[0][2]
-            self._go(np.array([self.cmd[0], self.cmd[1], max(self.cmd[2], self.LIFT_Z)]), self.R, self.free_g)
+            self.transit(g_pos, R_g, self.free_g)
             self._go(g_pos - approach * 0.10, R_g, self.free_g)
             self._go(g_pos, R_g, self.free_g, hold=3)
             self._go(g_pos, R_g, hold_g, hold=15)
