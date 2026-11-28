@@ -102,31 +102,123 @@ def _entry_kind(value: object) -> str:
     raise ValueError("entry_point must be 'package.module:Attr', a dotted module path, or a relative .py path")
 
 
-def _iter_repo_entries(repo: Path, ref: str = "HEAD") -> tuple[list[tuple[str, int]], str]:
-    """Return [(rel_path, size_bytes), ...] for the submitted git ref (or working tree if not a git repo)."""
-    is_git = (repo / ".git").exists()
-    if is_git:
-        verify = subprocess.run(
-            ["git", "-C", str(repo), "rev-parse", "--verify", f"{ref}^{{tree}}"],
+def _resolve_git_ref(repo: Path, ref: str | None) -> tuple[str | None, str | None]:
+    """Resolve `ref` in `repo`.
+    Returns `(resolved_ref, error)`:
+    - `(None, None)` if `repo` is not a git repo (or has no commits and `ref` was omitted/default).
+    - `(ref, None)` if `ref` resolves to a valid git tree.
+    - `(None, err)` if `ref` cannot be resolved in a git repo (must FAIL, never silently fall back).
+    """
+    if not (repo / ".git").exists():
+        if ref is not None:
+            return None, f"--ref {ref!r} specified, but {repo} is not a git repository"
+        return None, None
+    target = ref if ref is not None else "HEAD"
+    verify = subprocess.run(
+        ["git", "--no-replace-objects", "-C", str(repo), "rev-parse", "--verify", f"{target}^{{tree}}"],
+        capture_output=True,
+        text=True,
+    )
+    if verify.returncode == 0:
+        return verify.stdout.strip(), None
+    if ref is None:
+        # Unborn HEAD (fresh `git init` with no commits yet) -> audit working tree
+        has_commits = subprocess.run(
+            ["git", "--no-replace-objects", "-C", str(repo), "rev-parse", "--verify", "HEAD"],
             capture_output=True,
         )
-        if verify.returncode == 0:
-            proc = subprocess.run(
-                ["git", "-C", str(repo), "ls-tree", "-r", "-l", "-z", ref],
-                capture_output=True,
+        if has_commits.returncode != 0:
+            return None, None
+    return None, f"git ref {target!r} could not be resolved in {repo}"
+
+
+def _export_git_ref(repo: Path, ref: str) -> Path:
+    """Export raw committed blobs at `ref` via `ls-tree` + `cat-file --batch` (zero filters or .gitattributes)."""
+    out_dir = Path(tempfile.mkdtemp(prefix="rc-audit-ref-"))
+    try:
+        ls = subprocess.run(
+            ["git", "--no-replace-objects", "-C", str(repo), "ls-tree", "-r", "-z", ref],
+            capture_output=True,
+            check=True,
+        )
+        items: list[tuple[str, str, str]] = []
+        for raw in ls.stdout.split(b"\0"):
+            if not raw:
+                continue
+            meta, _, path_b = raw.partition(b"\t")
+            parts = meta.decode("ascii", errors="replace").split()
+            if len(parts) < 3 or parts[1] != "blob":
+                continue
+            items.append((parts[0], parts[2], path_b.decode("utf-8", errors="surrogateescape")))
+
+        symlinks: list[Path] = []
+        if items:
+            cat = subprocess.Popen(
+                ["git", "--no-replace-objects", "-C", str(repo), "cat-file", "--batch"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
             )
-            if proc.returncode == 0:
-                entries: list[tuple[str, int]] = []
-                for raw in proc.stdout.split(b"\0"):
-                    if not raw:
-                        continue
-                    meta, _, path_b = raw.partition(b"\t")
-                    parts = meta.decode("ascii", errors="replace").split()
-                    if len(parts) < 4 or parts[1] != "blob" or parts[0] == "120000":
-                        continue
-                    size = int(parts[3]) if parts[3].isdigit() else 0
-                    entries.append((path_b.decode("utf-8", errors="surrogateescape"), size))
-                return entries, f"git:{ref}"
+            assert cat.stdin is not None and cat.stdout is not None
+            try:
+                for mode, sha, rel in items:
+                    cat.stdin.write(f"{sha}\n".encode("ascii"))
+                    cat.stdin.flush()
+                    header = cat.stdout.readline().decode("ascii", errors="replace").strip()
+                    hparts = header.split()
+                    if len(hparts) < 3 or hparts[1] != "blob":
+                        raise ValueError(f"unexpected git cat-file header for {rel}: {header}")
+                    size = int(hparts[2])
+                    data = cat.stdout.read(size)
+                    cat.stdout.read(1)  # trailing LF
+                    dest = out_dir / rel
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    if mode == "120000":
+                        dest.symlink_to(data.decode("utf-8", errors="surrogateescape"))
+                        symlinks.append(dest)
+                    else:
+                        dest.write_bytes(data)
+                        if mode == "100755":
+                            os.chmod(dest, 0o755)
+            finally:
+                cat.stdin.close()
+                cat.stdout.close()
+                cat.wait()
+
+        base = out_dir.resolve()
+        for s in symlinks:
+            try:
+                s.resolve(strict=True).relative_to(base)
+            except (OSError, ValueError, RuntimeError) as exc:
+                raise ValueError(f"broken, cyclic, or escaping symlink in committed ref: {s.relative_to(out_dir)}") from exc
+        return out_dir
+    except Exception:
+        shutil.rmtree(out_dir, ignore_errors=True)
+        raise
+
+
+def _iter_repo_entries(repo: Path, ref: str | None = None) -> tuple[list[tuple[str, int]], str]:
+    """Return [(rel_path, size_bytes), ...] for the submitted git ref (or working tree if not a git repo)."""
+    resolved, err = _resolve_git_ref(repo, ref)
+    if err is not None:
+        raise ValueError(err)
+    if resolved is not None:
+        proc = subprocess.run(
+            ["git", "--no-replace-objects", "-C", str(repo), "ls-tree", "-r", "-l", "-z", resolved],
+            capture_output=True,
+        )
+        if proc.returncode != 0:
+            raise ValueError(f"git ls-tree failed for {resolved!r}")
+        entries: list[tuple[str, int]] = []
+        for raw in proc.stdout.split(b"\0"):
+            if not raw:
+                continue
+            meta, _, path_b = raw.partition(b"\t")
+            parts = meta.decode("ascii", errors="replace").split()
+            if len(parts) < 4 or parts[1] != "blob" or parts[0] == "120000":
+                continue
+            size = int(parts[3]) if parts[3].isdigit() else 0
+            entries.append((path_b.decode("utf-8", errors="surrogateescape"), size))
+        return entries, f"git:{resolved}"
     entries = []
     for root, dirs, filenames in os.walk(repo):
         dirs[:] = [d for d in dirs if d not in (".git", ".venv", "__pycache__")]
@@ -139,9 +231,12 @@ def _iter_repo_entries(repo: Path, ref: str = "HEAD") -> tuple[list[tuple[str, i
     return entries, "worktree"
 
 
-def audit_repo_limits(repo: Path, ref: str = "HEAD") -> list[CheckResult]:
+def audit_repo_limits(repo: Path, ref: str | None = None) -> list[CheckResult]:
     results: list[CheckResult] = []
-    entries, source = _iter_repo_entries(repo, ref=ref)
+    try:
+        entries, source = _iter_repo_entries(repo, ref=ref)
+    except ValueError as exc:
+        return [CheckResult("repo", "FAIL", "git_ref", str(exc))]
 
     total_bytes = sum(sz for _, sz in entries)
     largest = max(entries, key=lambda item: item[1]) if entries else None
@@ -178,12 +273,13 @@ def audit_repo_limits(repo: Path, ref: str = "HEAD") -> list[CheckResult]:
         st = subprocess.run(["git", "-C", str(repo), "status", "--porcelain"], capture_output=True, text=True)
         if st.returncode == 0 and st.stdout.strip():
             n_dirty = len(st.stdout.strip().splitlines())
+            ref_label = source.split(":", 1)[1]
             results.append(
                 CheckResult(
                     "repo",
                     "WARN",
                     "working_tree_dirty",
-                    f"{n_dirty} uncommitted/untracked path(s) differ from {ref}; repo limits reflect committed {ref}",
+                    f"{n_dirty} uncommitted/untracked path(s) differ from {ref_label}; all checks ran on committed {ref_label}",
                 )
             )
     return results
@@ -485,19 +581,91 @@ def _write_example_safetensors(directory: Path) -> Path:
     return path
 
 
-def _stage_submission_host(repo: Path) -> Path:
-    """Stage submission on host excluding STAGING_IGNORED, world-readable for non-root Docker user."""
+def _stage_submission_host(repo: Path, exclude_dir: Path | None = None) -> Path:
+    """Stage submission on host excluding STAGING_IGNORED, gitignored files, secrets, and weights.
+    Raises ValueError if a tracked/staged symlink is broken or escapes the repository.
+    """
     staged = Path(tempfile.mkdtemp(prefix="rc-audit-sub-"))
     dest = staged / "submission"
-    shutil.copytree(repo, dest, ignore=shutil.ignore_patterns(*STAGING_IGNORED))
-    os.chmod(staged, 0o755)
-    for root, dirs, files in os.walk(dest):
-        os.chmod(root, 0o755)
-        for fn in files:
-            p = Path(root) / fn
-            if not p.is_symlink():
-                os.chmod(p, 0o644)
-    return dest
+    dest.mkdir()
+    excl_resolved = exclude_dir.resolve() if exclude_dir is not None else None
+    try:
+        rel_files: list[Path] = []
+        if (repo / ".git").exists():
+            proc = subprocess.run(
+                ["git", "-C", str(repo), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                capture_output=True,
+            )
+            if proc.returncode == 0:
+                for raw in proc.stdout.split(b"\0"):
+                    if raw:
+                        rel_files.append(Path(raw.decode("utf-8", errors="surrogateescape")))
+        if not rel_files:
+            for root, dirs, filenames in os.walk(repo):
+                kept_dirs: list[str] = []
+                for d in dirs:
+                    if d in STAGING_IGNORED:
+                        continue
+                    dp = Path(root) / d
+                    if excl_resolved is not None:
+                        try:
+                            dp.resolve().relative_to(excl_resolved)
+                            continue
+                        except (OSError, ValueError, RuntimeError):
+                            pass
+                    if dp.is_symlink():
+                        rel_files.append(dp.relative_to(repo))
+                    else:
+                        kept_dirs.append(d)
+                dirs[:] = kept_dirs
+                for fn in filenames:
+                    p = Path(root) / fn
+                    rel_files.append(p.relative_to(repo))
+
+        repo_resolved = repo.resolve()
+        for rel in rel_files:
+            if not rel.parts or rel.parts[0] in STAGING_IGNORED:
+                continue
+            if rel.name in FORBIDDEN_NAMES or rel.name.startswith(".env."):
+                continue
+            src = repo / rel
+            if src.is_symlink():
+                try:
+                    resolved_target = src.resolve(strict=True)
+                    resolved_rel = resolved_target.relative_to(repo_resolved)
+                except (OSError, ValueError, RuntimeError) as exc:
+                    raise ValueError(f"broken, cyclic, or escaping symlink in submission: {rel} ({exc})") from exc
+                if resolved_rel.parts and resolved_rel.parts[0] in STAGING_IGNORED:
+                    raise ValueError(f"symlink in submission targets excluded path: {rel} -> {resolved_rel}")
+                if not resolved_target.is_file():
+                    raise ValueError(f"symlink in submission does not resolve to a regular file: {rel}")
+                if resolved_target.name in FORBIDDEN_NAMES or resolved_target.name.startswith(".env."):
+                    continue
+                copy_src = resolved_target
+            elif src.is_file():
+                copy_src = src
+            else:
+                continue
+            if excl_resolved is not None:
+                try:
+                    copy_src.resolve().relative_to(excl_resolved)
+                    continue
+                except ValueError:
+                    pass
+            target = dest / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(copy_src, target)
+
+        os.chmod(staged, 0o755)
+        for root, dirs, files in os.walk(dest):
+            os.chmod(root, 0o755)
+            for fn in files:
+                p = Path(root) / fn
+                os.chmod(p, 0o755 if (p.stat().st_mode & 0o111) else 0o644)
+        return dest
+    except Exception:
+        shutil.rmtree(staged, ignore_errors=True)
+        raise
 
 
 _RO_SMOKE_HARNESS = r"""
@@ -530,30 +698,73 @@ def make_jpeg_b64(name):
     import io
     from PIL import Image
     buf = io.BytesIO()
-    Image.new("RGB", (64, 64), (0, 0, 0)).save(buf, format="JPEG")
+    Image.new("RGB", (640, 360), (0, 0, 0)).save(buf, format="JPEG")
     return base64.b64encode(buf.getvalue()).decode()
+
+def _check_num(v):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or abs(v) == float("inf"):
+        raise ValueError(f"expected finite number, got {v!r}")
+    return float(v)
+
+def validate_action(action):
+    if not isinstance(action, dict):
+        raise ValueError("action must be an object")
+    if action.get("type") == "action_chunk":
+        if "values" in action or "gripper" in action:
+            raise ValueError("both joint_delta and action_chunk fields")
+        actions = action.get("actions")
+        if not isinstance(actions, list) or not 1 <= len(actions) <= 16:
+            raise ValueError("chunk must contain 1 to 16 actions")
+        if "chunk_len" in action and (type(action["chunk_len"]) is not int or action["chunk_len"] != len(actions)):
+            raise ValueError("chunk_len does not match actions")
+    else:
+        if "actions" in action or "chunk_len" in action:
+            raise ValueError("both joint_delta and action_chunk fields")
+        actions = [action]
+    for item in actions:
+        if not isinstance(item, dict) or item.get("type") != "joint_delta":
+            raise ValueError("expected joint_delta")
+        if any(k not in ("type", "values", "gripper") for k in item):
+            raise ValueError("unknown action field")
+        vals = item.get("values")
+        if not isinstance(vals, list) or len(vals) != 6:
+            raise ValueError("expected six joint deltas")
+        for v in vals:
+            _check_num(v)
+        _check_num(item.get("gripper"))
 
 try:
     deadline = time.monotonic() + 60
+    last_health = None
     while True:
         if proc.poll() is not None:
             out = proc.stdout.read() if proc.stdout else ""
             raise SystemExit(f"server exited early ({proc.returncode}): {out[-600:]}")
         try:
             st, body, _ = req("GET", "/healthz")
-            if st == 200:
+            last_health = (st, body)
+            if st == 200 and body == {}:
                 break
-        except OSError:
-            if time.monotonic() > deadline:
-                raise SystemExit("timeout waiting for /healthz")
-            time.sleep(0.1)
+        except OSError as exc:
+            last_health = str(exc)
+        if time.monotonic() > deadline:
+            raise SystemExit(f"timeout waiting for /healthz 200 {{}}: last={last_health}")
+        time.sleep(0.1)
 
     while True:
         if proc.poll() is not None:
             out = proc.stdout.read() if proc.stdout else ""
             raise SystemExit(f"server exited during load ({proc.returncode}): {out[-600:]}")
-        st, body, _ = req("GET", "/readyz")
+        try:
+            st, body, _ = req("GET", "/readyz")
+        except OSError as exc:
+            if time.monotonic() > deadline:
+                raise SystemExit(f"timeout waiting for /readyz: {exc}")
+            time.sleep(0.1)
+            continue
         if body.get("ready"):
+            if st != 200 or body.get("contract") != "v0" or body.get("schema_version") != 3:
+                raise SystemExit(f"/readyz contract mismatch: HTTP {st} {body}")
             break
         if body.get("error"):
             proc.terminate()
@@ -562,7 +773,9 @@ try:
             except subprocess.TimeoutExpired:
                 proc.kill()
                 out, _ = proc.communicate()
-            raise SystemExit(f"/readyz failed: {body} | log: {out.strip()[-400:]}")
+            err_lines = [ln.strip() for ln in out.splitlines() if any(k in ln for k in ("Error:", "Exception:", "Errno"))]
+            cause = err_lines[-1] if err_lines else (out.strip().splitlines()[-1] if out.strip() else "")
+            raise SystemExit(f"/readyz failed ({body.get('error_code')}): {body.get('error')} | {cause[:250]}")
         if time.monotonic() > deadline:
             raise SystemExit(f"timeout waiting for /readyz: {body}")
         time.sleep(0.1)
@@ -587,11 +800,15 @@ try:
     st, body, headers = req("POST", "/act", obs)
     if st != 200:
         raise SystemExit(f"/act returned HTTP {st}: {body}")
-    if body.get("episode_id") != "ro-audit-ep" or body.get("step") != 0:
+    if body.get("episode_id") != "ro-audit-ep" or type(body.get("step")) is not int or body.get("step") != 0:
         raise SystemExit(f"/act bad echo: {body}")
-    action = body.get("action")
-    if not isinstance(action, dict) or action.get("type") not in ("joint_delta", "action_chunk"):
-        raise SystemExit(f"/act invalid action: {action}")
+    low = {k.lower(): v for k, v in headers.items()}
+    if low.get("x-rc-episode-id") != "ro-audit-ep" or low.get("x-rc-step") != "0":
+        raise SystemExit(f"/act missing/bad echo headers: {headers}")
+    try:
+        validate_action(body.get("action"))
+    except ValueError as exc:
+        raise SystemExit(f"/act rejected action ({exc}): {json.dumps(body.get('action'))[:250]}")
     print("RO_SMOKE_PASS")
 finally:
     proc.terminate()
@@ -616,7 +833,10 @@ def audit_docker_offline(
     temp_weights: Path | None = None
     staged_sub: Path | None = None
     try:
-        staged_sub = _stage_submission_host(repo)
+        try:
+            staged_sub = _stage_submission_host(repo, exclude_dir=weights)
+        except ValueError as exc:
+            return [CheckResult("docker", "FAIL", "stage_submission", str(exc))]
         if weights is None and entry_point == "policy.example:ExamplePolicy":
             temp_weights = Path(tempfile.mkdtemp(prefix="rc-audit-weights-"))
             _write_example_safetensors(temp_weights)
@@ -633,8 +853,13 @@ def audit_docker_offline(
             "--tmpfs", "/scratch:rw,size=512m",
         ]
         sample_obs = repo / "scripts" / "sample_obs"
-        if sample_obs.is_dir():
-            base_cmd += ["-v", f"{sample_obs.resolve()}:/sample_obs:ro"]
+        if sample_obs.is_dir() and not sample_obs.is_symlink():
+            try:
+                sample_obs.resolve(strict=True).relative_to(repo.resolve())
+                if not _external_symlinks(sample_obs):
+                    base_cmd += ["-v", f"{sample_obs.resolve()}:/sample_obs:ro"]
+            except (OSError, ValueError, RuntimeError):
+                pass
         if weights_mount is not None:
             ext_links = _external_symlinks(weights_mount)
             if ext_links:
@@ -709,7 +934,7 @@ def audit_docker_offline(
             last_line = (st.stdout.strip().splitlines() or [""])[-1]
             ok_st = st.returncode == 0 and last_line == "RO_SMOKE_PASS"
             detail = "rc_runtime /healthz, /readyz, /act passed on /submission:ro" if ok_st else (
-                (st.stderr.strip() or st.stdout.strip())[-300:]
+                (st.stderr.strip() or st.stdout.strip())[-600:]
             )
             results.append(CheckResult("docker", "PASS" if ok_st else "FAIL", "ro_smoke_test", detail))
         else:
@@ -735,25 +960,46 @@ def run_audit(
     docker: bool = False,
     image: str = DEFAULT_IMAGE,
     strict_entry: bool = False,
-    ref: str = "HEAD",
+    ref: str | None = None,
 ) -> list[CheckResult]:
     results: list[CheckResult] = []
-    results.extend(audit_repo_limits(repo, ref=ref))
-    m_res, manifest = audit_manifest(repo, strict_entry=strict_entry)
-    results.extend(m_res)
-    entry = manifest.get("entry_point") if manifest else None
-    results.extend(audit_policy_static(repo, entry_point=entry))
-    if weights is not None:
-        results.extend(audit_weights_dir(weights, entry))
-    if docker:
-        results.extend(audit_docker_offline(repo, image, weights, entry, strict_entry=strict_entry))
+    resolved_ref, ref_err = _resolve_git_ref(repo, ref)
+    if ref_err is not None:
+        return [CheckResult("repo", "FAIL", "git_ref", ref_err)]
+
+    results.extend(audit_repo_limits(repo, ref=resolved_ref))
+    if any(r.status == "FAIL" and r.name in ("repo_size", "file_count") for r in results):
+        return results
+
+    exported_dir: Path | None = None
+    try:
+        audit_root = repo
+        if resolved_ref is not None:
+            try:
+                exported_dir = _export_git_ref(repo, resolved_ref)
+            except ValueError as exc:
+                results.append(CheckResult("repo", "FAIL", "symlinks", str(exc)))
+                return results
+            audit_root = exported_dir
+
+        m_res, manifest = audit_manifest(audit_root, strict_entry=strict_entry)
+        results.extend(m_res)
+        entry = manifest.get("entry_point") if manifest else None
+        results.extend(audit_policy_static(audit_root, entry_point=entry))
+        if weights is not None:
+            results.extend(audit_weights_dir(weights, entry))
+        if docker:
+            results.extend(audit_docker_offline(audit_root, image, weights, entry, strict_entry=strict_entry))
+    finally:
+        if exported_dir is not None:
+            shutil.rmtree(exported_dir, ignore_errors=True)
     return results
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parent.parent)
-    parser.add_argument("--ref", default="HEAD", help="git ref to audit for repo limits/hygiene (default: HEAD)")
+    parser.add_argument("--ref", default=None, help="git ref to audit (defaults to HEAD in git repos; fails if invalid)")
     parser.add_argument("--weights", type=Path, default=None, help="optional local weights directory to audit")
     parser.add_argument("--docker", action="store_true", help="run offline checks inside the pinned judged image")
     parser.add_argument("--image", default=os.environ.get("RC_IMAGE", DEFAULT_IMAGE))
