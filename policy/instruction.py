@@ -847,6 +847,8 @@ def parse(instruction: str, parts, seats, *, partial_scene: bool = False) -> Tas
 
     prev_subject: list[P] = []
     for u in ch.units:
+        previously_missing = rs.missing_parts
+        rs.missing_parts = False
         ug: list[Goal] = []
         # destination first, so a "the nut" with several candidates can use it
         subjects: list[P] = []
@@ -866,6 +868,7 @@ def parse(instruction: str, parts, seats, *, partial_scene: bool = False) -> Tas
                 target_part = tc[0] if tc else None
             if target_part is None:
                 rs.penalty += 0.3
+                rs.missing_parts = True
         for s in subjects:
             if target_part is not None:
                 if s.shape == "washer" and target_part.shape == "bolt":
@@ -902,9 +905,13 @@ def parse(instruction: str, parts, seats, *, partial_scene: bool = False) -> Tas
                 for g in ug:
                     if part_by_id(g.part).shape == "bolt":
                         g.pose = "standing"
-        unit_goals.append(ug)
-        rs.used |= {x.id for x in subjects}
-        prev_subject = subjects or prev_subject
+        if partial_scene and rs.missing_parts:
+            unit_goals.append([])
+        else:
+            unit_goals.append(ug)
+            rs.used |= {x.id for x in subjects}
+            prev_subject = subjects or prev_subject
+        rs.missing_parts |= previously_missing
 
     # "A after B": the units after the word 'after' (mid-sentence) go first
     ordered_units = unit_goals
@@ -1166,7 +1173,7 @@ def combine(text_plan: TaskPlan, image_goals: list[Goal], image_conf: float, par
 def understand(instruction: str, parts, seats, start_parts=None, goal_parts=None, *, partial_scene: bool = False) -> TaskPlan:
     """Instruction text plus (optionally) the start and goal scenes -> one plan."""
     t = parse(instruction, parts, seats, partial_scene=partial_scene)
-    if goal_parts is None or (partial_scene and t.scope_kinds and t.missing_parts):
+    if goal_parts is None or (partial_scene and t.missing_parts):
         return t
     ig, ic, inotes = infer_from_goal_scene(start_parts if start_parts is not None else parts, goal_parts, seats)
     plan = combine(t, ig, ic, parts, inotes)

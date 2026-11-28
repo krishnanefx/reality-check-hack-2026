@@ -109,7 +109,7 @@ class CameraScene:
         self.plan = instruction.understand(self.text, list(scene.parts.values()), scene.seats,
                                           goal_parts=self.goal_parts, partial_scene=True)
         scene.extra["scope_open"] = bool(self.plan.scope_kinds) and not self.plan_committed
-        scene.goals = [] if scene.extra["scope_open"] and self.plan.missing_parts else self.plan.goals
+        scene.goals = [] if self.plan.ordered and self.plan.missing_parts else self.plan.goals
         scene.extra["plan_pending"] = not self.plan_committed and (not scene.goals or self.plan.missing_parts)
 
     def _opening_deadline(self, scene: SceneState) -> None:
@@ -128,6 +128,8 @@ class CameraScene:
             self.goal_parts = list(goal.parts.values())
 
     def commit_plan(self) -> None:
+        if self.current is not None and self.current.extra["plan_pending"]:
+            return
         self.plan_committed = True
         if self.current is not None:
             self.current.extra["scope_open"] = False

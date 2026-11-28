@@ -164,6 +164,34 @@ def test_resolved_relative_scope_does_not_wait_or_refit_for_unrelated_single_vie
     assert len(refreshed.parts) == len(start.parts)
 
 
+def test_missing_relative_bolt_does_not_hide_an_independent_nut_goal():
+    detector = ImageDetector()
+    source = _camera_scene(detector)
+    cams = {"wrist": source.wrist.at(np.zeros(6)), "left": G.side_nominal("left"), "right": G.side_nominal("right")}
+    pose = FixturePose(*NOMINAL_XY, NOMINAL_YAW)
+    fixture = {k: fixture_points(pose, v[None])[0] for k, v in G.FIXTURE_LOCAL.items()}
+
+    def part(cam, cls, x, points, label):
+        spec = G.KIT[cls]
+        return _detect(cam, cls, {k: np.array([x, -.13, spec.lying_radius]) + v
+                                  for k, v in points(spec).items()}, label)
+
+    detector.scenes[0] = {
+        name: [_detect(cam, "fixture", fixture), part(cam, "bolt_m24x70", .59, G.bolt_body_points, "lying"),
+               part(cam, "nut_m30", .68, G.nut_body_points, "flat")]
+        for name, cam in cams.items()
+    }
+    detector.scenes[1] = {name: [*ds, part(cams[name], "bolt_m16x50", .49, G.bolt_body_points, "lying")]
+                          for name, ds in detector.scenes[0].items()}
+    start = source.start(_frame(0), "Seat the smaller bolt in its matching hole and the nut in its matching hex pocket.")
+    assert start.extra["plan_pending"] and {goal.seat for goal in start.goals} == {"hex_m30"}
+    source.commit_plan()
+    assert not source.plan_committed
+    refreshed = source.update(_frame(1), 20)
+    assert not refreshed.extra["plan_pending"]
+    assert {goal.seat for goal in refreshed.goals} == {"hex_m30", "bore_m16"}
+
+
 def test_each_nut_opening_scan_counts_frames_not_skipped_actions():
     detector = ImageDetector()
     source = _camera_scene(detector)

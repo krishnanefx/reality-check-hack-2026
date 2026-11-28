@@ -248,3 +248,93 @@ def test_incomplete_plan_keeps_relooking_beyond_opening_deadline():
     assert expert.run() == ["recovered"]
     assert looks[:9] == list(range(9))
     assert looks[-1] == 13
+
+
+def test_resolved_goal_moves_while_another_goal_remains_missing():
+    nut, bolt = Goal("nut", "hex_m30"), Goal("bolt", "bore_m16")
+    calls = []
+
+    class World:
+        target = np.zeros(NJ)
+        gripper = OPEN
+        step_no = 0
+
+        @property
+        def scene(self):
+            pending = self.step_no < 20
+            return SceneState({}, {}, [nut] if pending else [bolt, nut], self.step_no,
+                              {"retry_until": 8, "plan_pending": pending})
+
+        def step(self, dq, grip):
+            self.step_no += 1
+            return self.step_no < 25
+
+    expert = Expert.__new__(Expert)
+    expert.w = World()
+    expert.kin = SimpleNamespace(fk=lambda _: (np.zeros(3), np.eye(3)))
+    expert.freeze, expert.free_g = False, OPEN
+    expert.execute_goals = lambda goals, _: calls.append((expert.w.step_no, goals))
+    expert.run()
+    assert calls == [(8, [nut]), (23, [bolt])]
+
+
+@pytest.mark.parametrize("requires_relay", [False, True])
+def test_only_preparatory_scoped_bolt_grasp_waits_for_confirmation(requires_relay):
+    scene = SimpleNamespace(step=0, extra={"scope_confirm_until": 3}, goals=["target"])
+    expert = Expert.__new__(Expert)
+    expert.freeze = False
+    expert.for_hole = True
+    expert.pending_goals = list(scene.goals)
+    expert.needs_relay = lambda _: requires_relay
+
+    def step(dq, grip):
+        np.testing.assert_array_equal(dq, np.zeros(NJ))
+        assert grip == OPEN
+        scene.step += 1
+        return True
+
+    expert.w = SimpleNamespace(scene=scene, gripper=OPEN, step=step)
+    expert.confirm_bolt_relay("target")
+    assert scene.step == (3 if requires_relay else 0)
+
+
+def test_nut_release_slides_across_pad_away_from_pocket_before_lift():
+    expert = Expert.__new__(Expert)
+    pinch = np.array([.6, -.2, .11])
+    R = axis_rot(np.array([1., 0., 0.]), np.radians(65))
+    expert.w = SimpleNamespace(q=np.zeros(NJ))
+    expert.kin = SimpleNamespace(fk=lambda _: (pinch, R))
+    expert.cmd = np.array([.6, -.2, .038])
+    moves = []
+    expert._go = lambda *args, **kwargs: moves.append((args, kwargs))
+    expert.clear_nut_pad(R, (.7, -.1))
+    ((target, orientation, grip), kwargs), = moves
+    np.testing.assert_allclose(target, [.515, -.2, .11])
+    np.testing.assert_array_equal(orientation, R)
+    assert grip == OPEN and kwargs["hold"] > 0
+
+
+@pytest.mark.parametrize("return_to_view", [False, True])
+def test_released_nut_requires_a_fresh_settled_pose(return_to_view):
+    part = SimpleNamespace(pos=np.array([.6, -.2, .15]),
+                           spec=SimpleNamespace(thickness=.026, across_flats=.046))
+    scene = SimpleNamespace(parts={"nut": part}, extra={"observed": ["nut"]})
+    expert = Expert.__new__(Expert)
+    expert.w = SimpleNamespace(scene=scene)
+    expert.freeze = False
+    expert.cmd, expert.R = np.zeros(3), np.eye(3)
+    pauses = []
+
+    def go(target, R, grip, hold):
+        assert grip == OPEN
+        assert target is expert.cmd and R is expert.R
+        pauses.append(hold)
+        if len(pauses) == 1:
+            part.pos = np.array([.8, -.2, .013])
+            scene.extra["observed"] = []
+        elif return_to_view:
+            scene.extra["observed"] = ["nut"]
+
+    expert._go = go
+    assert expert.find_released_nut("nut") is return_to_view
+    assert pauses == [4] * (2 if return_to_view else 4)

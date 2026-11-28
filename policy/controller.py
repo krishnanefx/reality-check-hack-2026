@@ -388,6 +388,7 @@ class Expert:
         self.verbose = verbose
         self.cmd, self.R = self.kin.fk(np.array(self.w.target))
         kinds: list[str] = []
+        attempted: list = []
         try:
             while True:
                 scene = self.sc
@@ -395,18 +396,23 @@ class Expert:
                     if not self.w.step(np.zeros(NJ), self.w.gripper):
                         return kinds
                     scene = self.sc
-                while scene.extra.get("plan_pending"):
+                goals = [g for g in scene.goals if g not in attempted]
+                while scene.extra.get("plan_pending") and not goals:
                     for _ in range(5):
                         if not self.w.step(np.zeros(NJ), self.w.gripper):
                             return kinds
                     scene = self.sc
-                goals = list(scene.goals)
+                    goals = [g for g in scene.goals if g not in attempted]
                 self._standing_base_start_xy = {
                     goal.on: scene.part_pose(goal.on)[0][:2]
                     for goal in goals if not goal.seat and goal.on in scene.parts
                 }
-                self.pending_goals = goals if scene.extra.get("scope_open") else None
+                self.pending_goals = list(scene.goals) if scene.extra.get("scope_open") else None
                 try:
+                    if scene.extra.get("plan_pending"):
+                        self.execute_goals(goals[:1], kinds)
+                        attempted.append(goals[0])
+                        continue
                     self.execute_goals(goals, kinds)
                     break
                 except PlanChanged:
