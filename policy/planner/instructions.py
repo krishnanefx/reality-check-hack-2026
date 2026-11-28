@@ -401,6 +401,14 @@ def parse(instruction: str, parts: list[ScenePart], tray_xy=(0.0, 0.0), robot_xy
                 else:
                     continue
             elif m.text == "washer_hole":
+                if p.kind == "bolt":  # "lower the bolt over the medium hole": a bolt only fits its own bore
+                    g = Goal(p.name, f"bore_m{p.size}")
+                    existing = next((x for x in goals if x.part == g.part), None)
+                    if existing is not None:
+                        goals.remove(existing)
+                    goals.append(g)
+                    used.add(p.name)
+                    continue
                 if p.kind != "washer":
                     continue
                 if m.data.get("hole") == "min":
