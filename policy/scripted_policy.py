@@ -168,11 +168,18 @@ class RCScriptedPolicy(Policy):
         parts = self._plan_scene(obs)
         self.expert.reset()
         self._survey = None
-        if (not getattr(self.estimator, "real_mode", False)
-                and "wrist" in (obs.get("images") or {}) and callable(getattr(self.estimator, "observe_wrist", None))
-                and self._needs_survey(obs.get("instruction", ""), parts)):
-            self._survey = self._survey_parts(parts)
+        self._surveyed = self._begin_survey(obs, parts)
         self._done = False
+
+    def _begin_survey(self, obs: dict, parts: list, only_unmet: bool = False) -> bool:
+        if (getattr(self.estimator, "real_mode", False) or "wrist" not in (obs.get("images") or {})
+                or not callable(getattr(self.estimator, "observe_wrist", None))):
+            return False
+        count = len(self._scene_plan(obs, parts)[0]) if only_unmet else len(self.goals)
+        if not self._needs_survey(obs.get("instruction", ""), parts, goal_count=count):
+            return False
+        self._survey = self._survey_parts(parts, only_unmet)
+        return True
 
     def _plan_scene(self, obs: dict, only_unmet: bool = False) -> list:
         """Estimate the scene from obs's images, parse the instruction into goals over it."""
@@ -223,14 +230,14 @@ class RCScriptedPolicy(Policy):
         print(f"[rc-scripted] episode {obs['episode_id']} step {obs['step']}: {len(parts)} parts, goals "
               f"{[(g.part, g.seat, g.on) for g in goals]}", flush=True)
 
-    def _needs_survey(self, instruction: str, parts: list) -> bool:
+    def _needs_survey(self, instruction: str, parts: list, goal_count: int | None = None) -> bool:
         from policy.planner.instructions import MAIN_SIZES, named_parts
 
         named = named_parts(instruction)
         expected = sum(map(len, named.values()))
         if expected < 4:
             return False
-        if len(self.goals) < expected:
+        if (len(self.goals) if goal_count is None else goal_count) < expected:
             return True
         for kind, selectors in named.items():
             sizes = {part_size(p.part_id) for p in parts if p.part_id.startswith(kind + "_")}
@@ -244,7 +251,7 @@ class RCScriptedPolicy(Policy):
         return {int(s[1:]) if s.startswith("m") and s[1:].isdigit() else relative[s]
                 for s in selectors if s in relative or (s.startswith("m") and s[1:].isdigit())}
 
-    def _survey_parts(self, parts: list):
+    def _survey_parts(self, parts: list, only_unmet: bool = False):
         from datagen.expert import ExpertFail, SYNC, topdown
         from policy.planner.instructions import MAIN_SIZES, named_parts
 
@@ -280,7 +287,7 @@ class RCScriptedPolicy(Policy):
             corrected = {p.name for p in parts if p.name in original_ids and p.part_id != original_ids[p.name]}
             if any(g not in goals for g in self.goals if g.part not in corrected):
                 return
-        self._set_scene_plan(self._last_obs, parts, plan=plan)
+        self._set_scene_plan(self._last_obs, parts, only_unmet, plan=plan)
 
     @staticmethod
     def _merge_survey(parts: list, estimates: list, named: dict, main_sizes: dict) -> None:
@@ -409,7 +416,10 @@ class RCScriptedPolicy(Policy):
                 if self._phase == "recover":  # back home: look again and plan what is left
                     self._phase = "plan"
                     try:
-                        self._plan_scene(self._last_obs, only_unmet=True)
+                        parts = self._plan_scene(self._last_obs, only_unmet=True)
+                        if self._surveyed and self._begin_survey(self._last_obs, parts, only_unmet=True):
+                            self.expert.reset()
+                            continue
                     except Exception as exc:
                         print(f"[rc-scripted] re-plan failed: {exc}", flush=True)
                         self._done = True

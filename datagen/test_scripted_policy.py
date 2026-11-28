@@ -173,6 +173,29 @@ def test_real_mode_actions_match_the_non_survey_path():
     assert picked == baseline_picked
 
 
+def test_retry_surveys_for_a_bolt_the_home_view_still_misses():
+    part = _survey_part
+    initial = [part("short", "bolt_m16x50", (0.65, -0.43)), part("nut", "nut_m36", (0.72, 0.26)),
+               part("washer", "washer_m33", (0.87, 0.04))]
+    missing = part("", "bolt_m24x70", (0.86, -0.47), ("wrist",))
+    p, obs, seen, picked = _survey_policy(initial, [[missing], [], [missing], []])
+    p._satisfied = lambda goal: False
+    for i in range(3):
+        p.act({**obs, "step": i * 16, "images": {"wrist": [[i]]}})
+    first_plan = picked[0]
+    pick = p.expert.act
+    p.expert.failed, p.expert.reason = True, "grasp missed"
+    p.expert.act = lambda **kw: None
+    p.expert.start_recovery = lambda: None
+    p.act({**obs, "step": 48, "images": {"wrist": [[3]]}})
+    p.expert.act = pick
+    for i in (4, 5):
+        p.act({**obs, "step": i * 16, "images": {"wrist": [[i]]}})
+    assert seen == [1, 2, 4, 5]
+    assert picked[-1] == first_plan
+    assert len(first_plan) == 4
+
+
 PROFILE = {"profile": "public"}
 
 
