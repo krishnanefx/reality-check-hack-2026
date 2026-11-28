@@ -125,6 +125,40 @@ def test_bolt_first_only_for_independent_public_fixture_goals():
     assert _public_fixture_bolt_first(public, [dependent, bolt]) == [dependent, bolt]
 
 
+def test_fixture_size_prior_uses_observed_bolt_endpoints():
+    from policy.perception.estimator import Camera
+    from policy.perception.geometry import project
+    from policy.scripted_policy import _apply_task_size_prior
+
+    m16, m24 = "bolt_m16x50", "bolt_m24x70"
+    task = "bolt_and_nut_to_fixture"
+    cameras = {name: Camera(name, np.array([x, 0., 1.]), np.eye(3), 55., True)
+               for name, x in (("left", -0.2), ("right", 0.2))}
+
+    def bolt(length, views=cameras):
+        xyz = np.array([[length / 2, 0., 0.02], [-length / 2, 0., 0.02]])
+        detections = []
+        for name, camera in views.items():
+            uv, _ = project(xyz, camera.pos, camera.R, camera.fovy)
+            detections.append(SimpleNamespace(cam=name, head_uv=uv[0], tip_uv=uv[1],
+                                              head_z=xyz[0, 2], tip_z=xyz[1, 2], score=1.))
+        return SimpleNamespace(name=str(length), part_id=m24, detections=detections,
+                               head=np.array([0.035, 0., 0.]), tip=np.array([-0.0425, 0., 0.]))
+
+    large, small = bolt(0.0775), bolt(0.055)
+    _apply_task_size_prior([large, small], task, cameras)
+    assert (large.part_id, small.part_id) == (m24, m16)
+
+    small, large = bolt(0.055), bolt(0.0775)
+    for p in (small, large):
+        _apply_task_size_prior([p], task, cameras)
+    assert (small.part_id, large.part_id) == (m16, m24)
+
+    for p, task_id in ((bolt(0.055, {"left": cameras["left"]}), task), (bolt(0.055), "1")):
+        _apply_task_size_prior([p], task_id, cameras)
+        assert p.part_id == m24
+
+
 def run_episode(env, policy, task_id: str, seed: int, max_steps: int = 1200) -> dict:
     from datagen.expert import JointDelta
     raw = env.reset(seed, dict(PROFILE))
