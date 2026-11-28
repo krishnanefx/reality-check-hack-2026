@@ -25,6 +25,7 @@ def expert():
     p.tip, p.source = 0, None
     p.episodes, p.active_id, p.worker = {}, None, None
     p.lock = threading.Lock()
+    p.log = SimpleNamespace(emit=lambda record: print(record) if isinstance(record, str) else None)
     yield p
     if p.worker is not None:
         p.worker.stop()
@@ -207,3 +208,40 @@ def test_act_budget_counts_retries_not_idle_and_resets(monkeypatch, expert, caps
     assert "episode=b step=0 status=ok" in logs
     assert all("act_ms=" in line and "total_act_ms=" in line and "remaining_act_ms=" in line
                for line in logs.splitlines())
+
+
+def test_act_returns_even_if_timing_sink_is_blocked_and_queue_is_full(monkeypatch, expert):
+    writing = threading.Event()
+    release = threading.Event()
+    replied = threading.Event()
+    actions = []
+
+    def blocked_write(_record):
+        writing.set()
+        release.wait(3)
+
+    def fail(_world):
+        raise RuntimeError("controller failed to initialize")
+
+    monkeypatch.setattr(policy.controller, "Expert", fail)
+    monkeypatch.setattr(policy._ActLog, "_write", staticmethod(blocked_write))
+    monkeypatch.setattr(policy, "ACT_LOG_QUEUE_SIZE", 2)
+    expert.log = policy._ActLog()
+
+    def request():
+        for step in range(8):
+            actions.append(expert.act(observation(step)))
+        replied.set()
+
+    thread = threading.Thread(target=request, daemon=True)
+    expert.log.emit("prime the blocked log sink")
+    try:
+        assert writing.wait(1)
+        thread.start()
+        assert replied.wait(1), "log backpressure blocked the action response"
+        assert actions == [joint_action(0.0, 0.37)] * 8
+        assert expert.log.pending.full()
+    finally:
+        release.set()
+        if thread.ident is not None:
+            thread.join(1)

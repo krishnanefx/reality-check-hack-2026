@@ -3,8 +3,8 @@
 The controller is a blocking loop ("move here, then check, then move there"). It runs in its own thread
 per episode, against `_PolicyWorld`: each `world.step()` hands one action to the waiting /act call and then
 blocks until the next observation arrives. So the planning code needs no changes to run as a policy.
-Each request logs wall time and cumulative policy time. A timed-out or failed controller is retired
-for that repetition; the policy holds its joint and gripper targets while the SDK keeps responding.
+Each request queues wall-time and budget telemetry without waiting on the log sink. A timed-out or
+failed controller is retired for that repetition; the policy holds its joint and gripper targets.
 
 Where the scene comes from (`SceneSource`):
   - oracle (local practice only): RC_ORACLE_URL=http://127.0.0.1:8091 reads the true scene from
@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import sys
 import threading
 import time
 import traceback
@@ -38,11 +39,39 @@ from .scene import SceneState
 ACT_BUDGET_S = 55.0
 ACTION_TIMEOUT_S = 1.0
 WORKER_EXIT_GRACE_S = 0.01
+ACT_LOG_QUEUE_SIZE = 128
 _STOP = object()
 
 
 def weights_dir() -> Path:
     return Path(os.environ.get("RC_WEIGHTS_DIR") or "/weights")
+
+
+class _ActLog:
+    def __init__(self) -> None:
+        self.pending: queue.Queue[str | Exception] = queue.Queue(maxsize=ACT_LOG_QUEUE_SIZE)
+        threading.Thread(target=self._drain, daemon=True, name="expert-act-log").start()
+
+    def emit(self, record: str | Exception) -> None:
+        try:
+            self.pending.put_nowait(record)
+        except queue.Full:
+            pass  # Dropping telemetry is safer than blocking an action reply.
+
+    @staticmethod
+    def _write(record: str | Exception) -> None:
+        if isinstance(record, Exception):
+            record = "".join(traceback.format_exception(record)).rstrip()
+        # Keep the policy writer off the SDK's synchronous stdout stream.
+        print(record, file=sys.stderr, flush=True)
+
+    def _drain(self) -> None:
+        while True:
+            record = self.pending.get()
+            try:
+                self._write(record)
+            except (OSError, ValueError):
+                pass
 
 
 class OracleSource:
@@ -116,9 +145,10 @@ class _PolicyWorld:
 
 
 class _ControllerWorker:
-    def __init__(self, model, tip, source, obs: dict) -> None:
+    def __init__(self, model, tip, source, obs: dict, log: _ActLog) -> None:
         self.obs_q: queue.Queue = queue.Queue()
         self.act_q: queue.Queue = queue.Queue()
+        self.log = log
         self.stopped = threading.Event()
         self.failure = "controller_stopped"
         self.first = True
@@ -134,9 +164,9 @@ class _ControllerWorker:
             pass
         except _InvalidAction:
             self.failure = "invalid_action"
-        except Exception:
+        except Exception as exc:
             self.failure = "controller_error"
-            traceback.print_exc()
+            self.log.emit(exc)
         finally:
             self.act_q.put(None)
 
@@ -187,6 +217,7 @@ class ExpertPolicy(Policy):
         # Warm up the IK once so the first /act is not slow.
         controller.Kinematics(self.model, self.tip).ik(controller.HOME_Q, np.array([0.6, 0.0, 0.2]),
                                                        controller.rot_down(0.0))
+        self.log = _ActLog()
         print(f"[expert_policy] loaded {path}; scene source: oracle {url}", flush=True)
 
     def _new_action(self, ep: _Episode, obs: dict, start: float) -> tuple[dict, str]:
@@ -210,7 +241,7 @@ class ExpertPolicy(Policy):
                 worker = self.worker = None
             try:
                 if worker is None:
-                    worker = self.worker = _ControllerWorker(self.model, self.tip, self.source, obs)
+                    worker = self.worker = _ControllerWorker(self.model, self.tip, self.source, obs, self.log)
                 result = worker.next_action(obs, deadline)
                 if time.monotonic() < deadline:
                     if result is not None:
@@ -219,8 +250,8 @@ class ExpertPolicy(Policy):
                     reason = worker.failure
             except queue.Empty:
                 pass
-            except Exception:
-                traceback.print_exc()
+            except Exception as exc:
+                self.log.emit(exc)
                 reason = "controller_error"
         ep.stopped = reason
         if self.worker is not None:
@@ -250,7 +281,7 @@ class ExpertPolicy(Policy):
             elapsed = time.monotonic() - start
             ep.spent_s += elapsed
             total = ep.spent_s
-        print(f"[expert_policy] episode={episode_id} step={step} status={status} "
-              f"act_ms={elapsed * 1000:.3f} total_act_ms={total * 1000:.3f} "
-              f"remaining_act_ms={max(0.0, ACT_BUDGET_S - total) * 1000:.3f}", flush=True)
+            self.log.emit(f"[expert_policy] episode={episode_id} step={step} status={status} "
+                          f"act_ms={elapsed * 1000:.3f} total_act_ms={total * 1000:.3f} "
+                          f"remaining_act_ms={max(0.0, ACT_BUDGET_S - total) * 1000:.3f}")
         return action
