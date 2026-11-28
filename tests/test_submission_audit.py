@@ -70,3 +70,17 @@ def test_weights_dir_checks_archives_and_files(tmp_path: Path):
     by = _by_name(res)
     assert by["weights.no_archives"].status == "FAIL"
     assert by["weights.example_weights"].status == "PASS"
+
+
+def test_repo_limits_ignores_gitignored_data(tmp_path: Path):
+    import subprocess
+
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / ".gitignore").write_text("data/\n")
+    (tmp_path / "README.md").write_text("hi\n")
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "arm.mjb").write_bytes(b"0" * 1024)
+    res = audit.audit_repo_limits(tmp_path)
+    by = _by_name(res)
+    assert by["repo.forbidden_files"].status == "PASS"
+    assert by["repo.file_count"].detail.startswith("2 /")

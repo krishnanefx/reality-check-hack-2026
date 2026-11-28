@@ -100,13 +100,35 @@ def _entry_kind(value: object) -> str:
     raise ValueError("entry_point must be 'package.module:Attr', a dotted module path, or a relative .py path")
 
 
-def audit_repo_limits(repo: Path) -> list[CheckResult]:
-    results: list[CheckResult] = []
+def _iter_repo_files(repo: Path) -> list[Path]:
+    """List files that belong to the submission: tracked + non-ignored untracked in git repos, else walk."""
+    if (repo / ".git").exists():
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            capture_output=True,
+        )
+        if proc.returncode == 0:
+            out: list[Path] = []
+            for raw in proc.stdout.split(b"\0"):
+                if not raw:
+                    continue
+                p = repo / raw.decode("utf-8", errors="surrogateescape")
+                if p.is_file() and not p.is_symlink():
+                    out.append(p)
+            return out
     files: list[Path] = []
     for root, dirs, filenames in os.walk(repo):
         dirs[:] = [d for d in dirs if d not in (".git", ".venv", "__pycache__")]
         for fn in filenames:
-            files.append(Path(root) / fn)
+            p = Path(root) / fn
+            if p.is_file() and not p.is_symlink():
+                files.append(p)
+    return files
+
+
+def audit_repo_limits(repo: Path) -> list[CheckResult]:
+    results: list[CheckResult] = []
+    files = _iter_repo_files(repo)
 
     total_bytes = sum(p.stat().st_size for p in files)
     largest = max(files, key=lambda p: p.stat().st_size) if files else None
