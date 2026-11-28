@@ -811,7 +811,7 @@ class Expert:
                     centre = centre + retry_offset
                 floor = max(floor - 0.001, 0.0005)
                 p = self.grasp_tcp(centre, R, width, depth, floor=floor)
-            if refine is not None:  # look again from just above with the wrist camera
+            if refine is not None and not getattr(self.env, "skip_hover_refinement", False):
                 yield from self._hold(3)
                 yield SYNC
                 p0, R0 = self.pose(name)
@@ -938,7 +938,7 @@ class Expert:
         else:
             yield from self._transit(hover, R_t)
         refine = getattr(self.env, "refine_fixture", None)
-        if refine is not None and on_fixture:  # look at the seat from just above, correct the target
+        if refine is not None and on_fixture and not getattr(self.env, "skip_hover_refinement", False):
             yield from self._hold(3)
             yield SYNC
             res = refine()

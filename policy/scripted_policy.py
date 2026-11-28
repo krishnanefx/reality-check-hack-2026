@@ -140,6 +140,7 @@ class RCScriptedPolicy(Policy):
         w = self.world
         proprio = obs["proprio"]
         scene = self.estimator.estimate(self._images(obs), proprio, obs)
+        w.skip_hover_refinement = bool(getattr(self.estimator, "real_mode", False))
         w.set_fixture(*scene.fixture)
         _apply_task_size_prior(scene.parts, str(obs.get("task_id", "")))
         parts = [(p.name, p.part_id, p.position, p.rotation) for p in scene.parts]
