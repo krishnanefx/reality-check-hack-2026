@@ -35,8 +35,14 @@ POLICIES = {
                    "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "8ec1a97"},
     "krishnan": {"dirs":["policy", "expert", "rc_sdk"], "repo": "Krishnan231/reality-check-policy",
                  "rev": "7df28a1c4e9908a571ec9d0e83f2c7ed610623a1", "commit": "a43552d"},
+    "rt-base": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+                "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "7f1ee61"},
+    "rt-speed": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+                 "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "97b9456"},
 }
 PUBLIC = ["bolt_to_tray", "bolt_and_nut_to_fixture"]
+# Extra task specs as engine JSON (e.g. rt_*/hx_* hidden-style tasks), loaded with TableTask.from_json.
+JSON_TASKS = Path(os.environ.get("RC_BENCH_TASKS", Path.home() / "rc-work/harness/bench_tasks"))
 OURS = ["expert", "datagen", "rceval"]
 
 image = (
@@ -53,6 +59,8 @@ image = (
 )
 for _d in OURS:
     image = image.add_local_dir(REPO / _d, f"/opt/ours/{_d}", ignore=IGNORE)
+if JSON_TASKS.is_dir():
+    image = image.add_local_dir(JSON_TASKS, "/opt/json_tasks")
 for _name, _p in POLICIES.items():
     _root = WORKTREES / _name
     if _root.is_dir():
@@ -80,8 +88,14 @@ def _specs(tasks: list) -> dict:
     sys.path.insert(0, "/opt/ours")
     from expert.planner.variants import VARIANTS, task
 
+    from rc_engine.tasks.tabletop import TableTask
+
     names = [*PUBLIC, *VARIANTS] if tasks == ["all"] else tasks
-    specs = {t: task(t) for t in names}
+    specs = {}
+    for t in names:
+        spec_file = Path("/opt/json_tasks") / f"{t}.json"
+        specs[t] = (TableTask.from_json(json.loads(spec_file.read_text()), default_visibility="hidden")
+                    if spec_file.exists() else task(t))
     sys.path.remove("/opt/ours")
     for mod in [m for m in sys.modules if m.split(".")[0] in OURS]:
         del sys.modules[mod]
