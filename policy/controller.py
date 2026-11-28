@@ -35,6 +35,7 @@ JOINT_MARGIN = math.radians(0.5)  # the joint target never overshoots; far, low 
 SAFETY_PLANES = ((2, -0.20, 1), (1, 0.45, -1), (1, -0.60, 1), (0, -0.50, 1), (0, 0.95, -1))
 BOX_BODIES = ("shoulder_link", "upper_arm_link", "forearm_link", "wrist_1_link", "wrist_2_link", "wrist_3_link", "tool0")
 BOX_MARGIN = 0.015
+BLOCKED_LAG = 0.035  # m the measured pinch point may sit above a descending command before we call it blocked
 UNREACHED_TOL = 0.015  # m between the commanded and the reachable pinch point before a move counts as stuck
 PINCH = 0.082                # pinch point below the gripperframe site, along its z (measured from the pads)
 LEAN_DEPTHS = (0.075, 0.03, 0.06, 0.09)  # grasp depth down a leaning bolt's shank, one per attempt
@@ -207,7 +208,7 @@ class Kinematics:
             dq = J_pinv @ e
             # Secondary task in the null space: stay near the home posture (elbow up, wrist off the table).
             dq += (np.eye(NJ) - J_pinv @ J) @ (POSTURE_GAIN * (HOME_Q - q))
-            q = np.clip(q + np.clip(dq, -0.2, 0.2), self.lo, self.hi)  # the engine clips the target to its joint range
+            q = np.clip(q + np.clip(dq, -0.2, 0.2), self.safe_lo, self.safe_hi)  # joint range, and the J1/J3 safety ranges
         return q
 
 
@@ -428,12 +429,14 @@ class Expert:
                     p, Rr = self.kin.fk(q)
                     err = float(np.linalg.norm(p - self.cmd)) + 0.2 * float(np.linalg.norm(Rr - R2))
                     clear = min(float(self.kin.d.xpos[b][2]) for b in self.arm_bodies)
+                    err += 1.0 * max(0.0, -self.kin.box_margin(q))  # outside the safety box: unreachable in practice
                     # and it must still reach down to set the bolt on the table
                     q2 = self.kin.ik(q, np.array([self.cmd[0], self.cmd[1], 0.05]), R2, iters=60)
                     p2, Rr2 = self.kin.fk(q2)
                     err += float(np.linalg.norm(p2 - [self.cmd[0], self.cmd[1], 0.05])) \
                         + 0.2 * float(np.linalg.norm(Rr2 - R2))
                     clear = min(clear, min(float(self.kin.d.xpos[b][2]) for b in self.arm_bodies))
+                    err += 1.0 * max(0.0, -self.kin.box_margin(q2))
                     score = err - 0.2 * min(clear, 0.2) + 0.02 * abs(ang) + 0.04 * abs(phi)
                     if best is None or score < best[0]:
                         best = (score, R2, R1)
@@ -450,7 +453,16 @@ class Expert:
                     best = (err, R2)
         self._go(self.cmd, best[1], CLOSED, hold=5, rot_rate=self.params.held_rotation_per_step)
         low = self.lowest_below_pinch(name)
-        self._go(np.array([self.cmd[0], self.cmd[1], low + 0.012]), best[1], CLOSED, hold=3)
+        for _ in range(4):  # the tilted hand (finger housing, wrist camera) can land on the fixture or table
+            self._go(np.array([self.cmd[0], self.cmd[1], low + 0.012]), best[1], CLOSED, hold=3, guard=True)
+            if not self.blocked:
+                break
+            # blocked above the set-down height: lift, slide away from the nearest seat, and come down again
+            self._go(self.cmd + [0.0, 0.0, 0.06], best[1], CLOSED)
+            seats = np.array([s.xy for s in self.sc.seats.values()])
+            away = self.cmd[:2] - seats[np.argmin(np.linalg.norm(seats - self.cmd[:2], axis=1))]
+            away = away / max(float(np.linalg.norm(away)), 1e-6)
+            self._go(self.cmd + [0.05 * away[0], 0.05 * away[1], 0.0], best[1], CLOSED)
         self._go(self.cmd, best[1], OPEN, hold=15)
         # The set-down part can lean on one open pad and ride up with it: slide the hand sideways off that pad first
         off = float((self.sc.part_pose(name)[0] - self.kin.fk(self.w.q)[0]) @ self.R[:, 1])
@@ -502,9 +514,13 @@ class Expert:
 
     # ---------------------------------------------------------------- motion
     def move(self, target: np.ndarray, R_goal: np.ndarray, grip: float, hold: int = 0,
-             rot_rate: float = 0.08) -> bool:
-        """Drive the pinch point to `target` and the gripper to `R_goal`; False when the episode ended."""
+             rot_rate: float = 0.08, guard: bool = False) -> bool:
+        """Drive the pinch point to `target` and the gripper to `R_goal`; False when the episode ended.
+        `guard`: for a descent that may touch something: stop as soon as the measured pinch point lags the
+        command by more than BLOCKED_LAG (the arm is held up by contact), set `self.blocked` and return, before
+        the joint target winds up far below the arm."""
         w = self.w
+        self.blocked = False
         n_iter = 0
         best_resid, since_progress = float("inf"), 0
         vmax = self.params.translation_per_step
@@ -521,6 +537,10 @@ class Expert:
             if not w.step(dq, grip):
                 return False
             n_iter += 1
+            if guard and float(self.kin.fk(w.q)[0][2] - self.cmd[2]) > BLOCKED_LAG:
+                self.blocked = True
+                self.cmd = self.kin.fk(w.target)[0]
+                return True
             # Progress = remaining commanded travel + remaining rotation + joint residual. It falls while a
             # (speed-limited) move is under way and plateaus only when the arm cannot follow.
             resid = dist + float(rest) + float(np.abs(q_des - w.target).max())
