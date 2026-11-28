@@ -138,7 +138,7 @@ _NEG_TAIL = re.compile(
     r"but not|except|instead of|rather than|not (?:in|into|inside|onto|on|over|above|across|to|through|the|a|an|any))\b"
     r"[^.;]*?(?:\b(?:alone|out(?! of)|aside|empty|untouched|in place|on the (?:table|bench)|"
     r"where (?:it|they) (?:is|are|lies|lie|sits|sit))\b|(?=,\s*(?:and|then)\b)|(?=[.;])|$)")
-_NEG_CLAUSE = re.compile(r"[^.;]*\b(?:stays? put|stays? where|untouched|left alone|remains? (?:where|in place))\b[^.;]*")
+_NEG_CLAUSE = re.compile(r"(?:^|(?<=[.;])|(?<=, and)|(?<=, then))(?:(?!, (?:and|then)\b)[^.;])*\b(?:stays? put|stays? where|untouched|left alone|remains? (?:where|in place))\b[^.;]*")
 _NEG_SUBJ = r"(?:the|any|every|each|both|all(?: the)?) (?:(?!(?:and|the|then|in|into|tray)\b)[\w-]+ ){0,3}?(?:bolt|nut|washer|part)s?"
 _NEG_STAY = re.compile(r"\b(?:" + _NEG_SUBJ + r"(?:,? and " + _NEG_SUBJ + r")+ (?:stay|remain)|" + _NEG_SUBJ + r" (?:stays?|remains?)) "
                        r"(?:on the (?:table|bench)|behind)\b")
