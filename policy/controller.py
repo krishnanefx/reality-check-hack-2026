@@ -121,8 +121,14 @@ class Expert:
     LIFT_Z = 0.22
     MAX_ATTEMPTS = 5
 
-    def __init__(self, world) -> None:
+    def __init__(self, world, freeze_inhand: bool = False) -> None:
+        """`freeze_inhand`: after a grasp, the held part's pose is taken from the hand (its pose in the fingers
+        at the moment they closed) instead of the live scene, and a grasp counts as held from the measured
+        gripper opening. That is all a camera policy can know while the part is in the fingers."""
         self.w = world
+        self.freeze = freeze_inhand
+        self.held: str | None = None
+        self._rel = None
         self.kin = Kinematics(world.model, world.tip)
         self.arm_bodies = [world.model.body(n).id for n in ARM_BODIES]
         self.verbose = False
@@ -131,7 +137,30 @@ class Expert:
 
     @property
     def sc(self) -> SceneState:
-        return self.w.scene
+        scene = self.w.scene
+        if not (self.freeze and self.held and self._rel is not None):
+            return scene
+        pinch, R = self.kin.fk(self.w.q)
+        old = scene.parts[self.held]
+        parts = dict(scene.parts)
+        parts[self.held] = type(old)(old.name, old.spec, pinch + R @ self._rel[0], R @ self._rel[1])
+        return SceneState(parts, scene.seats, scene.goals, scene.step, scene.extra)
+
+    def grab(self, name: str) -> None:
+        """The fingers have just closed on `name`: remember where it sits in the hand."""
+        self.held = name
+        if self.freeze:
+            scene = self.w.scene
+            pos, Rp = scene.parts[name].pos, scene.parts[name].R
+            pinch, R = self.kin.fk(self.w.q)
+            self._rel = (R.T @ (pos - pinch), R.T @ Rp)
+
+    def lifted(self, name: str, z0: float, inside: bool = False) -> bool:
+        """Did the grasp pick `name` up? Live height normally; in freeze mode the gripper opening (a gripper
+        that closed on nothing reads fully closed, or, for the inside grip, fully open)."""
+        if self.freeze:
+            return self.w.gripper < 0.9 if inside else self.w.gripper > 0.08
+        return self.sc.part_pose(name)[0][2] > z0 + 0.04
 
     # ---------------------------------------------------------------- one episode
     def run(self, verbose: bool = False) -> list[str]:
@@ -199,6 +228,7 @@ class Expert:
     def relay(self, name: str, ref_yaw: float, attempt: int) -> bool:
         """Pick the part up as it stands, turn it a quarter (or most of one) in the air, and set it down lying
         flat beside where it was."""
+        self.free_g = OPEN
         part = self.sc.spec(name)
         pos, Rp = self.sc.part_pose(name)
         if part.shape == "nut":
@@ -223,9 +253,10 @@ class Expert:
         self._go(g - approach * 0.10, R_g, OPEN)
         self._go(g, R_g, OPEN, hold=3)
         self._go(g, R_g, CLOSED, hold=15)
+        self.grab(name)
         z0 = pos[2]
         self._go(np.array([g[0], g[1], 0.16]), R_g, CLOSED)
-        if self.sc.part_pose(name)[0][2] < z0 + 0.04:
+        if not self.lifted(name, z0):
             self._go(self.cmd, self.R, OPEN, hold=5)
             return True  # missed; the caller plans again
         best = None
@@ -233,7 +264,7 @@ class Expert:
             # bolt that will be laid down), then turn it about the finger axis until the shank is horizontal
             a = self.sc.bolt_points(name)["axis"]
             Rz_list = [axis_rot(np.array([0.0, 0.0, 1.0]), phi) for phi in np.radians(np.arange(-180, 180, 20))]
-            for Rz in Rz_list:
+            for phi, Rz in zip(np.radians(np.arange(-180, 180, 20)), Rz_list):
                 R1, a1 = Rz @ R_g, Rz @ a
                 u = R1[:, 1]
                 for ang in (math.radians(d) for d in range(-120, 121, 10)):
@@ -244,7 +275,13 @@ class Expert:
                     p, Rr = self.kin.fk(q)
                     err = float(np.linalg.norm(p - self.cmd)) + 0.2 * float(np.linalg.norm(Rr - R2))
                     clear = min(float(self.kin.d.xpos[b][2]) for b in self.arm_bodies)
-                    score = err - 0.2 * min(clear, 0.2) + 0.02 * abs(ang)
+                    # and it must still reach down to set the bolt on the table
+                    q2 = self.kin.ik(q, np.array([self.cmd[0], self.cmd[1], 0.05]), R2, iters=60)
+                    p2, Rr2 = self.kin.fk(q2)
+                    err += float(np.linalg.norm(p2 - [self.cmd[0], self.cmd[1], 0.05])) \
+                        + 0.2 * float(np.linalg.norm(Rr2 - R2))
+                    clear = min(clear, min(float(self.kin.d.xpos[b][2]) for b in self.arm_bodies))
+                    score = err - 0.2 * min(clear, 0.2) + 0.02 * abs(ang) + 0.04 * abs(phi)
                     if best is None or score < best[0]:
                         best = (score, R2, R1)
             if best is not None and best[1] is not None:
@@ -282,6 +319,8 @@ class Expert:
              rot_rate: float = 0.08) -> bool:
         """Drive the pinch point to `target` and the gripper to `R_goal`; False when the episode ended."""
         w = self.w
+        if self.held and grip == self.free_g:
+            self.held = None  # fingers open (or, for the inside grip, close): the part is free
         while True:
             delta = target - self.cmd
             dist = float(np.linalg.norm(delta))
@@ -327,8 +366,9 @@ class Expert:
             self._go(g_pos - approach * 0.10, R_g, self.free_g)
             self._go(g_pos, R_g, self.free_g, hold=3)
             self._go(g_pos, R_g, hold_g, hold=15)
+            self.grab(name)
             self._go(np.array([g_pos[0], g_pos[1], self.LIFT_Z]), R_g, hold_g)
-            if self.sc.part_pose(name)[0][2] > z0 + 0.04:
+            if self.lifted(name, z0, inside=kind == "inside"):
                 break
             self._go(self.cmd, self.R, self.free_g, hold=5)  # missed: let go and re-plan from what we see now
         else:

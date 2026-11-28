@@ -170,13 +170,14 @@ class SimWorld:
 class Expert:
     """Runs the controller on one seed at a time and summarises the result."""
 
-    def __init__(self, env: TabletopEnv, noise: Noise | None = None) -> None:
+    def __init__(self, env: TabletopEnv, noise: Noise | None = None, freeze: bool = False) -> None:
         self.env = env
+        self.freeze = freeze
         self.world = SimWorld(env, noise)
 
     def run(self, seed: int, max_steps: int = 1200, verbose: bool = False, recorder=None) -> dict:
         self.world.reset(seed, max_steps, recorder)
-        kinds = controller.Expert(self.world).run(verbose=verbose)
+        kinds = controller.Expert(self.world, self.freeze).run(verbose=verbose)
         r, env = self.world.last, self.env
         return {"seed": seed, "start": "+".join(kinds), "steps": self.world.steps, "success": bool(r.success),
                 "score": round(float(r.score), 2), "quality": round(float(r.quality), 2),
@@ -188,12 +189,12 @@ _EX: dict = {}
 
 
 def _work(job: tuple) -> dict:
-    task, profile, seed, render, nz = job
+    task, profile, seed, render, nz, freeze = job
     key = (task, profile)
     if key not in _EX:
         env = make_env(task, profile)
         env.render = render
-        _EX[key] = Expert(env, Noise(*nz))
+        _EX[key] = Expert(env, Noise(*nz), freeze)
     t = time.time()
     try:
         r = _EX[key].run(seed)
@@ -217,12 +218,14 @@ def main() -> None:
     ap.add_argument("--noise-part-deg", type=float, default=0.0, help="per-part yaw error (bias)")
     ap.add_argument("--noise-fixture-mm", type=float, default=0.0, help="fixture position error")
     ap.add_argument("--noise-fixture-deg", type=float, default=0.0, help="fixture yaw error")
+    ap.add_argument("--freeze-inhand", action="store_true",
+                    help="after a grasp, take the held part's pose from the hand, not the live scene (camera-policy mode)")
     ap.add_argument("--quiet", action="store_true", help="only the summary lines")
     args = ap.parse_args()
     tasks = all_tasks() if args.task == "all" else args.task.split(",")
     profiles = args.profile.split(",")
     nz = (args.noise_part_mm, args.noise_part_deg, args.noise_fixture_mm, args.noise_fixture_deg)
-    jobs = [(t, pr, sd, args.render, nz) for t in tasks for pr in profiles for sd in parse_seeds(args.seeds)]
+    jobs = [(t, pr, sd, args.render, nz, args.freeze_inhand) for t in tasks for pr in profiles for sd in parse_seeds(args.seeds)]
     rows = []
     if args.procs > 1 and not args.verbose:
         import multiprocessing as mp
@@ -236,7 +239,7 @@ def main() -> None:
             if args.verbose:
                 env = make_env(j[0], j[1])
                 env.render = args.render
-                r = Expert(env, Noise(*nz)).run(j[2], verbose=True)
+                r = Expert(env, Noise(*nz), args.freeze_inhand).run(j[2], verbose=True)
                 r.update(task=j[0], profile=j[1])
             else:
                 r = _work(j)
