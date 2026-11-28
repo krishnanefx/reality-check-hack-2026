@@ -54,6 +54,7 @@ STEP_LIMIT = float(os.environ.get("RC_STEP_LIMIT", "0.045"))  # what we plan for
 DOWN = np.array([0.0, 0.0, -1.0])
 UP = np.array([0.0, 0.0, 1.0])
 QUICK_GRASP_PARTS = ("bolt_m24x70", "bolt_m30x100", "nut_m24", "nut_m30", "nut_m36")
+EARLY_CLOSE_NUTS = ("nut_m24", "nut_m30", "nut_m36")
 TRANSIT_Z = 0.30  # TCP height for moves across the cell (fixture top is 0.115)
 TABLE_CLEAR = 0.003
 # Tray-goal speed-ups (all default off; RC_TRAY_FAST=1 turns on the validated set, each RC_TRAY_* knob overrides).
@@ -563,9 +564,21 @@ class Expert:
             qs.append(q)
         return qs
 
-    def _stream(self, qs, flange_speed: float = FLANGE_SPEED) -> Iterator[JointDelta]:
+    def _stream(self, qs, flange_speed: float = FLANGE_SPEED, *,
+                close_steps: int = 0) -> Iterator[JointDelta]:
         """Command a joint path, splitting steps so no joint moves more than STEP_LIMIT and the flange
         no faster than FLANGE_SPEED per 50 ms step (the arm protective-stops over 0.6 m/s)."""
+        targets = self._stream_targets(qs, flange_speed)
+        if close_steps:
+            targets = list(targets)
+            for q in targets[:-close_steps]:
+                yield self._cmd(q)
+            self.grip = 0.0
+            targets = targets[-close_steps:]
+        for q in targets:
+            yield self._cmd(q)
+
+    def _stream_targets(self, qs, flange_speed: float) -> Iterator[np.ndarray]:
         prev = self.q
         f_prev = self.ik.flange(prev)
         for q in qs:
@@ -574,7 +587,7 @@ class Expert:
             dist = float(np.linalg.norm(f - f_prev))
             sub = max(1, int(math.ceil(jump / STEP_LIMIT)), int(math.ceil(dist / (flange_speed * DT))))
             for k in range(1, sub + 1):
-                yield self._cmd(prev + (q - prev) * k / sub)
+                yield prev + (q - prev) * k / sub
             prev, f_prev = q, f
 
     def _retime_carries(self) -> bool:
@@ -915,7 +928,8 @@ class Expert:
               depth: float = 0.016, approach: float = 0.07, floor: float = TABLE_CLEAR,
               carry: float = 1.0, lift: float = 0.10, close_gap: float | None = None,
               ramp: int = 0, attempts: int = 1, retry_offset: np.ndarray | None = None,
-              quick: bool | None = None, allow_flip: bool = True) -> Iterator[JointDelta]:
+              quick: bool | None = None, allow_flip: bool = True, *,
+              early_close: bool = False) -> Iterator[JointDelta]:
         gap = min(0.125, width + 0.035)
         if not self._grasp_reachable(R, centre, width, depth, floor, approach):
             # Near the edge of reach a straight-down grasp puts the wrist past the safety box: lean the
@@ -982,7 +996,14 @@ class Expert:
             # The grasp itself stays slow in every mode: small parts (the 9 g M16 bolt) are knocked or
             # dropped by a faster descent, a shorter close or a quicker lift.
             down = float(_tray_knob("RC_TRAY_GRASP_SPEED", "0.20")) if tray_quick else (0.20 if quick else 0.12)
-            yield from self._move(p, R, speed=down, fine=True)
+            hold_steps = 0 if ramp else int(os.environ.get("RC_CLOSE_QUICK", "9") if quick
+                                             else os.environ.get("RC_CLOSE_STEPS", "14"))
+            close_steps = 2 if early_close and quick and close_gap is None and hold_steps >= 2 else 0
+            if close_steps:
+                qs = self._plan_move(self.q, p, R, speed=down, fine=True)
+                yield from self._stream(qs, close_steps=close_steps)
+            else:
+                yield from self._move(p, R, speed=down, fine=True)
             yield from self._settle(max_steps=int(_tray_knob("RC_TRAY_PICK_SETTLE", "25")) if tray_quick else 25)
             z0 = self.pose(name)[0][2]
             target = 0.0 if close_gap is None else cmd_for_gap(close_gap)
@@ -992,8 +1013,7 @@ class Expert:
                     yield from self._set_grip(c0 + (target - c0) * i / ramp, steps=1)
                 yield from self._set_grip(target, steps=8)
             else:
-                yield from self._set_grip(target, steps=int(os.environ.get("RC_CLOSE_QUICK", "9")) if quick
-                                          else int(os.environ.get("RC_CLOSE_STEPS", "14")))
+                yield from self._set_grip(target, steps=hold_steps - close_steps)
             yield SYNC
             if attempt + 1 < attempts and opening is not None and opening() < 0.15:
                 continue
@@ -1553,7 +1573,8 @@ class Expert:
         part = self.part(name)
         pos, rot = self.pose(name)
         R, centre_depth = self._nut_pocket_grasp(part, seat, pos, rot)
-        yield from self._pick(name, R, pos, part.across_flats, depth=centre_depth)
+        yield from self._pick(name, R, pos, part.across_flats, depth=centre_depth,
+                              early_close=part.part_id in EARLY_CLOSE_NUTS)
         _, Rp = self.pose(name)
         # Seated: flats on the pocket's (60° symmetry), centred, bottom just above the floor.
         _, q_seat = self.env.seated_pose(_Goal(name, seat.seat_id))
