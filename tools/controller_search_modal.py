@@ -21,7 +21,7 @@ for directory in ("policy", "expert", "tools", "tasks"):
     image = image.add_local_dir(REPO / directory, f"/root/{directory}", ignore=["**/__pycache__/**", "**/*.pyc"])
 
 
-@app.function(image=image, cpu=1.0, memory=4096, max_containers=100, timeout=300, include_source=False)
+@app.function(image=image, cpu=1.0, memory=4096, max_containers=60, timeout=300, include_source=False)
 def remote_episode(task: str, seed: int, candidate: str, overrides: dict, profile: str, noise_scale: float) -> dict:
     return evaluate_episode(task, seed, candidate, overrides, profile, noise_scale)
 
