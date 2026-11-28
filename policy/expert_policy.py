@@ -3,8 +3,8 @@
 The controller is a blocking loop ("move here, then check, then move there"). It runs in its own thread
 per episode, against `_PolicyWorld`: each `world.step()` hands one action to the waiting /act call and then
 blocks until the next observation arrives. So the planning code needs no changes to run as a policy.
-Each request queues wall-time and budget telemetry without waiting on the log sink. A timed-out or
-failed controller is retired for that repetition; the policy holds its joint and gripper targets.
+Each request queues wall-time and budget telemetry without waiting on the log sink. A slow camera
+action holds its targets until the controller produces a result or exhausts the episode budget.
 
 Where the scene comes from (`SceneSource`):
   - oracle (local practice only): RC_ORACLE_URL=http://127.0.0.1:8091 reads the true scene from
@@ -39,6 +39,7 @@ from .scene import SceneState
 # Leave room in the judge's 60 s cumulative /act budget for work outside Policy.act.
 ACT_BUDGET_S = 55.0
 ACTION_TIMEOUT_S = 1.0
+CAMERA_ACTION_WAIT_S = 0.9
 WORKER_EXIT_GRACE_S = 0.01
 ACT_LOG_QUEUE_SIZE = 128
 _STOP = object()
@@ -225,7 +226,7 @@ class _ControllerWorker:
         self.log = log
         self.stopped = threading.Event()
         self.failure = "controller_stopped"
-        self.first = True
+        self.action_pending = True
         self.thread = threading.Thread(target=self._run, args=(model, tip, source, (obs, deadline)),
                                        daemon=True, name=f"expert-{obs['episode_id']}")
         self.thread.start()
@@ -245,10 +246,12 @@ class _ControllerWorker:
             self.act_q.put(None)
 
     def next_action(self, obs: dict, deadline: float) -> tuple[np.ndarray, float] | None:
-        if not self.first:
+        if not self.action_pending:
             self.obs_q.put((obs, deadline))
-        self.first = False
-        return self.act_q.get(timeout=max(0.0, deadline - time.monotonic()))
+            self.action_pending = True
+        result = self.act_q.get(timeout=max(0.0, deadline - time.monotonic()))
+        self.action_pending = False
+        return result
 
     def stop(self) -> None:
         if not self.stopped.is_set():
@@ -302,8 +305,12 @@ class ExpertPolicy(Policy):
         ep.last_step = step
 
         remaining = ACT_BUDGET_S - ep.spent_s
-        deadline = start + min(remaining, ACTION_TIMEOUT_S)
-        expired = "act_budget" if remaining <= ACTION_TIMEOUT_S else "step_timeout"
+        detector = getattr(self, "detector", None)
+        camera_mode = self.source is None and detector is not None
+        action_wait = min(ACTION_TIMEOUT_S, CAMERA_ACTION_WAIT_S) if camera_mode else ACTION_TIMEOUT_S
+        budget_deadline = start + remaining
+        deadline = min(budget_deadline, start + action_wait)
+        expired = "act_budget" if remaining <= action_wait else "step_timeout"
         reason = expired
         if time.monotonic() < deadline:
             worker = self.worker
@@ -315,20 +322,25 @@ class ExpertPolicy(Policy):
             try:
                 if worker is None:
                     source = self.source
-                    if source is None and getattr(self, "detector", None) is not None:
-                        source = CameraObservationSource(self.model, self.tip, self.detector)
+                    if camera_mode:
+                        source = CameraObservationSource(self.model, self.tip, detector)
                     worker = self.worker = _ControllerWorker(self.model, self.tip, source, obs, deadline, self.log)
                 result = worker.next_action(obs, deadline)
-                if time.monotonic() < deadline:
+                if time.monotonic() < (budget_deadline if camera_mode else deadline):
                     if result is not None:
                         dq, ep.grip = result
                         return {"type": "joint_delta", "values": dq.tolist(), "gripper": ep.grip}, "ok"
                     reason = worker.failure
+                elif camera_mode:
+                    reason = "act_budget"
             except queue.Empty:
-                pass
+                if camera_mode and time.monotonic() >= budget_deadline:
+                    reason = "act_budget"
             except Exception as exc:
                 self.log.emit(exc)
                 reason = "controller_error"
+        if camera_mode and reason == "step_timeout":
+            return ep.hold(obs), reason
         ep.stopped = reason
         if self.worker is not None:
             self.worker.stop()

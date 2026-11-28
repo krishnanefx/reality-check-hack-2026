@@ -5,6 +5,7 @@ import json
 import queue
 import sys
 import threading
+import time
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -151,6 +152,61 @@ def test_manifest_drives_controller_from_detector_output_without_oracle(tmp_path
 def _camera_world(model, source, logs):
     return _PolicyWorld(model, model.site("gripperframe").id, source, (sample_observation(), float("inf")),
                         queue.Queue(), queue.Queue(), threading.Event(), SimpleNamespace(emit=logs.append))
+
+
+def test_slow_opening_fit_resumes_same_camera_episode(tmp_path, monkeypatch):
+    _arm_weights(tmp_path)
+    monkeypatch.setenv("RC_WEIGHTS_DIR", str(tmp_path))
+    monkeypatch.delenv("RC_ORACLE_URL", raising=False)
+    monkeypatch.setattr(expert_policy, "load_image_detector", lambda _: object())
+    entered, release, finished = threading.Event(), threading.Event(), threading.Event()
+    observations, fit_times = [], []
+
+    def observe(_source, obs):
+        observations.append(obs["step"])
+        if obs["step"] == 0:
+            start = time.monotonic()
+            entered.set()
+            assert release.wait(5)
+            fit_times.append(time.monotonic() - start)
+        return SceneState({}, {}, [], obs["step"])
+
+    class Expert:
+        def __init__(self, world):
+            self.world = world
+
+        def run(self):
+            assert self.world.scene.step == 0
+            self.world.step(np.full(6, .01), self.world.grip_command)
+            assert self.world.scene.step == 3
+            finished.set()
+            self.world.step(np.full(6, .02), self.world.grip_command)
+
+    monkeypatch.setattr(CameraObservationSource, "__call__", observe)
+    monkeypatch.setattr(expert_policy.controller, "Expert", Expert)
+    policy = _manifest_policy()
+    policy.load()
+    obs = sample_observation()
+    obs["proprio"]["gripper"] = expert_policy.controller.OPEN
+    hold = {"type": "joint_delta", "values": [0.] * 6, "gripper": obs["proprio"]["gripper"]}
+
+    try:
+        assert policy.act(obs) == hold
+        assert entered.is_set()
+        assert policy.act(obs) == hold
+        assert policy.act({**obs, "step": 1}) == hold
+        assert policy.episodes[obs["episode_id"]].stopped is None
+        release.set()
+        assert policy.act({**obs, "step": 2})["values"] == [.01] * 6
+        assert policy.act({**obs, "step": 3})["values"] == [.02] * 6
+        assert finished.is_set()
+        assert fit_times[0] > expert_policy.ACTION_TIMEOUT_S
+        assert observations == [0, 3]
+    finally:
+        release.set()
+        if policy.worker is not None:
+            policy.worker.stop()
+            policy.worker.thread.join(timeout=2)
 
 
 def test_camera_error_caches_last_good_scene_only_for_failed_step(tmp_path):
