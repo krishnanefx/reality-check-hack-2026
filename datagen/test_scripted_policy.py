@@ -152,6 +152,27 @@ def test_wrist_survey_adds_a_distinct_nearby_bolt():
                          ("wrist3_bolt_m24x70", "tray"), ("washer", "tray")]
 
 
+def test_real_mode_actions_match_the_non_survey_path():
+    import json
+
+    initial = [_survey_part("short", "bolt_m16x50", (0.65, -0.43))]
+    real, obs, seen, picked = _survey_policy(initial, [])
+    baseline, _, _, baseline_picked = _survey_policy(initial, [])
+    del baseline.estimator.observe_wrist
+    estimate = real.estimator.estimate
+
+    def estimate_real(*args):
+        real.estimator.real_mode = True
+        return estimate(*args)
+
+    real.estimator.estimate = estimate_real
+    for step in (0, 16):
+        obs = {**obs, "step": step, "images": {"wrist": [[step]]}}
+        assert json.dumps(real.act(obs)).encode() == json.dumps(baseline.act(obs)).encode()
+    assert seen == []
+    assert picked == baseline_picked
+
+
 PROFILE = {"profile": "public"}
 
 

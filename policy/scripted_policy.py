@@ -168,7 +168,8 @@ class RCScriptedPolicy(Policy):
         parts = self._plan_scene(obs)
         self.expert.reset()
         self._survey = None
-        if ("wrist" in (obs.get("images") or {}) and callable(getattr(self.estimator, "observe_wrist", None))
+        if (not getattr(self.estimator, "real_mode", False)
+                and "wrist" in (obs.get("images") or {}) and callable(getattr(self.estimator, "observe_wrist", None))
                 and self._needs_survey(obs.get("instruction", ""), parts)):
             self._survey = self._survey_parts(parts)
         self._done = False
