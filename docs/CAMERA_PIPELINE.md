@@ -36,12 +36,18 @@ are sampled separately. Geometry in this check uses keypoints, not the optional 
 
 ## Public practice results
 
-Engine-confirmed finishes, seeds 0–3, with a 1,200-step limit:
+Engine-confirmed finishes, seeds 0–3, with a 1,200-step limit. Each cell compares the
+original camera pipeline to the pipeline rebased onto controller-skills:
 
 | Task | Clean | Mild | Medium | Severe |
 | --- | ---: | ---: | ---: | ---: |
-| `bolt_to_tray` | 4/4 (100%) | 3/4 (75%) | 4/4 (100%) | 2/4 (50%) |
-| `bolt_and_nut_to_fixture` | 1/4 (25%) | 0/4 (0%) | 1/4 (25%) | 0/4 (0%) |
+| `bolt_to_tray` | 4/4 → 3/4 | 3/4 → 3/4 | 4/4 → 4/4 | 2/4 → 4/4 |
+| `bolt_and_nut_to_fixture` | 1/4 → 2/4 | 0/4 → 1/4 | 1/4 → 1/4 | 0/4 → 1/4 |
+
+Tray seed 0 still fails at clean and mild: the rebased controller lifts the leaning bolt but
+does not leave it fully inside the tray. Fixture seed 1 fails after a nut relay; in the clean
+trace the released nut is lifted by an open pad, moves away from the arm, and is not
+reacquired. Seed 2 seats the bolt but not the nut at every level. Seed 3 only finishes clean.
 
 ## Detector boundary
 
@@ -50,8 +56,8 @@ Implement `policy.camera_scene.Detector.detect(frame)` to return camera-keyed
 wrist view; goal images have no joint reading, so their geometry uses the side cameras calibrated
 from the start observation. The parser sees only the reconstructed parts/seats, goal picture
 estimates, and the instruction. The controller receives its existing `SceneState` interface.
-Observation updates keep the start-of-episode identities and fixture estimate, and the hand pose
-is an association prior, not a synthetic measurement of a grasped part.
+Observation updates track part identities, refresh an initially incomplete plan or fixture fit,
+and use the hand pose as an association prior, not a synthetic measurement of a grasped part.
 
 ## Submission entry point
 
