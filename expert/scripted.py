@@ -11,6 +11,7 @@ Run from the kit's engine folder so `rc_engine` imports:
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
 from pathlib import Path
@@ -22,12 +23,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from rc_engine import cell  # noqa: E402
 from rc_engine.embodiment import GRIPPERFRAME, robot_spec  # noqa: E402
 from rc_engine.schema import JointDelta  # noqa: E402
-from rc_engine.tasks.tabletop import TabletopEnv  # noqa: E402
+from rc_engine.tasks.tabletop import TableTask, TabletopEnv  # noqa: E402
+from rc_engine.tasks.variation import load_eval_profile  # noqa: E402
 
 from policy import controller  # noqa: E402
 from policy.scene import SceneState, scene_from_env  # noqa: E402
 
+REPO = Path(__file__).resolve().parents[1]
+PACK_DIR = REPO / "tasks"
+PUBLIC_TASKS = ("bolt_to_tray", "bolt_and_nut_to_fixture")
 _ARM = None
+
+
+def make_env(task: str, profile: str = "public") -> TabletopEnv:
+    """A public task by name, or one of our guesses (tasks/<name>.json). `profile` is "public" or "eval"."""
+    if profile == "eval":
+        load_eval_profile(PACK_DIR)
+    if task in PUBLIC_TASKS:
+        env = TabletopEnv(task)
+    else:
+        env = TabletopEnv(TableTask.from_pack(json.loads((PACK_DIR / f"{task}.json").read_text()), PACK_DIR))
+    env.profile_name = profile
+    return env
 
 
 def arm_model():
@@ -57,7 +74,8 @@ class SimWorld:
         self.tip = self.model.site(GRIPPERFRAME).id
 
     def reset(self, seed: int, max_steps: int, recorder=None) -> None:
-        self.obs = self.env.reset(seed)
+        prof = getattr(self.env, "profile_name", "public")
+        self.obs = self.env.reset(seed, {"profile": prof} if prof != "public" else None)
         self.last = None
         self.steps, self.max_steps, self.recorder = 0, max_steps, recorder
         self._scene: SceneState | None = None
@@ -107,26 +125,69 @@ class Expert:
                 "placed": "".join("Y" if env._goal_ok(g) else "n" for g in env.task.goals)}
 
 
+def _work(job: tuple) -> dict:
+    task, profile, seed, render = job
+    global _ENVS
+    try:
+        _ENVS
+    except NameError:
+        _ENVS = {}
+    key = (task, profile)
+    if key not in _ENVS:
+        env = make_env(task, profile)
+        env.render = render
+        _ENVS[key] = Expert(env)
+    t = time.time()
+    try:
+        r = _ENVS[key].run(seed)
+    except Exception as e:  # keep the sweep going; count as a failure
+        r = {"seed": seed, "success": False, "score": 0.0, "placed": "", "error": repr(e)[:200]}
+        _ENVS.pop(key, None)
+    r.update(task=task, profile=profile, wall_s=round(time.time() - t, 1))
+    return r
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--task", default="bolt_to_tray")
+    ap.add_argument("--task", default="bolt_to_tray", help="comma list; a public task or tasks/<name>.json, or 'all'")
+    ap.add_argument("--profile", default="public", help="comma list of public,eval")
     ap.add_argument("--seeds", default="0-7")
+    ap.add_argument("--procs", type=int, default=1)
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--render", action="store_true", help="render camera images (slower)")
+    ap.add_argument("--out", default="", help="write every episode row here as JSON lines")
     args = ap.parse_args()
-    env = TabletopEnv(args.task)
-    env.render = args.render
-    ex = Expert(env)
-    rows = []
-    for seed in parse_seeds(args.seeds):
-        t = time.time()
-        r = ex.run(seed, verbose=args.verbose)
-        r["wall_s"] = round(time.time() - t, 1)
-        rows.append(r)
-        print(r, flush=True)
-    ok = sum(r["success"] for r in rows)
-    print(f"SUMMARY {args.task}: {ok}/{len(rows)} success, mean score "
-          f"{np.mean([r['score'] for r in rows]):.2f}", flush=True)
+    tasks = list(PUBLIC_TASKS) + sorted(p.stem for p in PACK_DIR.glob("x_*.json")) if args.task == "all" \
+        else args.task.split(",")
+    jobs = [(t, pr, sd, args.render) for t in tasks for pr in args.profile.split(",") for sd in parse_seeds(args.seeds)]
+    if args.procs > 1 and not args.verbose:
+        import multiprocessing as mp
+        with mp.get_context("spawn").Pool(args.procs) as pool:
+            it = pool.imap_unordered(_work, jobs, chunksize=1)
+            rows = list(it)
+    else:
+        rows = []
+        for j in jobs:
+            if args.verbose:
+                env = make_env(j[0], j[1])
+                env.render = args.render
+                r = Expert(env).run(j[2], verbose=True)
+                r.update(task=j[0], profile=j[1])
+            else:
+                r = _work(j)
+            print(r, flush=True)
+            rows.append(r)
+    if args.out:
+        with open(args.out, "w") as f:
+            for r in sorted(rows, key=lambda r: (r["task"], r["profile"], r["seed"])):
+                f.write(json.dumps(r) + "\n")
+    for t in tasks:
+        for pr in args.profile.split(","):
+            rs = [r for r in rows if r["task"] == t and r["profile"] == pr]
+            if rs:
+                fails = sorted(r["seed"] for r in rs if not r["success"])
+                print(f"SUMMARY {t} [{pr}]: {sum(r['success'] for r in rs)}/{len(rs)} success, mean score "
+                      f"{np.mean([r['score'] for r in rs]):.2f}  fails {fails}", flush=True)
 
 
 if __name__ == "__main__":
