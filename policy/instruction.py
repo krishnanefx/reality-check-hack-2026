@@ -135,7 +135,8 @@ _REF_ROBOT = {"robot", "arm", "base", "gripper", "me", "us"}
 _POSE = {"upright", "standing", "vertical", "vertically", "upend", "upended", "erect", "stand", "stands", "stood"}
 _PREPS = {"into", "in", "inside", "within", "to", "onto", "on", "over", "above", "atop", "through", "around",
           "upon", "across", "toward", "towards", "unto", "at", "under", "onto", "down", "via", "across"}
-_STACK_PREP = {"onto", "on", "over", "around", "through", "upon", "atop", "above", "into", "in", "inside", "to"}
+_STACK_PREP = {"onto", "on", "over", "around", "through", "upon", "atop", "above", "into", "in", "inside", "to", "down",
+               "along"}
 _ORDER_WORDS = {"then", "first", "next", "afterwards", "afterward", "finally", "lastly", "followed", "before",
                 "after", "second", "third", "begin", "start", "starting", "last", "once", "later", "subsequently",
                 "initially", "finish", "finishing", "secondly", "thirdly", "firstly"}
@@ -192,6 +193,7 @@ class PartRef:
     pose: bool = False
     pos: int = 0
     pron: bool = False
+    rest: bool = False  # "the other / next / remaining nut": not one already used
     note: str = ""
 
 
@@ -235,11 +237,19 @@ class _Chunker:
         self.last_subjects: list[PartRef] = []
         self.stray_dest = 0
         self.leftover_parts = 0
+        self.waiting_dest: DestRef | None = None
+        self.pending_first = ""
+        self.orphans: list[PartRef] = []
+        self.coprep = False
+        self.inherited = 0
+        self.last_kind = "any"
 
     # -- helpers
     def _flush(self, hi: int) -> None:
         if self.pending and self.target is not None:
             self.units.append(Unit(self.pending, None, self.target, self.target_prep, self.pending_lo, hi))
+        elif self.pending:
+            self.orphans.extend(self.pending)  # named but never given a destination (unless "it" picks them up)
         if self.pending:
             self.last_subjects = self.pending
         self.pending, self.target, self.target_prep = [], None, ""
@@ -306,6 +316,19 @@ class _Chunker:
                 mods.append(("mm", int(w[2:])))
                 i += 1
                 continue
+            if w in {"other", "another", "remaining", "rest", "next", "last", "final"} and (
+                    i + 1 < n and (t[i + 1] in _KIND or (t[i + 1] in {"of", "one"}))
+                    or (i + 2 < n and t[i + 1] in {"two", "three"} and t[i + 2] in _KIND)):
+                mods.append(("rest", True))
+                i += 1
+                continue
+            if w in {"where", "wherever"} and i + 2 < n and t[i + 2] in {"fit", "fits", "belong", "belongs", "go",
+                                                                          "goes", "match"}:
+                d = DestRef("any", match=True, pos=i)  # "where they fit"
+                i += 3
+                self._on_dest(d, i)
+                mods, quant, count, prep = [], "", 0, ""
+                continue
             if w in _POSE:
                 mods.append(("pose", True))
                 i += 1
@@ -317,6 +340,13 @@ class _Chunker:
             if w in _KIND and not (w in {"part", "parts", "piece", "pieces", "item", "items", "object", "objects",
                                          "thing", "things"} and self._is_noun_context(i)):
                 pass
+            comps = [m[1] for m in mods if m[0] == "comp"]
+            if w in _KIND and len(set(comps)) > 1:
+                for c in comps:
+                    self._on_part(PartRef(_KIND[w], False, "", 0, comp=c, pos=i), prep, i + 1)
+                mods, quant, count, prep = [], "", 0, ""
+                i += 1
+                continue
             if w in _KIND:
                 pr = PartRef(_KIND[w], w in _PLURAL, quant, count, pos=i)
                 for m in mods:
@@ -332,6 +362,8 @@ class _Chunker:
                         pr.pose = True
                     elif m[0] == "single":
                         pr.plural, pr.quant, pr.count = False, "", 0
+                    elif m[0] == "rest":
+                        pr.rest = True
                 mods, quant, count = [], "", 0
                 i += 1
                 # post-modifiers
@@ -359,8 +391,8 @@ class _Chunker:
                         d.msize = m[1]
                     elif m[0] == "mm":
                         d.mm = m[1]
-                    elif m[0] == "matchq":
-                        d.match = True
+                    elif m[0] in {"matchq", "side"}:
+                        d.match = True  # "its matching hole", "the right hole"
                     elif m[0] == "near":
                         pass
                 mods, quant, count = [], "", 0
@@ -369,12 +401,40 @@ class _Chunker:
                 self._on_dest(d, i)
                 prep = ""
                 continue
-            if w in {"it", "them", "they", "one"} and w != "one":
+            if w == "there" and any(u.dest is not None for u in self.units):
+                prev = [u for u in self.units if u.dest is not None][-1].dest
+                i += 1
+                self._on_dest(DestRef(prev.kind, prev.match, prev.comp, prev.msize, prev.mm, prev.ref, i, prev.plural), i)
+                mods, quant, count, prep = [], "", 0, ""
+                continue
+            if w in {"one", "ones"}:
+                pr = PartRef(self.last_kind, w == "ones", quant, count, pos=i)
+                for m in mods:
+                    if m[0] == "comp":
+                        pr.comp = m[1]
+                    elif m[0] == "msize":
+                        pr.msize = m[1]
+                    elif m[0] == "rest":
+                        pr.rest = True
+                mods, quant, count = [], "", 0
+                i += 1
+                self._on_part(pr, prep, i)
+                prep = ""
+                continue
+            if w in {"it", "them", "they"}:
                 pr = PartRef("any", w == "them" or w == "they", pron=True, pos=i)
                 i += 1
                 self._on_part(pr, prep, i)
                 prep = ""
                 mods, quant, count = [], "", 0
+                continue
+            if w in {"along", "together", "alongside", "besides", "plus"} and i + 1 < n and t[i + 1] == "with":
+                self.coprep = True
+                i += 2
+                continue
+            if w == "as" and i + 2 < n and t[i + 1] == "well" and t[i + 2] == "as":
+                self.coprep = True
+                i += 3
                 continue
             if w in _PREPS:
                 prep = w
@@ -433,6 +493,20 @@ class _Chunker:
             mods = [] if w not in {"sized"} else mods
             i += 1
         self._flush(n)
+        if self.orphans:
+            keep = []
+            for o in self.orphans:
+                prev = [u for u in self.units if u.hi <= o.pos and u.dest is not None and u.target is None]
+                if prev and (prev[-1].dest.kind == "tray" or prev[-1].dest.match):
+                    self.units.append(Unit([o], prev[-1].dest, None, "", o.pos, o.pos + 1))
+                    self.inherited += 1
+                else:
+                    keep.append(o)
+            self.orphans = keep
+            self.units.sort(key=lambda u: u.lo)
+        if self.waiting_dest is not None:
+            self.stray_dest += 1
+            self.notes.append("destination with no part")
 
     def _is_noun_context(self, i: int) -> bool:
         return True
@@ -452,6 +526,11 @@ class _Chunker:
                                      "of", "its", "size", "marked", "labelled", "labeled", "called", "named",
                                      "stamped", "reading"} and j - i < 6:
                 j += 1
+            if (j < n and (t[j] in _MIN or t[j] in _MAX) and 0 < j - i <= 3 and t[i] in {"that", "which"}
+                    and (j + 1 >= n or t[j + 1] not in _KIND and t[j + 1] not in _DEST)):
+                pr.comp = "min" if t[j] in _MIN else "max"
+                i = j + 1
+                continue
             if j < n and (t[j] in _NEAR_MIN or t[j] in _NEAR_MAX):
                 direction = "min" if t[j] in _NEAR_MIN else "max"
                 i = self._read_near(j + 1, direction, pr)
@@ -526,6 +605,13 @@ class _Chunker:
 
     # -- events
     def _on_part(self, pr: PartRef, prep: str, end: int) -> None:
+        if not pr.pron and pr.kind != "any":
+            self.last_kind = pr.kind
+        if self.coprep and not pr.pron:
+            self.coprep = False
+            if self.units and not self.pending and self.units[-1].dest is not None:
+                self.units[-1].subjects.append(pr)  # "in the tray along with the nut"
+                return
         if pr.pron:
             if prep and prep not in {"in", "into", "to"} or (prep and self.pending):
                 # "through it", "onto it": the referent is the previous unit's subject
@@ -537,6 +623,7 @@ class _Chunker:
             if not self.pending and self.last_subjects:
                 self.pending = list(self.last_subjects)
                 self.pending_lo = pr.pos
+                self.orphans = [o for o in self.orphans if o not in self.last_subjects]
             return
         if prep and self.pending and prep in _STACK_PREP and self.target is None:
             # a part as the object of a preposition: "washer on the bolt", "bolt through the washer"
@@ -545,11 +632,19 @@ class _Chunker:
             return
         if self.pending and self.target is not None:
             self._flush(end)
+        if self.waiting_dest is not None and not self.pending:
+            self.units.append(Unit([pr], self.waiting_dest, None, "", pr.pos, end))
+            self.last_subjects = [pr]
+            self.waiting_dest = None
+            return
         if not self.pending:
             self.pending_lo = pr.pos
         self.pending.append(pr)
 
     def _on_dest(self, d: DestRef, end: int) -> None:
+        if self.orphans and any(w in {"each", "every", "respectively"} for w in self.t[max(0, d.pos - 4):d.pos]):
+            self.pending = self.orphans + self.pending  # "A first, then B, each in its pocket"
+            self.orphans = []
         if self.pending:
             self.units.append(Unit(self.pending, d, self.target, self.target_prep, self.pending_lo, end))
             self.last_subjects = self.pending
@@ -562,9 +657,8 @@ class _Chunker:
             self.units[-1].hi = end
         elif self.units and self.units[-1].dest is not None and d.kind == self.units[-1].dest.kind == "tray":
             pass
-        else:
-            self.stray_dest += 1
-            self.notes.append("destination with no part")
+        else:  # destination first ("Cover the largest hole with the washer", "Tray both parts"): wait for the part
+            self.waiting_dest = d
 
 
 # --------------------------------------------------------------------------------------------- resolving
@@ -588,6 +682,7 @@ class _Resolver:
         self.notes: list[str] = []
         self.ambiguous: list[tuple[str, list[str]]] = []
         self.penalty = 0.0
+        self.used: set[str] = set()
 
     def cands(self, pr: PartRef) -> list[P]:
         pool = self.kit if self.kit else self.parts
@@ -606,6 +701,10 @@ class _Resolver:
             self.penalty += 0.4
             self.notes.append(f"no part for {pr.kind}")
             return []
+        if pr.rest:
+            left = [p for p in c if p.id not in self.used]
+            if left:
+                c = left
         if pr.msize:
             f = [p for p in c if p.size == pr.msize]
             if f:
@@ -645,6 +744,8 @@ class _Resolver:
                     pass
         elif pr.comp and multi:
             c = sorted(c, key=lambda p: p.size)
+            if pr.count and 0 < pr.count < len(c) and pr.comp in {"min", "max"}:
+                c = c[:pr.count] if pr.comp == "min" else c[-pr.count:]
         if multi or (pr.kind == "any" and (pr.quant or pr.plural)):
             if pr.count and len(c) != pr.count:
                 self.notes.append(f"said {pr.count}, found {len(c)}")
@@ -770,6 +871,7 @@ def parse(instruction: str, parts, seats) -> TaskPlan:
                     if part_by_id(g.part).shape == "bolt":
                         g.pose = "standing"
         unit_goals.append(ug)
+        rs.used |= {x.id for x in subjects}
         prev_subject = subjects or prev_subject
 
     # "A after B": the units after the word 'after' (mid-sentence) go first
@@ -809,6 +911,11 @@ def parse(instruction: str, parts, seats) -> TaskPlan:
     conf -= min(0.4, 0.05 * ch.unknown)
     conf -= min(0.6, rs.penalty)
     conf -= 0.3 * ch.stray_dest
+    conf -= 0.12 * ch.inherited
+    if ch.orphans:
+        conf -= 0.5
+        plan_note = "a part is named but never given a destination"
+        notes.append(plan_note)
     if not goals:
         conf = 0.0
     elif ch.pending:
@@ -849,7 +956,9 @@ def _axis_z(p: P) -> float | None:
 
 
 def relation(p: P, scene: list[P], seats) -> tuple | None:
-    """Where one part is in a scene: ("seat", id), ("tray", pose), ("on", bolt id) or None."""
+    """Where one part is in a scene: ("seat", id), ("tray", pose), ("on", bolt id) or None.
+    Thresholds are loose on purpose (the seats are 7+ cm apart and a part resting in the table plane is 8+ cm
+    below a seated one), so a centimetre or two of perception error does not change the answer."""
     if p.pos is None:
         return None
     x, y, z = p.pos
@@ -859,38 +968,33 @@ def relation(p: P, scene: list[P], seats) -> tuple | None:
         if s.kind == "tray":
             continue
         d = math.hypot(x - s.xy[0], y - s.xy[1])
-        if s.kind == "hole_vertical" and p.shape in {"bolt", "washer"}:
-            if p.shape == "bolt" and d < 0.012 and (az is None or az > 0.7) and z < s.top_z + 0.14:
+        cand = None
+        if s.kind == "hole_vertical" and p.shape == "bolt":
+            if d < 0.04 and (az is None or az > 0.6) and z > s.top_z - 0.09:
                 cand = (d, ("seat", sid))
-            elif p.shape == "washer" and d < 0.014 and s.top_z - 0.004 < z < s.top_z + 0.035:
+        elif s.kind == "hole_vertical" and p.shape == "washer":
+            if d < 0.04 and s.top_z - 0.035 < z < s.top_z + 0.06:
                 cand = (d, ("seat", sid))
-            else:
-                continue
         elif s.kind == "hex_pocket" and p.shape == "nut":
-            if d < 0.02 and s.floor_z - 0.006 < z < s.top_z + 0.012:
+            if d < 0.045 and s.floor_z - 0.03 < z < s.top_z + 0.03:
                 cand = (d, ("seat", sid))
-            else:
-                continue
-        else:
-            continue
-        if best is None or cand[0] < best[0]:
+        if cand and (best is None or cand[0] < best[0]):
             best = cand
     if best:
         return best[1]
-    if p.shape == "washer":  # on a standing bolt
+    if p.shape == "washer":  # around a standing bolt, resting on its head
         for b in scene:
             if b.shape != "bolt" or b.pos is None or b.id == p.id:
                 continue
             baz = _axis_z(b)
-            if baz is not None and baz > -0.8:
+            if baz is not None and baz > -0.7:
                 continue
-            if math.hypot(x - b.pos[0], y - b.pos[1]) < 0.014 and z - b.pos[2] > 0.15 * 0.1:
+            if math.hypot(x - b.pos[0], y - b.pos[1]) < 0.035 and z < b.pos[2] + 0.06 and z > 0.0:
                 return ("on", b.id)
     tray = seats.get("tray")
     if tray is not None:
         lx, ly = _rel_frame(tray, (x, y))
-        # the tray's inner box: half extents along the fixture's x and y (+ margin); anything low enough
-        if abs(lx) < tray.half[0] + 0.008 and abs(ly) < tray.half[1] + 0.008 and z < tray.top_z + 0.09:
+        if abs(lx) < tray.half[0] + 0.015 and abs(ly) < tray.half[1] + 0.015 and z < tray.top_z + 0.09:
             pose = "standing" if (p.shape == "bolt" and az is not None and az < -0.85) else ""
             return ("tray", pose)
     return None
@@ -962,24 +1066,26 @@ def _g_key(g: Goal):
     return (g.seat, g.on, g.pose)
 
 
+TRUST_TEXT = 0.8  # a text plan at or above this confidence is kept when the image disagrees
+
+
 def combine(text_plan: TaskPlan, image_goals: list[Goal], image_conf: float, parts, image_notes=None) -> TaskPlan:
-    """Rules, applied per part:
-    1. both agree -> confidence 0.99.
-    2. text found nothing (or conf < 0.5) -> the image goals.
-    3. image found nothing -> the text plan (confidence x0.85: unconfirmed).
-    4. differing goal for the same part -> the image's, if it is compatible with the part (bolts in bores or tray,
-       nuts in pockets or tray, washers over bores/on a bolt/in the tray); else the text's. The finished scene is
-       what the scorer checks, the words are only a description of it.
-    5. a part only the text names -> kept when text conf >= 0.8 (the image reader may have missed it), else dropped.
-    6. a part only the image shows moved -> added (the scene shows it must be there)."""
+    """Rules (text confidence t, image goals I):
+    1. text and image agree                         -> the plan, confidence 0.99, source "both".
+    2. text found nothing / t < 0.5                 -> the image goals (source "image").
+    3. the image found nothing                      -> the text plan, confidence x0.85 (unconfirmed).
+    4. they differ and t >= TRUST_TEXT              -> the text plan, confidence capped at 0.6, the difference in
+       `notes` (text is exact on every phrasing tried; goal-scene inference degrades with perception noise).
+    5. they differ and 0.5 <= t < TRUST_TEXT        -> per part: the image's goal if it is compatible with the part
+       (bolts: own bore or tray; nuts: pocket or tray; washers: bore, tray or on a bolt), else the text's; a part
+       only the text names is kept only if t >= 0.6; a part only the image shows moved is added."""
     P_ = {p.id: p for p in (_norm_part(x) for x in parts)}
-    T = {g.part: g for g in text_plan.goals}
     I = {g.part: g for g in image_goals}
     notes = list(text_plan.notes)
     if not text_plan.goals or text_plan.confidence < 0.5:
         if image_goals:
-            plan = TaskPlan(list(image_goals), [], text_plan.ordered or any(g.on for g in image_goals),
-                            image_conf * 0.9, "image", notes + ["text unusable; goals from the goal image"])
+            plan = TaskPlan(list(image_goals), [], any(g.on for g in image_goals), round(image_conf * 0.9, 3),
+                            "image", notes + ["text unusable; goals from the goal image"])
             plan.decoys = make_decoys(plan.goals, list(P_.values()))
             return plan
         return text_plan
@@ -991,40 +1097,33 @@ def combine(text_plan: TaskPlan, image_goals: list[Goal], image_conf: float, par
         text_plan.confidence = 0.99
         text_plan.source = "both"
         return text_plan
+    diff = f"text {sorted(text_plan.key())} vs image {sorted((g.part, g.seat, g.on, g.pose) for g in image_goals)}"
+    if text_plan.confidence >= TRUST_TEXT:
+        text_plan.confidence = round(min(text_plan.confidence, 0.6), 3)
+        text_plan.notes.append("DISAGREE, kept text: " + diff)
+        return text_plan
     out: list[Goal] = []
     seen = set()
-    agree_all = True
     for g in text_plan.goals:
         ig = I.get(g.part)
         seen.add(g.part)
         if ig is None:
-            if text_plan.confidence >= 0.8:
+            if text_plan.confidence >= 0.6:
                 out.append(g)
                 notes.append(f"{g.part}: text only")
-            else:
-                notes.append(f"{g.part}: dropped (text only, low confidence)")
-            agree_all = False
         elif _g_key(ig) == _g_key(g):
             out.append(g)
         else:
-            agree_all = False
-            ok = _COMPAT.get(P_[g.part].shape, lambda s: True)(ig.seat) if g.part in P_ else True
-            if ok:
-                out.append(ig)
-                notes.append(f"{g.part}: image says {_g_key(ig)}, text said {_g_key(g)}; took the image")
-            else:
-                out.append(g)
-                notes.append(f"{g.part}: image goal incompatible; kept text")
+            ok = _COMPAT.get(P_[g.part].shape, lambda s_: True)(ig.seat) if g.part in P_ else True
+            out.append(ig if ok else g)
+            notes.append(f"{g.part}: image {_g_key(ig)} vs text {_g_key(g)}; took the {'image' if ok else 'text'}")
     for ig in image_goals:
         if ig.part not in seen:
             out.append(ig)
             notes.append(f"{ig.part}: only the image shows it moved; added")
-            agree_all = False
-    # keep stacking order: washers under bolts first
     out.sort(key=lambda g: 1 if g.on else 0)
     plan = TaskPlan(out, [], text_plan.ordered or any(g.on for g in out),
-                    0.99 if agree_all else round(min(text_plan.confidence, image_conf, 0.7), 3),
-                    "both" if agree_all else "text+image", notes)
+                    round(min(text_plan.confidence, image_conf, 0.7), 3), "text+image", notes + ["DISAGREE: " + diff])
     plan.decoys = make_decoys(out, list(P_.values()))
     return plan
 

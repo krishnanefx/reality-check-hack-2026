@@ -98,6 +98,69 @@ def synth_scene(item, rng: random.Random):
     raise RuntimeError("cannot place parts")
 
 
+def with_poses(parts, goals):
+    """Start poses for synthetic parts: lying on the table (bolts that a washer goes onto stand on their head)."""
+    standing = {g[2] for g in goals if g[2] and not g[1]}
+    out = []
+    for p in parts:
+        R = np.eye(3)
+        z = 0.012
+        if p.cls in standing:
+            R = np.array([[0.0, 0, 1.0], [0, 1.0, 0], [-1.0, 0, 0]])  # body +x points down: standing on its head
+            z = 0.06
+        out.append(ins.P(p.id, p.cls, p.xy, p.shape, p.size, p.kit, np.array([p.xy[0], p.xy[1], z]), R))
+    return out
+
+
+def synth_goal_scene(start, goals, seats, noise, rng):
+    """The finished scene: goal parts seated per `goals` (our own simple seated poses), the rest unmoved."""
+    byid = {p.id: p for p in start}
+    G = {p.id: ins.P(p.id, p.cls, p.xy, p.shape, p.size, p.kit, p.pos.copy(), p.R.copy()) for p in start}
+    head_up = np.array([[1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0]])
+    head_up = np.array([[0.0, 0, 1.0], [0, 1.0, 0], [-1.0, 0, 0]]).T  # body +x -> world +z
+    for k, (part, seat, on, pose) in enumerate(goals):
+        g = G[part]
+        if not seat and on:  # washer around a standing bolt
+            b = byid[on]
+            g.pos = np.array([b.pos[0], b.pos[1], 0.021])
+        elif seat == "tray":
+            t = seats["tray"]
+            g.pos = np.array([t.xy[0] + 0.02 * k, t.xy[1] + 0.03 * k, 0.06 if pose else 0.012])
+            g.R = np.array([[0.0, 0, 1.0], [0, 1.0, 0], [-1.0, 0, 0]]) if pose else np.eye(3)
+        else:
+            s_ = seats[seat]
+            if g.shape == "bolt":
+                g.pos = np.array([s_.xy[0], s_.xy[1], s_.top_z - 0.03])
+                g.R = head_up
+            elif g.shape == "washer":
+                g.pos = np.array([s_.xy[0], s_.xy[1], s_.top_z + 0.0035])
+            else:
+                g.pos = np.array([s_.xy[0], s_.xy[1], s_.floor_z + 0.008])
+    out = []
+    for g in G.values():
+        pos = g.pos + (rng.normal(0, noise, 3) if noise else 0)
+        out.append(ins.P(g.id, g.cls, (float(pos[0]), float(pos[1])), g.shape, g.size, g.kit, pos, g.R))
+    return out
+
+
+def eval_combined_paraphrases(path: Path, noise=0.01, seed=0, label=""):
+    rng = random.Random(seed)
+    nrng = np.random.default_rng(seed)
+    ok = ok_text = tot = silent_bad = 0
+    for it in load_paraphrases(path):
+        for _ in range(3 if it["near"] else 1):
+            parts, seats = synth_scene(it, rng)
+            start = with_poses(parts, it["goals"])
+            goal = synth_goal_scene(start, it["goals"], seats, noise, nrng)
+            text_plan = ins.parse(it["text"], start, seats)
+            ig, ic, _ = ins.infer_from_goal_scene(start, goal, seats)
+            plan = ins.combine(text_plan, ig, ic, start)
+            tot += 1
+            ok += key(plan.goals) == set(it["goals"])
+            ok_text += key(text_plan.goals) == set(it["goals"])
+    print(f"{label} combined (image noise {noise * 100:.0f} cm): {ok}/{tot} = {100 * ok / tot:.1f}%  (text alone {ok_text}/{tot})")
+
+
 def eval_paraphrases(path: Path, seed=0, reps=3, show=0, label=""):
     rng = random.Random(seed)
     items = load_paraphrases(path)
@@ -300,6 +363,14 @@ if __name__ == "__main__":
         eval_paraphrases(tests / "paraphrases_dev.txt", show=args.fails, label="paraphrase_dev")
     if "paraphrase_heldout" in sets:
         eval_paraphrases(tests / "paraphrases_heldout.txt", show=args.fails, label="paraphrase_heldout")
+    if "paraphrase_blind2" in sets:
+        eval_paraphrases(tests / "paraphrases_blind2.txt", show=args.fails, label="paraphrase_blind2")
+    if "paraphrase_blind3" in sets:
+        eval_paraphrases(tests / "paraphrases_blind3.txt", show=args.fails, label="paraphrase_blind3")
+    if "combined_paraphrase" in sets:
+        for f in ("paraphrases_dev", "paraphrases_heldout", "paraphrases_blind2", "paraphrases_blind3"):
+            for nz in (0.0, 0.01):
+                eval_combined_paraphrases(tests / f"{f}.txt", nz, label=f)
     if "image" in sets:
         for nz in (0.0, 0.01, 0.02):
             eval_image(args.split, nz, show=args.fails if nz == 0 else 0)
