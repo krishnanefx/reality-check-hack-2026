@@ -389,15 +389,12 @@ class Expert:
         self.cmd, self.R = self.kin.fk(np.array(self.w.target))
         kinds: list[str] = []
         completed: list = []
-        attempted: list = []
-        last_goals: list = []
+        failed_provisional: list[tuple] = []
 
         def available_goals(scene):
-            if scene.goals != last_goals:
-                last_goals[:] = scene.goals
-                attempted.clear()
+            plan = tuple(scene.goals)
             return [g for g in scene.goals if g not in completed
-                    and (not scene.extra.get("plan_pending") or g not in attempted)]
+                    and (not scene.extra.get("plan_pending") or (g, plan) not in failed_provisional)]
 
         try:
             while True:
@@ -420,10 +417,16 @@ class Expert:
                 self.pending_goals = list(scene.goals) if scene.extra.get("scope_open") or scene.extra.get("plan_pending") else None
                 try:
                     if scene.extra.get("plan_pending"):
-                        completed.extend(self.execute_goals(goals[:1], kinds))
-                        attempted.append(goals[0])
+                        placed = self.execute_goals(goals[:1], kinds)
+                        if placed:
+                            completed.extend(placed)
+                        else:
+                            failed_provisional.append((goals[0], tuple(scene.goals)))
                         continue
-                    self.execute_goals(goals, kinds)
+                    if failed_provisional and not scene.extra.get("plan_ordered"):
+                        self.execute_goals(goals, kinds, retrying=tuple(g for g, _ in failed_provisional))
+                    else:
+                        self.execute_goals(goals, kinds)
                     break
                 except PlanChanged:
                     continue
@@ -433,7 +436,7 @@ class Expert:
             pass
         return kinds
 
-    def execute_goals(self, goals: list, kinds: list[str]) -> list:
+    def execute_goals(self, goals: list, kinds: list[str], *, retrying: tuple = ()) -> list:
         completed = []
         for goal in goals:
             self.name = goal.part
@@ -443,9 +446,10 @@ class Expert:
                 finish = getattr(self.w, "finish_goal", None)
                 if finish is not None:
                     finish()
-            if not done:
+            if done:
+                completed.append(goal)
+            elif goal not in retrying:
                 break
-            completed.append(goal)
         return completed
 
     def execute_goal(self, goal, kinds: list[str]) -> bool:

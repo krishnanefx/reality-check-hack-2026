@@ -250,8 +250,8 @@ def test_incomplete_plan_keeps_relooking_beyond_opening_deadline():
     assert looks[-1] == 13
 
 
-@pytest.mark.parametrize("first_nut_succeeds", [True, False])
-def test_resolved_goal_moves_while_another_goal_remains_missing(first_nut_succeeds):
+@pytest.mark.parametrize("first_nut_succeeds, retry_fails", [(True, False), (False, False), (False, True)])
+def test_resolved_goal_moves_while_another_goal_remains_missing(first_nut_succeeds, retry_fails):
     nut, bolt = Goal("nut", "hex_m30"), Goal("bolt", "bore_m16")
     calls = []
 
@@ -263,7 +263,8 @@ def test_resolved_goal_moves_while_another_goal_remains_missing(first_nut_succee
         @property
         def scene(self):
             pending = self.step_no < 20
-            return SceneState({}, {}, [nut] if pending else [bolt, nut], self.step_no,
+            goals = [nut, bolt] if retry_fails else [bolt, nut]
+            return SceneState({}, {}, [nut] if pending else goals, self.step_no,
                               {"retry_until": 8, "plan_pending": pending})
 
         def step(self, dq, grip):
@@ -276,10 +277,15 @@ def test_resolved_goal_moves_while_another_goal_remains_missing(first_nut_succee
     expert.freeze, expert.free_g = False, OPEN
     def pick_and_place(goal, _):
         calls.append((expert.w.step_no, goal))
+        if retry_fails:
+            return goal == bolt
         return first_nut_succeeds or len(calls) > 1
 
     expert.pick_and_place = pick_and_place
     expert.run()
+    if retry_fails:
+        assert calls == [(8, nut), (23, nut), (23, bolt)]
+        return
     assert calls[:2] == [(8, nut), (23, bolt)]
     assert calls[2:] == ([] if first_nut_succeeds else [(23, nut)])
 
