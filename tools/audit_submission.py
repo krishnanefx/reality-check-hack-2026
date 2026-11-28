@@ -602,7 +602,16 @@ def _stage_submission_host(repo: Path, exclude_dir: Path | None = None) -> Path:
                         rel_files.append(Path(raw.decode("utf-8", errors="surrogateescape")))
         if not rel_files:
             for root, dirs, filenames in os.walk(repo):
-                dirs[:] = [d for d in dirs if d not in STAGING_IGNORED]
+                kept_dirs: list[str] = []
+                for d in dirs:
+                    if d in STAGING_IGNORED:
+                        continue
+                    dp = Path(root) / d
+                    if dp.is_symlink():
+                        rel_files.append(dp.relative_to(repo))
+                    else:
+                        kept_dirs.append(d)
+                dirs[:] = kept_dirs
                 for fn in filenames:
                     p = Path(root) / fn
                     rel_files.append(p.relative_to(repo))
@@ -617,9 +626,11 @@ def _stage_submission_host(repo: Path, exclude_dir: Path | None = None) -> Path:
             if src.is_symlink():
                 try:
                     resolved_target = src.resolve(strict=True)
-                    resolved_target.relative_to(repo_resolved)
-                except (OSError, ValueError) as exc:
-                    raise ValueError(f"broken or escaping symlink in submission: {rel} ({exc})") from exc
+                    resolved_rel = resolved_target.relative_to(repo_resolved)
+                except (OSError, ValueError, RuntimeError) as exc:
+                    raise ValueError(f"broken, cyclic, or escaping symlink in submission: {rel} ({exc})") from exc
+                if resolved_rel.parts and resolved_rel.parts[0] in STAGING_IGNORED:
+                    raise ValueError(f"symlink in submission targets excluded path: {rel} -> {resolved_rel}")
                 if not resolved_target.is_file():
                     raise ValueError(f"symlink in submission does not resolve to a regular file: {rel}")
                 if resolved_target.name in FORBIDDEN_NAMES or resolved_target.name.startswith(".env."):

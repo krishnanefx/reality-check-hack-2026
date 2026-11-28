@@ -231,7 +231,38 @@ def test_staging_excludes_dotenv_and_weights(tmp_path: Path):
         audit._stage_submission_host(tmp_path, exclude_dir=w)
         raise AssertionError("expected ValueError for broken symlink")
     except ValueError as exc:
-        assert "broken or escaping symlink" in str(exc)
+        assert "broken, cyclic, or escaping symlink" in str(exc)
+    (tmp_path / "broken.py").unlink()
+
+    # Cyclic symlink must fail cleanly with ValueError (not RuntimeError)
+    (tmp_path / "loop_a.py").symlink_to("loop_b.py")
+    (tmp_path / "loop_b.py").symlink_to("loop_a.py")
+    try:
+        audit._stage_submission_host(tmp_path, exclude_dir=w)
+        raise AssertionError("expected ValueError for cyclic symlink")
+    except ValueError as exc:
+        assert "broken, cyclic, or escaping symlink" in str(exc)
+    (tmp_path / "loop_a.py").unlink()
+    (tmp_path / "loop_b.py").unlink()
+
+    # Symlink targeting excluded directory (scripts/) must fail staging
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "helper.py").write_text("x = 1\n")
+    (tmp_path / "escape_excl.py").symlink_to("scripts/helper.py")
+    try:
+        audit._stage_submission_host(tmp_path, exclude_dir=w)
+        raise AssertionError("expected ValueError for excluded-dir symlink")
+    except ValueError as exc:
+        assert "targets excluded path" in str(exc)
+    (tmp_path / "escape_excl.py").unlink()
+
+    # Escaping directory symlink must fail staging
+    (tmp_path / "ext_dir").symlink_to("/tmp")
+    try:
+        audit._stage_submission_host(tmp_path, exclude_dir=w)
+        raise AssertionError("expected ValueError for escaping dir symlink")
+    except ValueError as exc:
+        assert "broken, cyclic, or escaping symlink" in str(exc)
 
 
 def test_docker_smoke_rejects_malformed_action(tmp_path: Path):
