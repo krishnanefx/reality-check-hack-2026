@@ -569,6 +569,11 @@ class Expert:
         R = self._pick_orientation(centre, R, width, depth, floor, approach)
         p = self.grasp_tcp(centre, R, width, depth, floor=floor)
         pre = p - R[:, 2] * approach
+        goals = self.env.task.goals
+        quick_grasp = (
+            self.fast and not self.vary and bool(goals) and all(g.seat == "tray" for g in goals)
+            and self.part(name).part_id in {"bolt_m24x70", "bolt_m30x100", "nut_m30", "nut_m36"}
+        )
         self.grip = max(self.grip, cmd_for_gap(gap))
         if self.vary:  # arrive a little off, then correct at height before the straight descent
             yield from self._transit(pre + self._hover_noise(), R)
@@ -595,9 +600,7 @@ class Expert:
                     p = self.grasp_tcp(centre, R, width, depth, floor=floor)
                     yield from self._move(p - R[:, 2] * approach, R, speed=0.10, fine=True)
             yield from self._set_grip(cmd_for_gap(gap), steps=2)
-            # The grasp itself stays slow in every mode: small parts (the 9 g M16 bolt) are knocked or
-            # dropped by a faster descent, a shorter close or a quicker lift.
-            yield from self._move(p, R, speed=0.12, fine=True)
+            yield from self._move(p, R, speed=0.20 if quick_grasp else 0.12, fine=True)
             yield from self._settle()
             z0 = self.pose(name)[0][2]
             target = 0.0 if close_gap is None else cmd_for_gap(close_gap)
@@ -607,7 +610,7 @@ class Expert:
                     yield from self._set_grip(c0 + (target - c0) * i / ramp, steps=1)
                 yield from self._set_grip(target, steps=8)
             else:
-                yield from self._set_grip(target, steps=14)
+                yield from self._set_grip(target, steps=10 if quick_grasp else 14)
             yield SYNC
             if attempt + 1 < attempts and opening is not None and opening() < 0.15:
                 continue
@@ -616,7 +619,7 @@ class Expert:
         if hook is not None:
             hook(name, width)  # a policy-side world attaches its pose estimate to the gripper
         self.carry = carry
-        yield from self._move(p + UP * lift, R, speed=0.15, fine=True)
+        yield from self._move(p + UP * lift, R, speed=0.22 if quick_grasp else 0.15, fine=True)
         yield from self._hold(3)
         yield SYNC
         check = getattr(self.env, "grasp_ok", None)
