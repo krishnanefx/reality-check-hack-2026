@@ -811,11 +811,11 @@ class Expert:
                     centre = centre + retry_offset
                 floor = max(floor - 0.001, 0.0005)
                 p = self.grasp_tcp(centre, R, width, depth, floor=floor)
-            if refine is not None and not getattr(self.env, "skip_hover_refinement", False):
+            fresh = name in getattr(self, "_fresh_topple", set())
+            if refine is not None and (fresh or not getattr(self.env, "skip_hover_refinement", False)):
                 yield from self._hold(3)
                 yield SYNC
                 p0, R0 = self.pose(name)
-                fresh = name in getattr(self, "_fresh_topple", set())
                 try:
                     found = refine(name, max_dist=0.10) if fresh else refine(name)
                 except TypeError:
