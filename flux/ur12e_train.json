@@ -41,7 +41,7 @@
   "reshard_after_forward": true,
   "max_grad_norm": 1.0,
   "ema_sigma_rels": [0.1, 0.05],
-  "checkpoint_every": 500,
+  "checkpoint_every": 250,
   "keep_checkpoints": 3,
   "log_every": 10,
   "resume": "auto"
