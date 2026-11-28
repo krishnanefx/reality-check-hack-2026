@@ -1,0 +1,50 @@
+{
+ "task_id": "hx_nut_to_tray",
+ "kind": "tabletop",
+ "visibility": "hidden",
+ "wire_id": "4",
+ "instructions": [
+  "Put the nut in the tray."
+ ],
+ "clutter": [
+  {
+   "part": "washer_m12"
+  },
+  {
+   "part": "washer_m16"
+  },
+  {
+   "part": "washer_m20"
+  }
+ ],
+ "description": "Our hidden-style practice task.",
+ "parts": [
+  {
+   "id": "nut",
+   "part": "nut_m36",
+   "spawn": {
+    "xy": [
+     0.72,
+     -0.22
+    ],
+    "jitter": [
+     0.06,
+     0.05
+    ],
+    "yaw_deg": 0,
+    "yaw_jitter_deg": 180,
+    "pose": {
+     "lying": 7,
+     "on_edge": 3
+    }
+   }
+  }
+ ],
+ "goals": [
+  {
+   "part": "nut",
+   "seat": "tray"
+  }
+ ],
+ "ordered": false
+}

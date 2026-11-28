@@ -42,6 +42,16 @@ def arm_model():
     return _ARM
 
 
+def load_task(task: str):
+    """A public task id, or a path to a task-pack JSON (our hidden-style tasks in tasks/pack/)."""
+    if task.endswith(".json"):
+        import json
+        from rc_engine.tasks.tabletop import TableTask
+        path = Path(task)
+        return TableTask.from_pack(json.loads(path.read_text()), path.parent)
+    return task
+
+
 def parse_seeds(text: str) -> list[int]:
     out: list[int] = []
     for part in text.split(","):
@@ -155,7 +165,7 @@ class Expert:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--task", default="bolt_to_tray")
+    ap.add_argument("--task", default="bolt_to_tray", help="public task id, or a task-pack .json file")
     ap.add_argument("--seeds", default="0-7")
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--render", action="store_true", help="render camera images (slower)")
@@ -165,7 +175,7 @@ def main() -> None:
     ap.add_argument("--noise-fixture-deg", type=float, default=0.0, help="fixture yaw error")
     ap.add_argument("--quiet", action="store_true", help="only the summary line")
     args = ap.parse_args()
-    env = TabletopEnv(args.task)
+    env = TabletopEnv(load_task(args.task))
     env.render = args.render
     noise = Noise(args.noise_part_mm, args.noise_part_deg, args.noise_fixture_mm, args.noise_fixture_deg)
     ex = Expert(env, noise)
