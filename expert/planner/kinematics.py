@@ -17,6 +17,12 @@ import mujoco
 import numpy as np
 
 NUM_JOINTS = 6
+# The judge's safety box on the UR joint origins, base frame (contestants/SAFETY.md, rc_engine.arm_limits):
+# (axis, bound m, +1 lower / -1 upper). A copy, so the planner also runs without rc_engine.
+SAFETY_PLANES = ((2, -0.20, 1), (1, 0.45, -1), (1, -0.60, 1), (0, -0.50, 1), (0, 0.95, -1))
+BOX_BODIES = ("shoulder_link", "upper_arm_link", "forearm_link", "wrist_1_link", "wrist_2_link", "wrist_3_link",
+              "tool0")
+BOX_MARGIN = 0.01  # m kept inside the box
 SITE = "gripperframe"
 # Elbow is limited to +-160 deg in the judge's actuator ctrlrange; others +-2 pi.
 JOINT_LIMITS = np.array([[-2 * math.pi, 2 * math.pi]] * 3 + [[-2 * math.pi, 2 * math.pi]] * 3)
@@ -74,6 +80,8 @@ class Arm:
         self.data = mujoco.MjData(model)
         self.site = model.site(SITE).id
         self.flange = model.body("tool0").id  # the point the judge's 0.6 m/s protective stop measures
+        self.box_bodies = np.array([model.body(b).id for b in BOX_BODIES])
+        self.base = model.body("base_link").id
         self._jp = np.zeros((3, model.nv))
         self._jr = np.zeros((3, model.nv))
 
@@ -86,6 +94,13 @@ class Arm:
         self.data.qpos[:NUM_JOINTS] = q
         mujoco.mj_kinematics(self.model, self.data)
         return self.data.xpos[self.flange].copy()
+
+    def box_margin(self, q: np.ndarray) -> float:
+        """Smallest distance (m) of the UR joint origins inside the safety box shrunk by BOX_MARGIN; < 0 outside."""
+        self.data.qpos[:NUM_JOINTS] = q
+        mujoco.mj_kinematics(self.model, self.data)
+        pts = self.data.xpos[self.box_bodies] - self.data.xpos[self.base]
+        return min(float((sign * (pts[:, a] - bound)).min()) for a, bound, sign in SAFETY_PLANES) - BOX_MARGIN
 
     def site_yaw(self, q: np.ndarray) -> float:
         """Yaw (as in `down_rotation`) of the closing axis at q."""

@@ -16,7 +16,7 @@ from rc_engine.schema import JointDelta
 from rc_engine.tasks import tabletop as tt
 
 from .kinematics import Arm
-from .motion import Tracker, cap_flange_speed
+from .motion import Tracker, cap_flange_speed, keep_inside
 from .skills import goal_script
 
 
@@ -120,8 +120,9 @@ def run_episode(task, seed: int, *, record: bool = False, env: tt.TabletopEnv | 
         if noise > 0.0:
             ou = 0.85 * ou + rng.normal(0.0, noise, 6)
             if cmd.phase in NOISE_PHASES:
-                executed = cap_flange_speed(tracker.arm, np.asarray(env.target, dtype=float),
-                                            np.clip(cmd.delta + ou, -0.05, 0.05))
+                tgt = np.asarray(env.target, dtype=float)
+                executed = keep_inside(tracker.arm, tgt, cap_flange_speed(tracker.arm, tgt,
+                                                                          np.clip(cmd.delta + ou, -0.05, 0.05)))
         result = env.step(JointDelta(tuple(float(x) for x in executed), float(cmd.gripper)))
         obs = result.obs
         tracker.observe(result.obs.joint_pos, env.target)

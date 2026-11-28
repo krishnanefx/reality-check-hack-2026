@@ -26,6 +26,7 @@ FLANGE_SPEED_CAP = 0.45  # m/s
 # closes the gap in a jolt that can pass 0.6 m/s. Steps shrink once the flange's target is LAG_SOFT ahead of
 # the measured flange and stop at LAG_HARD (normal tracking lag at the cap speed is ~25 mm).
 LAG_SOFT, LAG_HARD = 0.035, 0.05  # m
+WAYPOINT_CATCHUP_MAX = 30  # steps a move() waits on one waypoint before going on regardless
 # Free-space phases only: in contact phases (align, insert, push, topple) the lead is the pressing force.
 LAG_PHASES = {"approach", "raise", "transfer", "retreat", "reorient", "lift", "laydown_tilt", "laydown_lift",
               "laydown_up", "topple_approach", "topple_up", "regrasp_up"}
@@ -88,6 +89,24 @@ def nearest_down(rot_now: np.ndarray, yaw: float) -> float:
     return now + d
 
 
+# J1 (shoulder pan) HOME +-90 deg and J3 (elbow) [-160, -30] deg protective-stop the judge's arm; kept 0.5 deg in.
+_JM = math.radians(0.5)
+J_SAFE_LO = np.array([HOME_Q[0] - math.radians(90.0) + _JM, -np.inf, math.radians(-160.0) + _JM, -np.inf, -np.inf, -np.inf])
+J_SAFE_HI = np.array([HOME_Q[0] + math.radians(90.0) - _JM, np.inf, math.radians(-30.0) - _JM, np.inf, np.inf, np.inf])
+
+
+def keep_inside(arm: Arm, q: np.ndarray, delta: np.ndarray) -> np.ndarray:
+    """`delta` with J1/J3 kept in their safety ranges and never stepping (further) out of the safety box."""
+    delta = np.clip(q + delta, np.minimum(J_SAFE_LO, q), np.maximum(J_SAFE_HI, q)) - q
+    m0 = arm.box_margin(q)
+    for _ in range(5):
+        m1 = arm.box_margin(q + delta)
+        if m1 >= 0.0 or m1 >= m0:
+            return delta
+        delta = delta * 0.5
+    return np.zeros_like(delta)
+
+
 def cap_flange_speed(arm: Arm, q: np.ndarray, delta: np.ndarray, vmax: float = FLANGE_SPEED_CAP) -> np.ndarray:
     """`delta` scaled (direction kept) so the flange moves at most vmax * DT from joint position q."""
     p0 = arm.flange_pos(q)
@@ -119,6 +138,7 @@ class Tracker:
 
     def step_towards(self, q_goal: np.ndarray, phase: str) -> Command:
         delta = cap_flange_speed(self.arm, self.target, np.clip(q_goal - self.target, -STEP_CLAMP, STEP_CLAMP))
+        delta = keep_inside(self.arm, self.target, delta)
         if phase not in LAG_PHASES:
             self.target = self.target + delta
             return Command(delta, self.gripper, phase)
@@ -166,7 +186,12 @@ def move(tr: Tracker, goal: Pose, *, speed: float, phase: str, turn_speed: float
         tr.ik_residual = max(getattr(tr, "ik_residual", 0.0), residual)
         tr.q_ref = q
         tr.ref = Pose(pos, rot)
-        yield tr.step_towards(q, phase)
+        # Path following under the speed cap: stay on this waypoint until the target reaches it. Chasing a
+        # waypoint far ahead cuts a joint-space chord that can sag centimetres below the Cartesian line.
+        for _ in range(WAYPOINT_CATCHUP_MAX):
+            yield tr.step_towards(q, phase)
+            if float(np.max(np.abs(q - tr.target))) < 1e-4:
+                break
     for _ in range(settle_max):
         if np.linalg.norm(tr.measured()[0] - goal.pos) <= tol:
             break
