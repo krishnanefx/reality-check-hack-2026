@@ -17,6 +17,7 @@ def test_move_stops_when_joint_target_cannot_converge():
     expert.w = SimpleNamespace(target=np.zeros(NJ), step=step)
     expert.kin = SimpleNamespace(ik=lambda q, pos, R: np.ones(NJ))
     expert.cmd, expert.R = np.zeros(3), np.eye(3)
+    expert.held = None
     with pytest.raises(Stuck):
         expert.move(expert.cmd, expert.R, 0.)
     assert 0 < len(actions) < 300
