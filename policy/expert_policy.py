@@ -33,6 +33,7 @@ import numpy as np
 from rc_sdk.policy import Policy
 
 from . import controller
+from .camera_scene import CameraObservationSource, ImageDetectorAdapter
 from .scene import SceneState
 
 # Leave room in the judge's 60 s cumulative /act budget for work outside Policy.act.
@@ -74,6 +75,16 @@ class _ActLog:
                 pass
 
 
+def load_image_detector(path: Path):
+    required = ("model.safetensors", "config.json")
+    missing = [str(path / name) for name in required if not (path / name).is_file()]
+    if missing:
+        raise RuntimeError(f"missing camera detector weights: {', '.join(missing)}")
+    from .detector import Detector
+
+    return ImageDetectorAdapter(Detector(path))
+
+
 class OracleSource:
     """True scene from the local side channel. Retries until its step matches the observation's."""
 
@@ -109,7 +120,7 @@ class _PolicyWorld:
     """`controller.Expert`'s world inside the policy: joint state from the observation, commanded target
     tracked from the deltas we send (the engine integrates them the same way), scene from `source`."""
 
-    def __init__(self, model, tip: int, source, first: tuple[dict, float], obs_q, act_q, stopped) -> None:
+    def __init__(self, model, tip: int, source, first: tuple[dict, float], obs_q, act_q, stopped, log: _ActLog) -> None:
         self.model, self.tip, self.source = model, tip, source
         self.lo, self.hi = model.actuator_ctrlrange[:controller.NJ].T.copy()
         self.obs, self.deadline = first
@@ -118,7 +129,10 @@ class _PolicyWorld:
         self.target = (controller.HOME_Q.copy() if np.abs(q - controller.HOME_Q).max() < 0.02 else q)
         self.obs_q, self.act_q, self.stopped = obs_q, act_q, stopped
         self._scene: SceneState | None = None
+        self.log = log
+        self._last_good_scene: SceneState | None = None
         self._scene_step = -1
+        self.grip_command = controller.OPEN
 
     @property
     def q(self) -> np.ndarray:
@@ -130,16 +144,44 @@ class _PolicyWorld:
 
     @property
     def scene(self) -> SceneState:
-        if self.stopped.is_set():
-            raise controller.EpisodeOver
-        if self._scene_step != self.obs["step"]:
+        while True:
+            if self.stopped.is_set():
+                raise controller.EpisodeOver
+            step = int(self.obs["step"])
+            if self._scene_step == step:
+                return self._scene
             if isinstance(self.source, OracleSource):
-                self._scene = self.source(self.obs, stopped=self.stopped, deadline=self.deadline)
+                scene = self.source(self.obs, stopped=self.stopped, deadline=self.deadline)
+            elif isinstance(self.source, CameraObservationSource):
+                try:
+                    scene = self.source(self.obs)
+                except controller.EpisodeOver:
+                    raise
+                except Exception as exc:
+                    self.log.emit(f"[expert_policy] camera perception failed at step {step}; will retry")
+                    self.log.emit(exc)
+                    good = self._last_good_scene
+                    if good is None:
+                        self.step(np.zeros(controller.NJ), self.grip_command)
+                        continue
+                    scene = SceneState(good.parts, good.seats, good.goals, step, {**good.extra, "observed": []})
+                else:
+                    self._last_good_scene = scene
             else:
-                self._scene = self.source(self.obs)
-            self._scene.step = int(self.obs["step"])
-            self._scene_step = self.obs["step"]
-        return self._scene
+                scene = self.source(self.obs)
+            if self.stopped.is_set():
+                raise controller.EpisodeOver
+            scene.step = step
+            self._scene, self._scene_step = scene, step
+            return scene
+
+    def look(self) -> None:
+        if isinstance(self.source, CameraObservationSource):
+            _ = self.scene
+
+    def commit_plan(self) -> None:
+        if isinstance(self.source, CameraObservationSource):
+            self.source.commit_plan()
 
     def wrist_rgb(self) -> np.ndarray | None:
         import cv2
@@ -163,6 +205,9 @@ class _PolicyWorld:
         dq, grip = np.asarray(dq, float), float(grip)
         if dq.shape != (controller.NJ,) or not np.isfinite(dq).all() or not 0.0 <= grip <= 1.0:
             raise _InvalidAction("expected six finite joint deltas and a gripper target in [0, 1]")
+        if grip != self.grip_command:
+            self.look()
+            self.grip_command = grip
         dq = np.clip(dq, -controller.STEP_CLAMP, controller.STEP_CLAMP)
         self.target = np.clip(self.target + dq, self.lo, self.hi)
         self.act_q.put((dq, grip))
@@ -187,7 +232,7 @@ class _ControllerWorker:
 
     def _run(self, model, tip, source, first: tuple[dict, float]) -> None:
         try:
-            world = _PolicyWorld(model, tip, source, first, self.obs_q, self.act_q, self.stopped)
+            world = _PolicyWorld(model, tip, source, first, self.obs_q, self.act_q, self.stopped, self.log)
             controller.Expert(world).run()
         except controller.EpisodeOver:
             pass
@@ -236,9 +281,8 @@ class ExpertPolicy(Policy):
         self.model = mujoco.MjModel.from_binary_path(str(path))
         self.tip = self.model.site("gripperframe").id
         url = os.environ.get("RC_ORACLE_URL")
-        if not url:
-            raise RuntimeError("no scene source: set RC_ORACLE_URL (local oracle); perception is not built yet")
-        self.source = OracleSource(url)
+        self.source = OracleSource(url) if url else None
+        self.detector = None if self.source else load_image_detector(weights_dir() / "perception")
         self.episodes: dict[str, _Episode] = {}
         self.active_id: str | None = None
         self.worker: _ControllerWorker | None = None
@@ -247,7 +291,7 @@ class ExpertPolicy(Policy):
         controller.Kinematics(self.model, self.tip).ik(controller.HOME_Q, np.array([0.6, 0.0, 0.2]),
                                                        controller.rot_down(0.0))
         self.log = _ActLog()
-        print(f"[expert_policy] loaded {path}; scene source: oracle {url}", flush=True)
+        print(f"[expert_policy] loaded {path}; mode: {'oracle' if self.source else 'camera'}", flush=True)
 
     def _new_action(self, ep: _Episode, obs: dict, start: float) -> tuple[dict, str]:
         if ep.stopped is not None:
@@ -270,8 +314,10 @@ class ExpertPolicy(Policy):
                 worker = self.worker = None
             try:
                 if worker is None:
-                    worker = self.worker = _ControllerWorker(self.model, self.tip, self.source,
-                                                             obs, deadline, self.log)
+                    source = self.source
+                    if source is None and getattr(self, "detector", None) is not None:
+                        source = CameraObservationSource(self.model, self.tip, self.detector)
+                    worker = self.worker = _ControllerWorker(self.model, self.tip, source, obs, deadline, self.log)
                 result = worker.next_action(obs, deadline)
                 if time.monotonic() < deadline:
                     if result is not None:

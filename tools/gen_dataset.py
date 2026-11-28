@@ -218,10 +218,9 @@ def bbox(mask: np.ndarray) -> list[int] | None:
     return [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1] if len(xs) else None
 
 
-def write_sample(root: Path, env, data, labeler: Labeler, meta: dict) -> None:
+def capture_frame(env, data, labeler: Labeler) -> tuple[dict, dict]:
     parts = scene_parts(env, data)
     r = labeler.render(data, parts)
-    root.mkdir(parents=True, exist_ok=True)
     fkp = fixture_keypoints(env)
     instances = [{"id": ROBOT, "name": "robot", "class": "robot"},
                  {"id": FIXTURE, "name": "fixture", "class": "fixture", "keypoints3d": fkp}]
@@ -231,9 +230,7 @@ def write_sample(root: Path, env, data, labeler: Labeler, meta: dict) -> None:
                           "pose_label": start_pose_label(spec, R), "pos": pos.tolist(), "R": R.tolist(),
                           "keypoints3d": part_keypoints(spec, pos, R)})
     cams = {}
-    for cam, (rgb, inst, depth, pose) in r["cams"].items():
-        Image.fromarray(rgb).save(root / f"{cam}.jpg", quality=JPEG_QUALITY)
-        Image.fromarray(inst).save(root / f"{cam}_seg.png", optimize=True)
+    for cam, (_, inst, depth, pose) in r["cams"].items():
         per = {}
         for ins in instances:
             mask = inst == ins["id"]
@@ -245,13 +242,22 @@ def write_sample(root: Path, env, data, labeler: Labeler, meta: dict) -> None:
             per[str(ins["id"])] = e
         cams[cam] = {"pose": pose, "instances": per}
     fp = env.fixture_pose
-    labels = {**meta, "instruction": env.spec.sentence(),
+    labels = {"instruction": env.spec.sentence(),
               "goals": [{"part": g.part, "seat": g.seat, "on": g.on, "pose": g.pose} for g in env.task.goals],
               "ordered": bool(env.task.ordered),
               "decoys": [{"part": d.part, "not_in": list(d.not_in)} for d in env.task.decoys],
               "fixture_pose": {"x": fp.x, "y": fp.y, "yaw": fp.yaw},
               "joint_pos": data.qpos[:6].tolist(), "instances": instances, "cameras": cams}
-    (root / "labels.json").write_text(json.dumps(labels, default=float))
+    return labels, r["cams"]
+
+
+def write_sample(root: Path, env, data, labeler: Labeler, meta: dict) -> None:
+    labels, cams = capture_frame(env, data, labeler)
+    root.mkdir(parents=True, exist_ok=True)
+    for cam, (rgb, inst, _, _) in cams.items():
+        Image.fromarray(rgb).save(root / f"{cam}.jpg", quality=JPEG_QUALITY)
+        Image.fromarray(inst).save(root / f"{cam}_seg.png", optimize=True)
+    (root / "labels.json").write_text(json.dumps({**meta, **labels}, default=float))
 
 
 # ---------------------------------------------------------------------------------------------- look poses

@@ -1,0 +1,123 @@
+"""The manifest runs the camera policy without an oracle or simulator installation."""
+from __future__ import annotations
+
+import json
+import sys
+import threading
+from pathlib import Path
+from types import ModuleType
+
+import mujoco
+import numpy as np
+
+from scripts.selftest import check_action, request, sample_observation
+from rc_sdk.server import PolicyServer, import_policy
+
+from policy import geometry as G
+from policy.fixture_geom import FixturePose, NOMINAL_XY, NOMINAL_YAW, fixture_points
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _arm_weights(tmp_path):
+    names = ["base", "upper_arm", "forearm_link", "wrist_1_link", "wrist_2_link", "wrist_3_link"]
+    axes = ["1 0 0", "0 1 0", "0 0 1"] * 2
+    joints = "".join(
+        f'<body name="{body}"><joint name="j{i}" type="{ "slide" if i < 3 else "hinge"}" axis="{axis}"/>'
+        '<geom size=".01"/>'
+        for i, (body, axis) in enumerate(zip(names, axes))
+    )
+    motors = "".join(f'<position joint="j{i}" ctrlrange="-6 6"/>' for i in range(6))
+    model = mujoco.MjModel.from_xml_string(
+        '<mujoco><worldbody><camera name="wrist" pos=".57 0 .7" fovy="61.1"/>'
+        f'{joints}<site name="gripperframe" pos=".525 -.067 .5"/>{"</body>" * 6}'
+        f'</worldbody><actuator>{motors}</actuator></mujoco>'
+    )
+    arm = tmp_path / "arm"
+    arm.mkdir()
+    mujoco.mj_saveModel(model, str(arm / "arm.mjb"))
+    return model
+
+
+def _manifest_policy():
+    return import_policy(json.loads((ROOT / "manifest.json").read_text())["entry_point"])
+
+
+def test_manifest_loads_without_oracle_or_detector_weights(tmp_path, monkeypatch):
+    _arm_weights(tmp_path)
+    monkeypatch.setenv("RC_WEIGHTS_DIR", str(tmp_path))
+    monkeypatch.delenv("RC_ORACLE_URL", raising=False)
+    policy = _manifest_policy()
+    policy.load()
+    obs = sample_observation()
+    action = policy.act(obs)
+    assert action == {"type": "joint_delta", "values": [0.] * 6, "gripper": obs["proprio"]["gripper"]}
+
+
+def test_manifest_drives_controller_from_detector_output_without_oracle(tmp_path, monkeypatch):
+    model = _arm_weights(tmp_path)
+    monkeypatch.setenv("RC_WEIGHTS_DIR", str(tmp_path))
+    monkeypatch.delenv("RC_ORACLE_URL", raising=False)
+    weights = tmp_path / "perception"
+    weights.mkdir()
+    (weights / "model.safetensors").touch()
+    (weights / "config.json").write_text("{}")
+    pose = FixturePose(*NOMINAL_XY, NOMINAL_YAW)
+    fixture = {k: fixture_points(pose, v[None])[0] for k, v in G.FIXTURE_LOCAL.items()}
+    spec = G.KIT["washer_m33"]
+    washer = {k: np.array([.48, .08, spec.thickness / 2]) + v for k, v in G.nut_body_points(spec).items()}
+    cams = {"wrist": G.WristCameraModel(model).at(np.zeros(6)),
+            "left": G.side_nominal("left"), "right": G.side_nominal("right")}
+    calls = []
+
+    def detected(camera, cls, points, label=None):
+        pixels = cams[camera].project(np.array(list(points.values())))
+        return {"class": cls, "score": 1., "pose_label": label,
+                "keypoints": {k: (float(u), float(v), 1.) for k, (u, v) in zip(points, pixels)}}
+
+    class ImageDetector:
+        def __init__(self, path):
+            assert path == weights
+
+        def __call__(self, images):
+            calls.append(set(images))
+            assert all(img.dtype == np.uint8 and img.shape == (360, 640, 3) for img in images.values())
+            return {name: [detected(name, "fixture", fixture), detected(name, spec.part_id, washer, "flat")]
+                    for name in images}
+
+    module = ModuleType("policy.detector")
+    module.Detector = ImageDetector
+    monkeypatch.setitem(sys.modules, "policy.detector", module)
+    policy = _manifest_policy()
+    server = PolicyServer(0, policy)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server.start_load()
+    thread.start()
+    try:
+        assert server.ready.wait(5), server.load_error
+        obs = sample_observation()
+        obs["instruction"] = "Put the washer in the tray."
+        obs["proprio"]["joint_pos"] = [0.] * 6
+        status, reply, _ = request(port, "POST", "/act", obs)
+        assert status == 200, reply
+        assert reply["episode_id"] == obs["episode_id"] and reply["step"] == obs["step"]
+        action = reply["action"]
+        check_action(action, "camera policy")
+        assert request(port, "POST", "/act", obs)[:2] == (200, reply)
+        assert calls == [{"wrist", "left", "right"}, {"left", "right"}]
+        assert policy.episode.world.scene.goals[0].seat == "tray"
+        actions = []
+        for i in range(1, 5):
+            status, reply, _ = request(port, "POST", "/act", {**obs, "step": i})
+            assert status == 200 and reply["step"] == i, reply
+            check_action(reply["action"], "camera policy")
+            actions.append(reply["action"])
+        assert any(any(action["values"]) for action in actions)
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+        if getattr(policy, "episode", None) is not None:
+            policy.episode.stop()
+            policy.episode.thread.join(timeout=2)

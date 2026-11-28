@@ -100,12 +100,13 @@ def corrupt_mask(m: np.ndarray, lv: dict, rng: np.random.Generator) -> np.ndarra
 USE_MASKS = False
 
 
-def corrupt_dets(lab: dict, cam: str, lv: dict, rng: np.random.Generator) -> list:
+def corrupt_dets(lab: dict, cam: str, lv: dict, rng: np.random.Generator, *,
+                 segmentation: np.ndarray | None = None) -> list[G.Detection]:
     dets = []
     inst = {str(i["id"]): i for i in lab["instances"]}
     for iid, e in lab["cameras"][cam]["instances"].items():
         i = inst[iid]
-        if i["class"] == "robot" or e["pixels"] < 25 or "keypoints" not in e:
+        if (i["class"] != "fixture" and i["class"] not in KIT) or e["pixels"] < 25 or "keypoints" not in e:
             continue
         if rng.random() < lv["miss"]:
             continue
@@ -117,19 +118,27 @@ def corrupt_dets(lab: dict, cam: str, lv: dict, rng: np.random.Generator) -> lis
                 u, v = u + rng.uniform(-60, 60), v + rng.uniform(-40, 40)
             else:
                 u, v = u + rng.normal(0, lv["sigma"]), v + rng.normal(0, lv["sigma"])
-            kps[k] = (float(u), float(v), float(rng.uniform(0.6, 1.0)))
+            kps[k] = (float(u), float(v), 1.0 if lv.get("perfect") else float(rng.uniform(0.6, 1.0)))
         if not kps:
             continue
         cls, label = i["class"], i.get("pose_label", "")
         if cls != "fixture":
+            spread = lv.get("scale", 0.0)
+            if spread:
+                centre = np.array(kps["centre"][:2]) if "centre" in kps else np.mean([v[:2] for v in kps.values()], axis=0)
+                factor = np.exp(rng.normal(0., spread))
+                kps = {k: (*map(float, centre + factor * (np.array(v[:2]) - centre)), v[2]) for k, v in kps.items()}
             if rng.random() < lv["swap"]:
                 order = SIZE_ORDER[KIT[cls].shape]
                 j = order.index(cls) + rng.choice([-1, 1])
                 cls = order[min(max(j, 0), len(order) - 1)]
             if rng.random() < lv["label"]:
                 label = str(rng.choice([x for x in ALL_LABELS[KIT[cls].shape] if x != label]))
-        mask = corrupt_mask(seg_of(lab, cam) == i["id"], lv, rng) if USE_MASKS and cls != "fixture" else None
-        dets.append(G.Detection(cls, kps, label, float(rng.uniform(0.7, 1.0)), mask))
+        mask = None
+        if cls != "fixture" and (segmentation is not None or USE_MASKS):
+            inst_mask = (seg_of(lab, cam) if segmentation is None else segmentation) == i["id"]
+            mask = corrupt_mask(inst_mask, lv, rng) if lv["sigma"] else inst_mask
+        dets.append(G.Detection(cls, kps, label, 1.0 if lv.get("perfect") else float(rng.uniform(0.7, 1.0)), mask))
     for _ in range(rng.poisson(lv["fp"])):
         cls = str(rng.choice(list(KIT)))
         c = np.array([rng.uniform(40, 600), rng.uniform(40, 320)])
