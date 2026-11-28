@@ -704,7 +704,8 @@ class _Resolver:
         self.used: set[str] = set()
         self.missing_parts = False
         self.partial_scene = partial_scene
-        self.expected_sizes = Counter((p.shape, p.size) for p in expected_parts)
+        self.expected_sizes = None if expected_parts is None else Counter((p.shape, p.size) for p in expected_parts)
+        self.live_sizes = Counter((p.shape, p.size) for p in parts)
         self.scope_kinds: set[str] = set()
         self.scope_scan = False
 
@@ -744,7 +745,8 @@ class _Resolver:
                 self.missing_parts = True
         size_comparison = pr.comp and not pr.msize and (not multi or pr.count)
         position_comparison = pr.near or pr.side
-        expected = self.expected_sizes[pr.kind, pr.msize] if pr.msize else 0
+        key = (pr.kind, pr.msize)
+        expected = max(self.live_sizes[key], self.expected_sizes[key]) if pr.msize and self.expected_sizes is not None else 0
         size_count = (3 if pr.comp == "mid" else 2) if size_comparison else 0
         position_count = (expected or 2) if position_comparison else 0
         if (self.partial_scene and (size_count or position_count)
@@ -839,13 +841,13 @@ class _Resolver:
 
 
 # --------------------------------------------------------------------------------------------- parse
-def parse(instruction: str, parts, seats, *, partial_scene: bool = False, expected_parts=()) -> TaskPlan:
+def parse(instruction: str, parts, seats, *, partial_scene: bool = False, expected_parts=None) -> TaskPlan:
     """The instruction -> goals over concrete part ids. `parts`: detected parts; `seats`: seat id -> Seat/xy."""
     plist = [_norm_part(p) for p in parts]
     toks = tokenize(instruction)
     ch = _Chunker(toks)
     ch.run()
-    rs = _Resolver(plist, seats, partial_scene, map(_norm_part, expected_parts))
+    rs = _Resolver(plist, seats, partial_scene, None if expected_parts is None else map(_norm_part, expected_parts))
     goals: list[Goal] = []
     notes = list(ch.notes)
     unit_goals: list[list[Goal]] = []
@@ -1180,7 +1182,7 @@ def combine(text_plan: TaskPlan, image_goals: list[Goal], image_conf: float, par
 
 def understand(instruction: str, parts, seats, start_parts=None, goal_parts=None, *, partial_scene: bool = False) -> TaskPlan:
     """Instruction text plus (optionally) the start and goal scenes -> one plan."""
-    t = parse(instruction, parts, seats, partial_scene=partial_scene, expected_parts=goal_parts or ())
+    t = parse(instruction, parts, seats, partial_scene=partial_scene, expected_parts=goal_parts)
     if goal_parts is None or (partial_scene and t.missing_parts):
         return t
     ig, ic, inotes = infer_from_goal_scene(start_parts if start_parts is not None else parts, goal_parts, seats)

@@ -22,7 +22,7 @@ def _parse(text, codes, *, partial_scene=False, **kw):
     item = {"parts": [E.CODES[c] for c in codes.split()], "near": kw.get("near")}
     parts, seats = E.synth_scene(item, random.Random(0))
     return ins.parse(text, parts, seats, partial_scene=partial_scene,
-                     expected_parts=parts if kw.get("inventory_known") else ())
+                     expected_parts=parts if kw.get("inventory_known") else None)
 
 
 def test_public_bolt_and_nut():
@@ -79,6 +79,14 @@ def test_position_cue_waits_for_the_missed_same_size_bolt():
     complete = ins.understand(text, [right, left], {}, goal_parts=[left, right], partial_scene=True)
     assert not complete.missing_parts
     assert [(g.part, g.seat) for g in complete.goals] == [("left", "bore_m24")]
+
+
+def test_sized_position_cue_uses_live_inventory_when_goal_detection_misses_bolt():
+    text = "Insert the M24 bolt on the left into its matching hole."
+    live = [{"id": "left", "cls": "bolt_m24x70", "pos": [.55, .15, .02]}]
+    plan = ins.understand(text, live, {}, goal_parts=[], partial_scene=True)
+    assert not plan.missing_parts
+    assert [(g.part, g.seat) for g in plan.goals] == [("left", "bore_m24")]
 
 
 def test_goal_image_does_not_reference_a_bolt_missing_from_start():
