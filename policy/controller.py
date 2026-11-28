@@ -16,10 +16,12 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from itertools import product
 
 import mujoco
 import numpy as np
 
+from .fixture_geom import BLOCK, SPEC
 from .scene import SceneState
 
 NJ = 6
@@ -52,6 +54,8 @@ TOPPLE_MIN_DIST = float(os.environ.get("RC_TOPPLE_MIN", "0.25"))
 NUT_PINCH_Z = float(os.environ.get("RC_NUT_Z", "0.03"))
 WASHER_PINCH_Z = float(os.environ.get("RC_WASHER_Z", "0.04"))
 TRANSIT_Z = 0.30            # pinch height for travelling over the fixture and the bolts standing in it
+FIXTURE_CLEARANCE = 0.004
+BLOCKED_LAG = 0.035
 ON_BASE_DRIFT = 0.03
 VMAX = 0.012                 # m per step of the commanded pinch point (0.24 m/s)
 OPEN, CLOSED = 1.0, 0.0
@@ -124,6 +128,80 @@ def nearest_yaw(yaw: float, ref: float) -> float:
     return ref + wrap(2 * (yaw - ref)) / 2
 
 
+class FixtureClearance:
+    def __init__(self, seat, tool_boxes: np.ndarray) -> None:
+        tray = SPEC["tray"]
+        offset = -0.0005 * np.array([sum(tray["inner_x"]), sum(tray["inner_y"])])
+        origin = seat.world(offset)
+        self.tool_boxes = tool_boxes
+        self.lo, self.hi = BLOCK.min(axis=0), BLOCK.max(axis=0)
+        c, s = math.cos(seat.yaw), math.sin(seat.yaw)
+        self.axes = np.array([[c, -s, 0.], [s, c, 0.], [0., 0., 1.]])
+        self.origin = np.array([*origin, 0.])
+
+    def margin(self, pinch: np.ndarray, R: np.ndarray) -> float:
+        if not len(self.tool_boxes):
+            return math.inf
+        boxes = (self.tool_boxes @ R.T + pinch - self.origin) @ self.axes
+        gaps = np.maximum(self.lo - boxes.max(axis=1), boxes.min(axis=1) - self.hi)
+        return float(np.max(gaps, axis=1).min())
+
+    def grasp(self, pinch: np.ndarray, R: np.ndarray, ascent: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        if self.margin(pinch, R) >= FIXTURE_CLEARANCE:
+            return pinch, R
+        yaw = math.atan2(R[1, 1], R[0, 1])
+        best = (math.inf, pinch, R)
+        for shift, turn in product((0., .005, .010, .015), (0, -15, 15, -30, 30, -45, 45, -60, 60, 90)):
+            p = pinch + shift * ascent
+            rotation = rot_down(nearest_yaw(yaw + math.radians(turn), yaw))
+            margin = self.margin(p, rotation)
+            cost = shift + .0001 * abs(turn) + 4 * max(0., FIXTURE_CLEARANCE - margin)
+            if cost < best[0]:
+                best = (cost, p, rotation)
+        return best[1:]
+
+    def rotation_height(self, pinch: np.ndarray, start: np.ndarray, end: np.ndarray) -> float:
+        height = pinch[2]
+        R = start
+        for _ in range(23):
+            p = np.array([pinch[0], pinch[1], height])
+            if self.margin(p, R) < FIXTURE_CLEARANCE:
+                height = max(height, self.hi[2] + FIXTURE_CLEARANCE - float((self.tool_boxes @ R.T)[..., 2].min()))
+            R, remaining = rot_step(R, end, math.radians(8))
+            if remaining == 0.0:
+                break
+        if self.margin(np.array([*pinch[:2], height]), end) < FIXTURE_CLEARANCE:
+            height = max(height, self.hi[2] + FIXTURE_CLEARANCE - float((self.tool_boxes @ end.T)[..., 2].min()))
+        return height
+
+    def setdown(self, pinch: np.ndarray, R: np.ndarray) -> np.ndarray:
+        if self.margin(pinch, R) >= FIXTURE_CLEARANCE:
+            return pinch
+        here = (pinch - self.origin) @ self.axes
+        moves = np.r_[self.lo[:2] - here[:2], here[:2] - self.hi[:2]]
+        best = pinch
+        best_margin = self.margin(pinch, R)
+        sides = np.array([[-1., 0., 0.], [0., -1., 0.], [1., 0., 0.], [0., 1., 0.]])
+        for distance in (.025, .05, .075, .10, .13):
+            for i in np.argsort(moves)[::-1]:
+                if moves[i] < moves.max() - .06:
+                    continue
+                p = pinch + distance * (sides[i] @ self.axes.T)
+                margin = self.margin(p, R)
+                if margin >= FIXTURE_CLEARANCE:
+                    return p
+                if margin > best_margin:
+                    best, best_margin = p, margin
+        return best
+
+    def extraction(self, grasp: np.ndarray, lift: np.ndarray) -> np.ndarray:
+        local = (grasp - self.origin) @ self.axes
+        x_face = self.hi[0]
+        if abs(local[0] - x_face) > .065 or abs(local[1]) > self.hi[1] + .02:
+            return lift
+        return lift + max(.0, x_face + .065 - local[0]) * self.axes[:, 0]
+
+
 class Kinematics:
     """Damped least-squares IK for the pinch point and orientation, on its own MjData."""
 
@@ -148,6 +226,20 @@ class Kinematics:
         self.safe_hi[0] = min(self.safe_hi[0], HOME_Q[0] + math.radians(90.0) - JOINT_MARGIN)
         self.safe_lo[2] = max(self.safe_lo[2], math.radians(-160.0) + JOINT_MARGIN)
         self.safe_hi[2] = min(self.safe_hi[2], math.radians(-30.0) - JOINT_MARGIN)
+        pinch, R = self.fk(self.m.qpos0[:NJ])
+        signs = np.array(list(product((-1., 1.), repeat=3)))
+        boxes = []
+        for g in range(self.m.ngeom):
+            if not (self.m.geom_contype[g] or self.m.geom_conaffinity[g]):
+                continue
+            body = self.m.body(self.m.geom_bodyid[g]).name
+            name = self.m.geom(g).name
+            if not (body.startswith("gripper/") or name.startswith("wrist_mount_") or name == "wrist_camera_collision"):
+                continue
+            centre, half = self.m.geom_aabb[g].reshape(2, 3)
+            G = self.d.geom_xmat[g].reshape(3, 3)
+            boxes.append((self.d.geom_xpos[g] + (centre + signs * half) @ G.T - pinch) @ R)
+        self.tool_boxes = np.array(boxes)
 
     def fk(self, q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         self.d.qpos[:NJ] = q
@@ -212,7 +304,7 @@ class Kinematics:
             dq = J_pinv @ e
             # Secondary task in the null space: stay near the home posture (elbow up, wrist off the table).
             dq += (np.eye(NJ) - J_pinv @ J) @ (POSTURE_GAIN * (HOME_Q - q))
-            q = np.clip(q + np.clip(dq, -0.2, 0.2), self.lo, self.hi)  # the engine clips the target to its joint range
+            q = np.clip(q + np.clip(dq, -0.2, 0.2), self.safe_lo, self.safe_hi)
         return q
 
 
@@ -251,6 +343,7 @@ class Expert:
         self._standing_base_start_xy: dict[str, np.ndarray] = {}
         self._wrist_camera = None
         self.pending_goals: list | None = None
+        self.fixture_clearance = None
 
     @property
     def sc(self) -> SceneState:
@@ -468,16 +561,21 @@ class Expert:
             side = np.cross(down, [0.0, 0.0, 1.0])
             yaw = math.atan2(side[1], side[0]) if np.linalg.norm(side) > 0.1 else ref_yaw
             R_g = rot_down(nearest_yaw(yaw, ref_yaw))
+            if self.fixture_clearance is not None:
+                g, R_g = self.fixture_clearance.grasp(g, R_g, -down)
             turn_axis, turn = 1, None  # about the finger axis, by whatever lays the shank flat
         approach = R_g[:, 2]
         self.transit(g, R_g, OPEN)
         self._go(g - approach * 0.10, R_g, OPEN)
         self.commit_plan()
-        self._go(g, R_g, OPEN, hold=3)
+        self._go(g, R_g, OPEN, hold=3, guard=self.fixture_clearance is not None)
         self._go(g, R_g, CLOSED, hold=15)
         self.grab(name)
         z0 = pos[2]
-        self._go(np.array([g[0], g[1], 0.16]), R_g, CLOSED)
+        lift = np.array([g[0], g[1], 0.16])
+        if self.fixture_clearance is not None and part.shape == "bolt":
+            lift = self.fixture_clearance.extraction(g, lift)
+        self._go(lift, R_g, CLOSED)
         if not self.lifted(name, z0):
             self._go(self.cmd, self.R, OPEN, hold=5)
             return True  # missed; the caller plans again
@@ -497,16 +595,23 @@ class Expert:
                     p, Rr = self.kin.fk(q)
                     err = float(np.linalg.norm(p - self.cmd)) + 0.2 * float(np.linalg.norm(Rr - R2))
                     clear = min(float(self.kin.d.xpos[b][2]) for b in self.arm_bodies)
+                    err += max(0., -self.kin.box_margin(q))
                     # and it must still reach down to set the bolt on the table
                     q2 = self.kin.ik(q, np.array([self.cmd[0], self.cmd[1], 0.05]), R2, iters=60)
                     p2, Rr2 = self.kin.fk(q2)
                     err += float(np.linalg.norm(p2 - [self.cmd[0], self.cmd[1], 0.05])) \
                         + 0.2 * float(np.linalg.norm(Rr2 - R2))
                     clear = min(clear, min(float(self.kin.d.xpos[b][2]) for b in self.arm_bodies))
+                    err += max(0., -self.kin.box_margin(q2))
                     score = err - 0.2 * min(clear, 0.2) + 0.02 * abs(ang) + 0.04 * abs(phi)
                     if best is None or score < best[0]:
                         best = (score, R2, R1)
             if best is not None and best[1] is not None:
+                if self.fixture_clearance is not None:
+                    height = self.fixture_clearance.rotation_height(self.cmd, R_g, best[2])
+                    height = self.fixture_clearance.rotation_height(np.array([*self.cmd[:2], height]), best[2], best[1])
+                    if height > self.cmd[2] + 1e-5:
+                        self._go(np.array([*self.cmd[:2], height]), R_g, CLOSED)
                 self._go(self.cmd, best[2], CLOSED, hold=3, rot_rate=self.params.held_rotation_per_step)
         else:
             u = R_g[:, turn_axis]
@@ -517,9 +622,18 @@ class Expert:
                 err = float(np.linalg.norm(p - self.cmd))
                 if best is None or err < best[0]:
                     best = (err, R2)
+            if self.fixture_clearance is not None:
+                height = self.fixture_clearance.rotation_height(self.cmd, R_g, best[1])
+                if height > self.cmd[2] + 1e-5:
+                    self._go(np.array([*self.cmd[:2], height]), R_g, CLOSED)
         self._go(self.cmd, best[1], CLOSED, hold=5, rot_rate=self.params.held_rotation_per_step)
         low = self.lowest_below_pinch(name)
-        self._go(np.array([self.cmd[0], self.cmd[1], low + 0.012]), best[1], CLOSED, hold=3)
+        release = np.array([*self.cmd[:2], low + .012])
+        if self.fixture_clearance is not None:
+            release = self.fixture_clearance.setdown(release, best[1])
+            if not np.array_equal(self.cmd[:2], release[:2]):
+                self._go(np.array([*release[:2], self.cmd[2]]), best[1], CLOSED)
+        self._go(release, best[1], CLOSED, hold=3, guard=self.fixture_clearance is not None)
         self._go(self.cmd, best[1], OPEN, hold=15)
         if pocket_xy is not None:
             self.clear_nut_pad(best[1], pocket_xy)
@@ -575,7 +689,7 @@ class Expert:
 
     # ---------------------------------------------------------------- motion
     def move(self, target: np.ndarray, R_goal: np.ndarray, grip: float, hold: int = 0,
-             rot_rate: float = 0.08) -> bool:
+             rot_rate: float = 0.08, *, guard: bool = False) -> bool:
         """Drive the pinch point to `target` and the gripper to `R_goal`; False when the episode ended."""
         w = self.w
         n_iter = 0
@@ -587,6 +701,14 @@ class Expert:
             dist = float(np.linalg.norm(delta))
             self.cmd = target.copy() if dist <= vmax else self.cmd + delta / dist * vmax
             self.R, rest = rot_step(self.R, R_goal, rot_rate)
+            if guard and delta[2] <= 0.:
+                measured, _ = self.kin.fk(w.q)
+                commanded, _ = self.kin.fk(w.target)
+                if measured[2] - commanded[2] > BLOCKED_LAG:
+                    dq = self.kin.safe_step(w.target, w.q - w.target, w.q)
+                    if not w.step(dq, grip):
+                        return False
+                    raise Stuck
             q_des = self.kin.ik(w.target, self.cmd, self.R)
             dq = self.kin.safe_step(w.target, q_des - w.target, w.q)
             at_waypoint = dist <= vmax and rest == 0.0
@@ -655,6 +777,9 @@ class Expert:
         name = self.name
         ref_yaw = math.atan2(self.R[1, 1], self.R[0, 1])
         seat0 = self.sc.seats.get(goal.seat) if goal.seat else None
+        tray = self.sc.seats.get("tray")
+        self.fixture_clearance = (FixtureClearance(tray, self.kin.tool_boxes)
+                                  if tray is not None and seat0 is not None and seat0.kind != "tray" else None)
         pocket_xy = seat0.xy if seat0 is not None and seat0.kind == "hex_pocket" else None
         self.for_hole = seat0 is not None and seat0.kind == "hole_vertical" and self.sc.spec(name).shape == "bolt"
         self.for_stand = goal.pose == "standing" and seat0 is not None and seat0.kind == "tray"
@@ -671,6 +796,8 @@ class Expert:
                     return False
                 continue
             g_pos, R_g, kind = self.grasp_for(name, ref_yaw, attempt)
+            if self.fixture_clearance is not None and kind == "lying":
+                g_pos, R_g = self.fixture_clearance.grasp(g_pos, R_g, np.array([0., 0., 1.]))
             kinds.append(kind)
             hold_g, self.free_g = (OPEN, CLOSED) if kind == "inside" else (CLOSED, OPEN)
             approach = R_g[:, 2]
@@ -682,7 +809,7 @@ class Expert:
                 if yaw is not None:
                     R_g = rot_down(yaw)
             self.commit_plan()
-            self._go(g_pos, R_g, self.free_g, hold=3)
+            self._go(g_pos, R_g, self.free_g, hold=3, guard=self.fixture_clearance is not None)
             self._go(g_pos, R_g, hold_g, hold=15)
             self.grab(name)
             self._go(np.array([g_pos[0], g_pos[1], self.params.lift_z]), R_g, hold_g)

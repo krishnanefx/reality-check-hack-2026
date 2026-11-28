@@ -3,7 +3,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from policy.controller import CONTROL_DT, DEFAULT_PARAMS, OPEN, EpisodeOver, Expert, Kinematics, NJ, PlanChanged, Stuck, axis_rot
+from policy.controller import (CONTROL_DT, DEFAULT_PARAMS, FIXTURE_CLEARANCE, OPEN, EpisodeOver, Expert,
+                               FixtureClearance, Kinematics, NJ, PlanChanged, Stuck, axis_rot, rot_down)
+from policy.fixture_geom import FixturePose, seats_for
 from policy.scene import Goal, SceneState
 
 
@@ -42,6 +44,67 @@ def test_move_stops_when_joint_target_cannot_converge():
     with pytest.raises(Stuck):
         expert.move(expert.cmd, expert.R, 0.)
     assert not actions
+
+
+@pytest.mark.parametrize("obstruction", [None, .10])
+def test_contact_guard_allows_tracking_lag_but_backs_off_a_blocked_descent(obstruction):
+    expert = Expert.__new__(Expert)
+    expert.params = DEFAULT_PARAMS
+    expert.held, expert.free_g, expert.verbose = None, OPEN, False
+    target = np.array([.15, 0., 0., 0., 0., 0.])
+    measured = target.copy()
+    actions = []
+
+    def step(dq, grip):
+        target[:] += dq
+        measured[:] += np.clip(target - measured, -.010, .010)
+        if obstruction is not None:
+            measured[0] = max(obstruction, measured[0])
+        actions.append(dq[0])
+        return True
+
+    def fk(q):
+        return np.array([0., 0., q[0]]), np.eye(3)
+
+    expert.w = SimpleNamespace(target=target, q=measured, step=step)
+    expert.kin = SimpleNamespace(fk=fk, ik=lambda q, p, R: np.array([p[2], *q[1:]]),
+                                 safe_step=lambda q, dq, measured: dq)
+    expert.cmd, expert.R = fk(target)
+    destination = np.array([0., 0., .05])
+
+    if obstruction is None:
+        assert expert.move(destination, expert.R, OPEN, guard=True, hold=3)
+        assert measured[0] == pytest.approx(.05)
+    else:
+        with pytest.raises(Stuck):
+            expert.move(destination, expert.R, OPEN, guard=True)
+        assert actions[-1] > 0.
+        assert len(actions) < 12
+
+
+def test_fixture_clearance_checks_pad_overhang_at_rotated_fixture_edge():
+    pytest.importorskip("rc_engine")
+    from expert.scripted import arm_model
+
+    model = arm_model()
+    kin = Kinematics(model, model.site("gripperframe").id)
+    pose = FixturePose(.59, -.03, -.8)
+    clearance = FixtureClearance(seats_for(pose)["tray"], kin.tool_boxes)
+    pinch = np.array([*pose.to_world([.155, 0.])[0], .08])
+    cross_edge = rot_down(pose.yaw)
+    along_edge = rot_down(pose.yaw + np.pi / 2)
+    assert clearance.margin(pinch, cross_edge) < 0.
+    assert clearance.margin(pinch, along_edge) >= FIXTURE_CLEARANCE
+    grasp, rotation = clearance.grasp(pinch, cross_edge, np.array([0., 0., 1.]))
+    assert clearance.margin(grasp, rotation) >= FIXTURE_CLEARANCE
+    height = clearance.rotation_height(pinch, along_edge, cross_edge)
+    assert height > pinch[2]
+    assert clearance.margin(np.array([*pinch[:2], height]), cross_edge) >= FIXTURE_CLEARANCE - 1e-8
+    release = clearance.setdown(pinch, cross_edge)
+    assert release[2] == pinch[2]
+    assert clearance.margin(release, cross_edge) >= FIXTURE_CLEARANCE
+    lift = np.array([*pinch[:2], .16])
+    np.testing.assert_allclose(clearance.extraction(pinch, lift), [*pose.to_world([.190, 0.])[0], .16])
 
 
 def test_blocked_waypoint_recovers_from_reachable_pose_before_retrying():
@@ -160,65 +223,3 @@ def test_incomplete_plan_keeps_relooking_beyond_opening_deadline():
     assert expert.run() == ["recovered"]
     assert looks[:9] == list(range(9))
     assert looks[-1] == 13
-
-
-@pytest.mark.parametrize("requires_relay", [False, True])
-def test_only_preparatory_scoped_bolt_grasp_waits_for_confirmation(requires_relay):
-    scene = SimpleNamespace(step=0, extra={"scope_confirm_until": 3}, goals=["target"])
-    expert = Expert.__new__(Expert)
-    expert.freeze = False
-    expert.for_hole = True
-    expert.pending_goals = list(scene.goals)
-    expert.needs_relay = lambda _: requires_relay
-
-    def step(dq, grip):
-        np.testing.assert_array_equal(dq, np.zeros(NJ))
-        assert grip == OPEN
-        scene.step += 1
-        return True
-
-    expert.w = SimpleNamespace(scene=scene, gripper=OPEN, step=step)
-    expert.confirm_bolt_relay("target")
-    assert scene.step == (3 if requires_relay else 0)
-
-
-def test_nut_release_slides_across_pad_away_from_pocket_before_lift():
-    expert = Expert.__new__(Expert)
-    pinch = np.array([.6, -.2, .11])
-    R = axis_rot(np.array([1., 0., 0.]), np.radians(65))
-    expert.w = SimpleNamespace(q=np.zeros(NJ))
-    expert.kin = SimpleNamespace(fk=lambda _: (pinch, R))
-    expert.cmd = np.array([.6, -.2, .038])
-    moves = []
-    expert._go = lambda *args, **kwargs: moves.append((args, kwargs))
-    expert.clear_nut_pad(R, (.7, -.1))
-    ((target, orientation, grip), kwargs), = moves
-    np.testing.assert_allclose(target, [.515, -.2, .11])
-    np.testing.assert_array_equal(orientation, R)
-    assert grip == OPEN and kwargs["hold"] > 0
-
-
-@pytest.mark.parametrize("return_to_view", [False, True])
-def test_released_nut_requires_a_fresh_settled_pose(return_to_view):
-    part = SimpleNamespace(pos=np.array([.6, -.2, .15]),
-                           spec=SimpleNamespace(thickness=.026, across_flats=.046))
-    scene = SimpleNamespace(parts={"nut": part}, extra={"observed": ["nut"]})
-    expert = Expert.__new__(Expert)
-    expert.w = SimpleNamespace(scene=scene)
-    expert.freeze = False
-    expert.cmd, expert.R = np.zeros(3), np.eye(3)
-    pauses = []
-
-    def go(target, R, grip, hold):
-        assert grip == OPEN
-        assert target is expert.cmd and R is expert.R
-        pauses.append(hold)
-        if len(pauses) == 1:
-            part.pos = np.array([.8, -.2, .013])
-            scene.extra["observed"] = []
-        elif return_to_view:
-            scene.extra["observed"] = ["nut"]
-
-    expert._go = go
-    assert expert.find_released_nut("nut") is return_to_view
-    assert pauses == [4] * (2 if return_to_view else 4)
