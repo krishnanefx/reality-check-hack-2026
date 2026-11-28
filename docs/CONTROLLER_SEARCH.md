@@ -17,8 +17,9 @@ function on CPU workers, using the kit's dependencies (including MuJoCo 4.0.1) a
 source/assets to the authenticated workspace, not to Git. The judged `rc-policy-v13` runtime is not needed:
 this benchmark uses the in-process practice engine, not the evaluated policy's HTTP server.
 
-The default search tests 24 configurations (including defaults) on six shared tuning seeds per task, then
-compares only the tuning winner and defaults on 24 disjoint held-out seeds per task. Ties against defaults
+The default search tests 24 configurations (including defaults) on tuning seeds 0–5 per task, then compares
+only the tuning winner and defaults on fresh held-out seeds 30–53. Use `--holdout-seed-start` to select a
+different start, at or after the tuning seed count, and `--holdout-seeds` to change the count. Ties against defaults
 favor defaults. With the 13 bundled tasks this is 1,872 tuning episodes and up to 624 held-out episodes,
 with at most 100 one-CPU containers. The search uses the public tasks and the team's proxy tasks with the
 team's wider `eval` variation profile, not the event's hidden tasks. Override task selection with
@@ -44,5 +45,7 @@ configuration finished **192/312 (61.5%)** versus **181/312 (58.0%)** for the or
 defaults: **+3.5 percentage points** (paired 95% CI **+1.3 to +5.8 pp**). It finished
 one fewer episode each on the standing-bolt tray and washer-on-bolt proxy tasks, but
 improved overall and on both public tasks, so its parameters became the defaults.
-Use the original commit to reproduce this comparison; rerunning on the updated
-branch benchmarks against the newly tuned defaults.
+To reproduce this comparison, run the command above from the original commit
+`9544d82`, which defaults to holdout seeds 6–29. On the updated branch,
+`--holdout-seed-start 6 --holdout-seeds 24` explicitly replays those historical
+seeds against the newly tuned defaults; do not use that replay as fresh validation.

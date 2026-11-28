@@ -24,6 +24,7 @@ PUBLIC_TASKS = ("bolt_to_tray", "bolt_and_nut_to_fixture")
 PACK_DIR = REPO / "tasks"
 WORKERS = 100
 MAX_STEPS = 1200
+HOLDOUT_SEED_START = 30
 NOISE_SIGMA = {
     "position_bias_m": (0.003, 0.003, 0.002),
     "position_jitter_m": (0.002, 0.002, 0.001),
@@ -151,7 +152,7 @@ def paired_report(baseline: list[dict], contender: list[dict]) -> dict:
 
 
 def run_search(evaluate, tasks: str, profile: str, noise_scale: float, count: int, tune_seeds: int,
-               holdout_seeds: int, output: str) -> dict:
+               holdout_seeds: int, output: str, *, holdout_seed_start: int = HOLDOUT_SEED_START) -> dict:
     require_kit()
     all_tasks = (*PUBLIC_TASKS, *(p.stem for p in sorted(PACK_DIR.glob("x_*.json"))))
     selected = all_tasks if tasks == "all" else tuple(dict.fromkeys(tasks.split(",")))
@@ -160,6 +161,8 @@ def run_search(evaluate, tasks: str, profile: str, noise_scale: float, count: in
     if (not 1 <= count <= 1000 or tune_seeds < 1 or holdout_seeds < 2
             or not math.isfinite(noise_scale) or noise_scale < 0 or profile not in {"public", "eval"}):
         raise SystemExit("Require 1–1000 candidates, >=1 tuning seed, >=2 holdout seeds, nonnegative noise, public/eval.")
+    if count > 1 and holdout_seed_start < tune_seeds:
+        raise SystemExit("Holdout seed start must be at least the number of tuning seeds.")
     output_path = Path(output) if output else None
     if output_path is not None:
         output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -184,7 +187,7 @@ def run_search(evaluate, tasks: str, profile: str, noise_scale: float, count: in
               "winner": winner, "winner_overrides": configs[winner], "recommend_update": False}
     rows = {"tuning": tuning}
     if winner != "default":
-        seeds = range(tune_seeds, tune_seeds + holdout_seeds)
+        seeds = range(holdout_seed_start, holdout_seed_start + holdout_seeds)
         holdout = collect(("default", winner), seeds)
         report["holdout_seeds"] = [seeds.start, seeds.stop - 1]
         report["holdout"] = paired_report(holdout["default"], holdout[winner])
@@ -222,8 +225,10 @@ def remote_episode(task: str, seed: int, candidate: str, overrides: dict, profil
 
 @app.local_entrypoint()
 def main(tasks: str = "all", variation_profile: str = "eval", noise_scale: float = 1.0, count: int = 24,
-         tune_seeds: int = 6, holdout_seeds: int = 24, output: str = "") -> None:
-    run_search(remote_episode.starmap, tasks, variation_profile, noise_scale, count, tune_seeds, holdout_seeds, output)
+         tune_seeds: int = 6, holdout_seeds: int = 24, output: str = "",
+         holdout_seed_start: int = HOLDOUT_SEED_START) -> None:
+    run_search(remote_episode.starmap, tasks, variation_profile, noise_scale, count, tune_seeds, holdout_seeds, output,
+               holdout_seed_start=holdout_seed_start)
 
 
 if __name__ == "__main__":

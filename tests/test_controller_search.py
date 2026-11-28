@@ -1,6 +1,7 @@
 from dataclasses import replace
 
 import numpy as np
+import pytest
 
 from policy.controller import DEFAULT_PARAMS, Expert
 from policy.scene import PartSpec, PartState, SceneState
@@ -34,7 +35,8 @@ def test_washer_grasp_uses_per_episode_parameters():
     assert expert.grasp_for("washer", 0)[0][2] == 0.030
 
 
-def test_search_scores_winner_and_defaults_only_on_disjoint_holdout(monkeypatch, tmp_path):
+@pytest.mark.parametrize(("options", "start"), [({}, 30), ({"holdout_seed_start": 6}, 6)])
+def test_search_scores_winner_and_defaults_only_on_disjoint_holdout(monkeypatch, tmp_path, options, start):
     monkeypatch.setattr(search, "require_kit", lambda: None)
     output = tmp_path / "new" / "nested" / "report.json"
     seen = []
@@ -45,12 +47,19 @@ def test_search_scores_winner_and_defaults_only_on_disjoint_holdout(monkeypatch,
             seen.append((seed, name))
             yield {"task": task, "seed": seed, "candidate": name, "finished": name == "candidate_01", "wall_s": 1}
 
-    result = search.run_search(evaluate, "bolt_to_tray", "public", 1, 3, 2, 3, str(output))
+    result = search.run_search(evaluate, "bolt_to_tray", "public", 1, 3, 2, 3, str(output), **options)
     assert output.is_file()
     assert result["winner"] == "candidate_01"
     assert result["recommend_update"]
+    assert result["holdout_seeds"] == [start, start + 2]
     assert result["holdout_per_task"]["bolt_to_tray"]["paired_bootstrap_95"] == [1.0, 1.0]
     assert len(seen) == 12
     assert {row for row in seen if row[0] >= 2} == {
-        (seed, name) for seed in range(2, 5) for name in ("default", "candidate_01")
+        (seed, name) for seed in range(start, start + 3) for name in ("default", "candidate_01")
     }
+
+
+def test_search_rejects_holdout_overlap_before_evaluation(monkeypatch):
+    monkeypatch.setattr(search, "require_kit", lambda: None)
+    with pytest.raises(SystemExit, match="Holdout seed start"):
+        search.run_search(None, "bolt_to_tray", "public", 1, 3, 6, 24, "", holdout_seed_start=5)
