@@ -61,6 +61,13 @@ def test_comparison_waits_for_the_explicit_number_of_candidates():
     assert [g.part for g in complete.goals] == ["bolt_m16x50"]
 
 
+def test_position_cue_does_not_require_two_explicitly_sized_parts():
+    text = "Insert the M24 bolt on the left into its matching hole."
+    plan = _parse(text, "b16 b24 n30", partial_scene=True)
+    assert not plan.missing_parts
+    assert [(g.part, g.seat) for g in plan.goals] == [("bolt_m24x70", "bore_m24")]
+
+
 def test_goal_image_does_not_reference_a_bolt_missing_from_start():
     start = [{"id": "start-washer", "cls": "washer_m33", "pos": [.7, -.08, .003]}]
     goal = [{"id": "goal-washer", "cls": "washer_m33", "pos": [.7, -.18, .018]},

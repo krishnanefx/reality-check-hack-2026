@@ -741,7 +741,8 @@ class _Resolver:
                 self.notes.append(f"no M{pr.msize} {pr.kind}")
                 self.missing_parts = True
         size_comparison = pr.comp and not pr.msize and (not multi or pr.count)
-        if (self.partial_scene and (size_comparison or pr.near or pr.side)
+        position_comparison = (pr.near or pr.side) and (not pr.msize or pr.count > 1)
+        if (self.partial_scene and (size_comparison or position_comparison)
                 and len(c) < max(pr.count, 3 if size_comparison and pr.comp == "mid" else 2)):
             self.missing_parts = True
             self.notes.append(f"too few {pr.kind} candidates for the relative reference")
