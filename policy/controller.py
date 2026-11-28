@@ -56,6 +56,7 @@ WASHER_PINCH_Z = float(os.environ.get("RC_WASHER_Z", "0.04"))
 TRANSIT_Z = 0.30            # pinch height for travelling over the fixture and the bolts standing in it
 FIXTURE_CLEARANCE = 0.004
 BLOCKED_LAG = 0.035
+HOLD_FLANGE_LEAD = 0.03
 ON_BASE_DRIFT = 0.03
 VMAX = 0.012                 # m per step of the commanded pinch point (0.24 m/s)
 OPEN, CLOSED = 1.0, 0.0
@@ -287,6 +288,13 @@ class Kinematics:
                 return dq
             dq = dq * 0.5
         return np.zeros_like(dq)
+
+    def hold_step(self, q_target: np.ndarray, q_measured: np.ndarray) -> np.ndarray:
+        if self.flange is not None:
+            lead = float(np.linalg.norm(self.flange_pos(q_target) - self.flange_pos(q_measured)))
+            if lead > HOLD_FLANGE_LEAD:
+                return self.safe_step(q_target, (q_measured - q_target) * (1. - HOLD_FLANGE_LEAD / lead), q_measured)
+        return np.zeros(NJ)
 
     def ik(self, q0: np.ndarray, p_des: np.ndarray, R_des: np.ndarray, iters: int = 30) -> np.ndarray:
         q = np.array(q0, dtype=float)
@@ -714,6 +722,8 @@ class Expert:
             at_waypoint = dist <= vmax and rest == 0.0
             if at_waypoint and np.abs(dq).max() < 1e-6 and np.abs(q_des - w.target).max() >= 0.01:
                 raise Stuck
+            if not np.any(dq) and hold:
+                dq = self.kin.hold_step(w.target, w.q)
             if not w.step(dq, grip):
                 return False
             n_iter += 1
@@ -725,8 +735,11 @@ class Expert:
                     raise Stuck  # the IK/safety limits stopped short: never act (e.g. release) as if we got there
                 break
         for _ in range(hold):
-            if not w.step(np.zeros(NJ), grip):
+            brake = self.kin.hold_step(w.target, w.q)
+            if not w.step(brake, grip):
                 return False
+            if np.any(brake):
+                self.cmd, self.R = self.kin.fk(w.target)
         if self.verbose:
             pp, _ = self.kin.fk(w.q)
             print(f"  step={self.sc.step} cmd={self.cmd.round(3)} pinch={pp.round(3)} "

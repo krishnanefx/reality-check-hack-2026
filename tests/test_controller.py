@@ -25,6 +25,10 @@ def test_safe_step_reserves_flange_speed_margin_on_fixture_reorientation():
     lag_limited = kin.safe_step(q, dq, measured)
     assert 0.06 < np.linalg.norm(kin.flange_pos(q + lag_limited) - flange) / CONTROL_DT <= 0.08
     np.testing.assert_allclose(kin.safe_step(q, -dq, measured), kin.safe_step(q, -dq, q))
+    brake = kin.hold_step(q, measured)
+    assert np.linalg.norm(kin.flange_pos(q + brake) - kin.flange_pos(measured)) < np.linalg.norm(
+        kin.flange_pos(q) - kin.flange_pos(measured))
+    np.testing.assert_array_equal(kin.hold_step(q, q), np.zeros(NJ))
 
 
 def test_move_stops_when_joint_target_cannot_converge():
@@ -68,7 +72,8 @@ def test_contact_guard_allows_tracking_lag_but_backs_off_a_blocked_descent(obstr
 
     expert.w = SimpleNamespace(target=target, q=measured, step=step)
     expert.kin = SimpleNamespace(fk=fk, ik=lambda q, p, R: np.array([p[2], *q[1:]]),
-                                 safe_step=lambda q, dq, measured: dq)
+                                 safe_step=lambda q, dq, measured: dq,
+                                 hold_step=lambda q, measured: np.zeros(NJ))
     expert.cmd, expert.R = fk(target)
     destination = np.array([0., 0., .05])
 
@@ -139,7 +144,7 @@ def test_blocked_waypoint_recovers_from_reachable_pose_before_retrying():
         return True
 
     expert.w = SimpleNamespace(target=target, q=target, step=step)
-    expert.kin = SimpleNamespace(ik=ik, fk=fk, safe_step=safe_step)
+    expert.kin = SimpleNamespace(ik=ik, fk=fk, safe_step=safe_step, hold_step=lambda *_: np.zeros(NJ))
     expert.cmd, expert.R = fk(target)
     expert.pick_and_place = pick
     kinds = []
