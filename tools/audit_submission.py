@@ -133,27 +133,67 @@ def _resolve_git_ref(repo: Path, ref: str | None) -> tuple[str | None, str | Non
 
 
 def _export_git_ref(repo: Path, ref: str) -> Path:
-    """Export the exact committed tree at `ref` via read-tree + checkout-index (ignores .gitattributes export-ignore/subst)."""
+    """Export raw committed blobs at `ref` via `ls-tree` + `cat-file --batch` (zero filters or .gitattributes)."""
     out_dir = Path(tempfile.mkdtemp(prefix="rc-audit-ref-"))
-    idx_fd, idx_path = tempfile.mkstemp(prefix="rc-audit-idx-")
-    os.close(idx_fd)
-    os.unlink(idx_path)
-    env = dict(os.environ, GIT_INDEX_FILE=idx_path)
     try:
-        subprocess.run(["git", "-C", str(repo), "read-tree", ref], env=env, capture_output=True, check=True)
-        subprocess.run(
-            ["git", "-C", str(repo), "checkout-index", "-a", "-f", f"--prefix={out_dir}/"],
-            env=env,
+        ls = subprocess.run(
+            ["git", "-C", str(repo), "ls-tree", "-r", "-z", ref],
             capture_output=True,
             check=True,
         )
+        items: list[tuple[str, str, str]] = []
+        for raw in ls.stdout.split(b"\0"):
+            if not raw:
+                continue
+            meta, _, path_b = raw.partition(b"\t")
+            parts = meta.decode("ascii", errors="replace").split()
+            if len(parts) < 3 or parts[1] != "blob":
+                continue
+            items.append((parts[0], parts[2], path_b.decode("utf-8", errors="surrogateescape")))
+
+        symlinks: list[Path] = []
+        if items:
+            cat = subprocess.Popen(
+                ["git", "-C", str(repo), "cat-file", "--batch"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+            )
+            assert cat.stdin is not None and cat.stdout is not None
+            try:
+                for mode, sha, rel in items:
+                    cat.stdin.write(f"{sha}\n".encode("ascii"))
+                    cat.stdin.flush()
+                    header = cat.stdout.readline().decode("ascii", errors="replace").strip()
+                    hparts = header.split()
+                    if len(hparts) < 3 or hparts[1] != "blob":
+                        raise ValueError(f"unexpected git cat-file header for {rel}: {header}")
+                    size = int(hparts[2])
+                    data = cat.stdout.read(size)
+                    cat.stdout.read(1)  # trailing LF
+                    dest = out_dir / rel
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    if mode == "120000":
+                        dest.symlink_to(data.decode("utf-8", errors="surrogateescape"))
+                        symlinks.append(dest)
+                    else:
+                        dest.write_bytes(data)
+                        if mode == "100755":
+                            os.chmod(dest, 0o755)
+            finally:
+                cat.stdin.close()
+                cat.stdout.close()
+                cat.wait()
+
+        base = out_dir.resolve()
+        for s in symlinks:
+            try:
+                s.resolve(strict=True).relative_to(base)
+            except (OSError, ValueError, RuntimeError) as exc:
+                raise ValueError(f"broken, cyclic, or escaping symlink in committed ref: {s.relative_to(out_dir)}") from exc
         return out_dir
     except Exception:
         shutil.rmtree(out_dir, ignore_errors=True)
         raise
-    finally:
-        if os.path.exists(idx_path):
-            os.unlink(idx_path)
 
 
 def _iter_repo_entries(repo: Path, ref: str | None = None) -> tuple[list[tuple[str, int]], str]:
@@ -795,8 +835,13 @@ def audit_docker_offline(
             "--tmpfs", "/scratch:rw,size=512m",
         ]
         sample_obs = repo / "scripts" / "sample_obs"
-        if sample_obs.is_dir():
-            base_cmd += ["-v", f"{sample_obs.resolve()}:/sample_obs:ro"]
+        if sample_obs.is_dir() and not sample_obs.is_symlink():
+            try:
+                sample_obs.resolve(strict=True).relative_to(repo.resolve())
+                if not _external_symlinks(sample_obs):
+                    base_cmd += ["-v", f"{sample_obs.resolve()}:/sample_obs:ro"]
+            except (OSError, ValueError, RuntimeError):
+                pass
         if weights_mount is not None:
             ext_links = _external_symlinks(weights_mount)
             if ext_links:
@@ -912,7 +957,11 @@ def run_audit(
     try:
         audit_root = repo
         if resolved_ref is not None:
-            exported_dir = _export_git_ref(repo, resolved_ref)
+            try:
+                exported_dir = _export_git_ref(repo, resolved_ref)
+            except ValueError as exc:
+                results.append(CheckResult("repo", "FAIL", "symlinks", str(exc)))
+                return results
             audit_root = exported_dir
 
         m_res, manifest = audit_manifest(audit_root, strict_entry=strict_entry)
