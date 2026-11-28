@@ -15,8 +15,8 @@ from . import controller, geometry, instruction
 from .scene import PartState, SceneState
 
 CAMERAS = ("wrist", "left", "right")
-START_RETRY_STEPS = 3
-SCOPE_RETRY_STEPS = 8
+START_RETRY_FRAMES = 3
+SCOPE_RETRY_FRAMES = 8
 REACQUIRE_AFTER_STEPS = 8
 
 
@@ -111,11 +111,16 @@ class CameraScene:
         scene.extra["scope_open"] = bool(self.plan.scope_kinds) and not self.plan_committed
         scene.goals = [] if scene.extra["scope_open"] and self.plan.missing_parts else self.plan.goals
         scene.extra["plan_pending"] = not self.plan_committed and (not scene.goals or self.plan.missing_parts)
+
+    def _opening_deadline(self, scene: SceneState) -> None:
         if scene.extra["scope_open"] and self.plan.missing_parts:
-            scene.extra["retry_until"] = self.scope_retry_until
+            frames = SCOPE_RETRY_FRAMES
+        elif not scene.goals or self.plan.missing_parts or not scene.extra["fixture_ok"] or self.plan.scope_scan:
+            frames = START_RETRY_FRAMES
         else:
-            scene.extra["retry_until"] = (self.retry_until if not scene.goals or self.plan.missing_parts
-                                          or not scene.extra["fixture_ok"] or self.plan.scope_scan else 0)
+            frames = 0
+        remaining = frames - self.opening_frames
+        scene.extra["retry_until"] = scene.step + remaining if remaining > 0 else 0
 
     def _fit_goal(self) -> None:
         if self.goal_detections is not None:
@@ -133,15 +138,15 @@ class CameraScene:
         estimate, scene = self._estimate(self.detector.detect(frame), frame.joints)
         self._set_side_cameras(estimate)
         self.text = text
-        self.retry_until = step + START_RETRY_STEPS
-        self.scope_retry_until = step + SCOPE_RETRY_STEPS
+        self.opening_frames = 0
         self.plan_committed = False
         self.goal_detections = None if goal is None else self.detector.detect(goal)
         self.goal_parts = None
         self._fit_goal()
         scene.step = step
-        scene.extra["scope_confirm_until"] = self.retry_until
+        scene.extra["scope_confirm_until"] = step + START_RETRY_FRAMES
         self._plan(scene)
+        self._opening_deadline(scene)
         self.current = scene
         self.hand_anchor = None
         self.last_seen = {name: step for name in scene.parts}
@@ -252,7 +257,7 @@ class CameraScene:
         scene = self.current
         detections = self.detector.detect(frame)
         fx_views = {name for name, ds in detections.items() if any(d.cls == "fixture" for d in ds)}
-        opening = 0 < scene.extra["retry_until"] and step <= scene.extra["retry_until"]
+        opening = scene.step < scene.extra["retry_until"]
         kinds = frozenset({"any"}) if scene.extra["plan_pending"] else (
             self.plan.scope_kinds if scene.extra["scope_open"] else frozenset())
         discover = kinds if kinds and not opening and self._scope_evidence(scene, detections, kinds) else frozenset()
@@ -329,4 +334,6 @@ class CameraScene:
             elif self.hand_anchor is not None and self.hand_anchor[2] in observed:
                 self.hand_anchor = None
         self.current = SceneState(parts, scene.seats, scene.goals, step, {**scene.extra, "observed": sorted(observed)})
+        self.opening_frames += 1
+        self._opening_deadline(self.current)
         return self.current

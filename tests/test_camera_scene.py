@@ -164,6 +164,33 @@ def test_resolved_relative_scope_does_not_wait_or_refit_for_unrelated_single_vie
     assert len(refreshed.parts) == len(start.parts)
 
 
+def test_each_nut_opening_scan_counts_frames_not_skipped_actions():
+    detector = ImageDetector()
+    source = _camera_scene(detector)
+    pose = FixturePose(*NOMINAL_XY, NOMINAL_YAW)
+    fixture = {k: fixture_points(pose, v[None])[0] for k, v in G.FIXTURE_LOCAL.items()}
+    cams = {"wrist": source.wrist.at(np.zeros(6)), "left": G.side_nominal("left"), "right": G.side_nominal("right")}
+
+    def nut(cam, cls, x):
+        spec = G.KIT[cls]
+        points = {key: np.array([x, -.13, spec.lying_radius]) + v for key, v in G.nut_body_points(spec).items()}
+        return _detect(cam, cls, points, "flat")
+
+    detector.scenes[0] = {name: [_detect(cam, "fixture", fixture), nut(cam, "nut_m30", .49)]
+                          for name, cam in cams.items()}
+    detector.scenes[1] = {name: ds.copy() for name, ds in detector.scenes[0].items()}
+    detector.scenes[1]["wrist"].append(nut(cams["wrist"], "nut_m24", .62))
+    start = source.start(_frame(0), "Put each nut into its matching pocket.")
+    assert {goal.seat for goal in start.goals} == {"hex_m30"}
+    assert start.step < start.extra["retry_until"]
+    refreshed = source.update(_frame(1), step=16)
+    assert {goal.seat for goal in refreshed.goals} == {"hex_m30", "hex_m24"}
+    assert refreshed.step < refreshed.extra["retry_until"]
+    source.update(_frame(1), step=20)
+    last = source.update(_frame(1), step=24)
+    assert last.step >= last.extra["retry_until"]
+
+
 def test_displaced_nut_reacquired_only_with_multiple_views():
     detector = ImageDetector()
     source = _camera_scene(detector)
