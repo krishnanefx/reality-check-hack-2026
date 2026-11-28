@@ -62,39 +62,40 @@ and magenta marks the current policy's cyan pixels.
 
 We fixed the fixture pose and intrinsics and fit an independent translation and rotation to each
 camera. The objective was silhouette IoU with the pooled cyan masks in a fixed crop around the
-fixture (to exclude unrelated cyan). Full-frame IoU is also reported. Per-episode fits start from the
+fixture (to exclude unrelated cyan). Both the projected silhouette and the observed mask are
+clipped to that crop for the fit. Full-frame IoU is also reported. Per-episode fits start from the
 shared fit and use the same bounds, so their spread measures local sensitivity, not the full
 uncertainty in camera pose. Rotation components are a world-axis rotation vector, not Euler
 angles; `R_corrected = Exp(delta) @ R_nominal`.
 
 | Camera | Shared translation x, y, z (mm) | Shared rotation vector x, y, z (degrees) | Rotation magnitude |
 |---|---:|---:|---:|
-| Left | −10.67, 6.51, −2.28 | −1.20, −0.09, 0.13 | 1.21° |
-| Right | −19.55, 6.35, −28.73 | −0.33, 2.22, 0.80 | 2.38° |
+| Left | −13.73, 11.32, −1.32 | −1.21, −0.23, 0.69 | 1.41° |
+| Right | −36.98, 14.76, 6.92 | −1.28, −0.72, 1.02 | 1.79° |
 
 | Camera / mask | Nominal median [p05, p95] | Shared median [p05, p95] | Independent fit median [p05, p95] |
 |---|---:|---:|---:|
-| Left cropped | 0.874 [0.801, 0.886] | 0.946 [0.879, 0.963] | 0.952 [0.914, 0.964] |
-| Left full | 0.595 [0.453, 0.832] | 0.638 [0.487, 0.903] | — |
-| Right cropped | 0.613 [0.153, 0.746] | 0.777 [0.170, 0.893] | 0.777 [0.173, 0.895] |
-| Right full | 0.577 [0.140, 0.712] | 0.707 [0.155, 0.868] | — |
+| Left cropped | 0.874 [0.801, 0.886] | 0.944 [0.879, 0.961] | 0.949 [0.910, 0.963] |
+| Left full | 0.595 [0.453, 0.832] | 0.636 [0.486, 0.903] | — |
+| Right cropped | 0.613 [0.153, 0.746] | 0.779 [0.169, 0.897] | 0.779 [0.172, 0.898] |
+| Right full | 0.577 [0.140, 0.712] | 0.708 [0.154, 0.874] | — |
 
 | Camera | Per-episode translation p05–p95, x / y / z (mm) | Per-episode rotation p05–p95, x / y / z (degrees) |
 |---|---|---|
-| Left | [−18.47, −4.62] / [2.35, 15.06] / [−5.48, 0.42] | [−1.55, −1.02] / [−0.31, 0.08] / [−0.06, 0.24] |
-| Right | [−19.55, 24.03] / [3.13, 10.02] / [−29.79, −23.47] | [−0.45, −0.10] / [1.99, 2.76] / [0.66, 1.04] |
+| Left | [−23.83, −6.46] / [8.76, 21.71] / [−4.43, 0.97] | [−1.62, −1.01] / [−0.54, −0.01] / [0.44, 1.06] |
+| Right | [−38.25, −4.85] / [13.63, 19.01] / [0.80, 10.70] | [−1.41, −1.11] / [−0.85, −0.12] / [0.87, 1.15] |
 
 The gripper links were projected from the arm model with recorded arm joints and the model's
 default finger positions; the opening channel does not specify individual finger joint angles.
-Only **2** left and **3** right start images had at least one projected gripper body origin in frame,
-before and after the shared correction. A sparse cross-check compares projected pad mesh centres
+Only **2** left and **3** right start images had at least one projected gripper body origin in frame
+before correction; after correction the counts were **2** left and **4** right. A sparse cross-check compares projected pad mesh centres
 to manually marked visible pad centres; left/right below refer to the pad names. Neither check
 was used to fit the side cameras.
 
 | Camera / episode | Nominal pad errors, left / right (px) | Corrected pad errors, left / right (px) |
 |---|---:|---:|
-| Left / 60 | 10.5 / 20.8 | 7.6 / 9.7 |
-| Right / 79 | 29.6 / 29.2 | 23.7 / 26.1 |
+| Left / 60 | 10.5 / 20.8 | 8.2 / 7.6 |
+| Right / 79 | 29.6 / 29.2 | 15.0 / 14.8 |
 
 The right fit improves overlap and the pad check but remains vertically off. Validate the extrinsics
 against independent landmarks or a target seen in both side cameras. Small silhouette residuals

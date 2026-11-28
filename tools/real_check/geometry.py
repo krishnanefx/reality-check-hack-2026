@@ -56,10 +56,15 @@ def corrected(cam, delta):
     return Camera(cam.pos + shift / 1000, Rotation.from_rotvec(angle, degrees=True).as_matrix() @ cam.R, cam.fovy)
 
 
-def roi_mask(mask, cam):
+def roi_slices(cam):
     x0, y0, x1, y1 = SIDE_CROPS[cam]
+    return np.s_[y0:y1, x0:x1]
+
+
+def roi_mask(mask, cam):
+    roi = roi_slices(cam)
     out = np.zeros_like(mask)
-    out[y0:y1, x0:x1] = mask[y0:y1, x0:x1]
+    out[roi] = mask[roi]
     return out
 
 
@@ -68,13 +73,17 @@ def fit_sides(real, arm, output):
     for name in CAMS[1:]:
         cam = side_camera(name)
         masks_raw = [cyan_mask(rgb(folder / f"{name}.jpg")) for folder, _ in real]
-        masks = [roi_mask(m, name) for m in masks_raw]
+        roi = roi_slices(name)
+        masks = [m[roi] for m in masks_raw]
         base = silhouette(cam, NOMINAL)
         pooled = np.mean(masks, axis=0)
         pooled_area = pooled.sum()
 
+        def projected_roi(delta):
+            return silhouette(corrected(cam, delta), NOMINAL)[roi]
+
         def overlap(delta):
-            pred = silhouette(corrected(cam, delta), NOMINAL)
+            pred = projected_roi(delta)
             intersect = pooled[pred].sum()
             union = pooled_area + pred.sum() - intersect
             return -intersect / union if union else 0.0
@@ -86,7 +95,7 @@ def fit_sides(real, arm, output):
         individual, individual_iou = [], []
         for mask in masks:
             def objective(delta):
-                return -iou(mask, silhouette(corrected(cam, delta), NOMINAL))
+                return -iou(mask, projected_roi(delta))
 
             result = minimize(objective, shared, method="Powell", bounds=BOUNDS, options={"maxiter": 25})
             best = result.x if result.fun < objective(shared) else shared
@@ -94,8 +103,8 @@ def fit_sides(real, arm, output):
             individual_iou.append(-objective(best))
         results[name] = {
             "nominal_iou_full": summary([iou(base, m) for m in masks_raw]),
-            "nominal_iou_roi": summary([iou(base, m) for m in masks]),
-            "shared_iou_roi": summary([iou(shared_mask, m) for m in masks]),
+            "nominal_iou_roi": summary([iou(base[roi], m) for m in masks]),
+            "shared_iou_roi": summary([iou(shared_mask[roi], m) for m in masks]),
             "shared_iou_full": summary([iou(shared_mask, m) for m in masks_raw]),
             "correction": shared.tolist(),
             "rotation_magnitude_deg": float(np.linalg.norm(shared[3:])),
@@ -105,14 +114,15 @@ def fit_sides(real, arm, output):
             "episodes": [dict(episode_index=meta["episode_index"], correction=d, iou_roi=s)
                          for (_, meta), d, s in zip(real, individual, individual_iou)],
         }
-        scores = np.array([iou(shared_mask, m) for m in masks])
+        scores = np.array([iou(shared_mask[roi], m) for m in masks])
         for label, index in (("median", np.argmin(np.abs(scores - np.median(scores)))), ("worst", np.argmin(scores))):
             folder, meta = real[index]
             xyz = gripper_points(arm, meta) if arm else None
-            before = overlay(rgb(folder / f"{name}.jpg"), masks[index], cam, NOMINAL, xyz)
-            after = overlay(rgb(folder / f"{name}.jpg"), masks[index], shared_cam, NOMINAL, xyz)
+            mask = roi_mask(masks_raw[index], name)
+            before = overlay(rgb(folder / f"{name}.jpg"), mask, cam, NOMINAL, xyz)
+            after = overlay(rgb(folder / f"{name}.jpg"), mask, shared_cam, NOMINAL, xyz)
             write_pair(before, after, output / f"{name}_{label}.png",
-                       (f"Episode {meta['episode_index']} | nominal IoU {iou(base, masks[index]):.3f}",
+                       (f"Episode {meta['episode_index']} | nominal IoU {iou(base[roi], masks[index]):.3f}",
                         f"Shared correction | IoU {scores[index]:.3f}"), SIDE_CROPS[name])
         if arm:
             ep, observed, crop = PAD_CHECKS[name]
