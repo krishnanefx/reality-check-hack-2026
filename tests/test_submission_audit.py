@@ -83,18 +83,36 @@ def test_weights_dir_flags_external_symlinks(tmp_path: Path):
     assert by["weights.self_contained"].status == "FAIL"
 
 
-def test_repo_limits_ignores_gitignored_data(tmp_path: Path):
+def test_repo_limits_uses_committed_ref(tmp_path: Path):
     import subprocess
 
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=tmp_path, check=True)
     (tmp_path / ".gitignore").write_text("data/\n")
     (tmp_path / "README.md").write_text("hi\n")
+    (tmp_path / ".venv").mkdir()
+    (tmp_path / ".venv" / "committed.mp4").write_bytes(b"video")
+    subprocess.run(["git", "add", "-f", ".gitignore", "README.md", ".venv/committed.mp4"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=tmp_path, check=True)
     (tmp_path / "data").mkdir()
-    (tmp_path / "data" / "arm.mjb").write_bytes(b"0" * 1024)
+    (tmp_path / "data" / "private-copy.mp4").write_bytes(b"0" * 1024)
     res = audit.audit_repo_limits(tmp_path)
     by = _by_name(res)
-    assert by["repo.forbidden_files"].status == "PASS"
-    assert by["repo.file_count"].detail.startswith("2 /")
+    assert by["repo.forbidden_files"].status == "FAIL"
+    assert ".venv/committed.mp4" in by["repo.forbidden_files"].detail
+    assert "private-copy.mp4" not in by["repo.forbidden_files"].detail
+    assert by["repo.file_count"].detail.startswith("3 /")
+
+
+def test_weights_dir_enforces_size_cap_and_warns_unknown_entry(tmp_path: Path):
+    sparse = tmp_path / "huge.bin"
+    with open(sparse, "wb") as f:
+        f.truncate(108_000_000_000)
+    res = audit.audit_weights_dir(tmp_path, "policy.custom:CustomPolicy")
+    by = _by_name(res)
+    assert by["weights.size_cap"].status == "FAIL"
+    assert by["weights.required_files_unchecked"].status == "WARN"
 
 
 def test_standalone_program_entry_without_policy_dir(tmp_path: Path):
@@ -113,3 +131,40 @@ def test_package_module_entry_scans_dunder_main(tmp_path: Path):
     res = audit.audit_policy_static(tmp_path, entry_point="myserver")
     by = _by_name(res)
     assert by["static.bundled_assets"].status == "FAIL"
+
+
+def test_docker_ro_smoke_catches_write_beside_file(tmp_path: Path):
+    import os
+    import shutil
+
+    if shutil.which("docker") is None:
+        return
+    os.chmod(tmp_path, 0o755)
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"contract": "v0", "schema_version": 3, "entry_point": "policy.probe:WritePolicy"})
+    )
+    (tmp_path / "policy").mkdir()
+    (tmp_path / "policy" / "__init__.py").write_text("")
+    (tmp_path / "policy" / "probe.py").write_text(
+        "from pathlib import Path\n"
+        "from rc_sdk.policy import Policy\n"
+        "class WritePolicy(Policy):\n"
+        "    def load(self):\n"
+        "        Path(__file__).with_name('wrote.txt').write_text('boom')\n"
+        "    def act(self, obs):\n"
+        "        return {'type': 'joint_delta', 'values': [0.0]*6, 'gripper': 0.0}\n"
+    )
+    weights = tmp_path / "w"
+    weights.mkdir()
+    os.chmod(weights, 0o755)
+    (weights / "dummy.bin").write_bytes(b"ok")
+    os.chmod(weights / "dummy.bin", 0o644)
+    res = audit.audit_docker_offline(tmp_path, audit.DEFAULT_IMAGE, weights, "policy.probe:WritePolicy", strict_entry=True)
+    by = _by_name(res)
+    assert by["docker.ro_smoke_test"].status == "FAIL"
+    assert "Read-only file system" in by["docker.ro_smoke_test"].detail or "load_failed" in by["docker.ro_smoke_test"].detail
+
+    # Also verify strict_entry=True fails when --weights is omitted for non-starter policy
+    res_no_w = audit.audit_docker_offline(tmp_path, audit.DEFAULT_IMAGE, None, "policy.probe:WritePolicy", strict_entry=True)
+    by_no_w = _by_name(res_no_w)
+    assert by_no_w["docker.ro_smoke_test"].status == "FAIL"

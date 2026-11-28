@@ -77,14 +77,15 @@ All 9 modules under `policy/` import cleanly under `python3 -I` (isolated mode) 
 
 ## 4. Repository Limits & Hygiene
 
-| Limit (`CHALLENGE.md`) | Measured | Status |
+| Limit (`CHALLENGE.md`) | Measured (`HEAD`) | Status |
 |---|---|---|
 | Max 2,000 files | 97 files | PASS |
-| Max 200 MiB total (excl. `.git`) | 2.55 MiB | PASS |
-| Max 20 MiB per file | 0.25 MiB (`docs/real_check/pair_wrist_2.png`) | PASS |
+| Max 200 MB total (committed tree) | 2.68 MB | PASS |
+| Max 20 MB per file | 0.26 MB (`docs/real_check/pair_wrist_2.png`) | PASS |
+| Max 107.4 GB weights repo | Enforced via `--weights` | PASS |
 | No committed weights, tokens, or videos | 0 found | PASS |
 
-`.gitignore` was hardened to also exclude `*.mjb`, `*.pth`, `*.onnx`, and `*.mp4` (since `arm.mjb` is 33 MB and would violate the 20 MiB single-file limit if accidentally committed).
+`.gitignore` was hardened to also exclude `*.mjb`, `*.pth`, `*.onnx`, and `*.mp4` (since `arm.mjb` is 33 MB and would violate the 20 MB single-file limit if accidentally committed).
 
 ---
 

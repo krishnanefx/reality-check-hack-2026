@@ -35,8 +35,9 @@ DEFAULT_IMAGE = (
     "sha256:2f1c2229eb45fd94bba7bdaf0bee623246d96f2664f24396ff41adc872842f99"
 )
 
-MAX_REPO_BYTES = 200 * 1024 * 1024
-MAX_FILE_BYTES = 20 * 1024 * 1024
+MAX_REPO_BYTES = 200_000_000  # 200 MB per CHALLENGE.md
+MAX_FILE_BYTES = 20_000_000  # 20 MB per CHALLENGE.md
+MAX_WEIGHTS_BYTES = 107_400_000_000  # 107.4 GB per CHALLENGE.md
 MAX_REPO_FILES = 2000
 
 ENTRY_POINT_RE = re.compile(
@@ -101,66 +102,90 @@ def _entry_kind(value: object) -> str:
     raise ValueError("entry_point must be 'package.module:Attr', a dotted module path, or a relative .py path")
 
 
-def _iter_repo_files(repo: Path) -> list[Path]:
-    """List files that belong to the submission: tracked + non-ignored untracked in git repos, else walk."""
-    if (repo / ".git").exists():
-        proc = subprocess.run(
-            ["git", "-C", str(repo), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+def _iter_repo_entries(repo: Path, ref: str = "HEAD") -> tuple[list[tuple[str, int]], str]:
+    """Return [(rel_path, size_bytes), ...] for the submitted git ref (or working tree if not a git repo)."""
+    is_git = (repo / ".git").exists()
+    if is_git:
+        verify = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--verify", f"{ref}^{{tree}}"],
             capture_output=True,
         )
-        if proc.returncode == 0:
-            out: list[Path] = []
-            for raw in proc.stdout.split(b"\0"):
-                if not raw:
-                    continue
-                p = repo / raw.decode("utf-8", errors="surrogateescape")
-                if p.is_file() and not p.is_symlink():
-                    out.append(p)
-            return out
-    files: list[Path] = []
+        if verify.returncode == 0:
+            proc = subprocess.run(
+                ["git", "-C", str(repo), "ls-tree", "-r", "-l", "-z", ref],
+                capture_output=True,
+            )
+            if proc.returncode == 0:
+                entries: list[tuple[str, int]] = []
+                for raw in proc.stdout.split(b"\0"):
+                    if not raw:
+                        continue
+                    meta, _, path_b = raw.partition(b"\t")
+                    parts = meta.decode("ascii", errors="replace").split()
+                    if len(parts) < 4 or parts[1] != "blob" or parts[0] == "120000":
+                        continue
+                    size = int(parts[3]) if parts[3].isdigit() else 0
+                    entries.append((path_b.decode("utf-8", errors="surrogateescape"), size))
+                return entries, f"git:{ref}"
+    entries = []
     for root, dirs, filenames in os.walk(repo):
         dirs[:] = [d for d in dirs if d not in (".git", ".venv", "__pycache__")]
         for fn in filenames:
+            if fn == ".git":
+                continue
             p = Path(root) / fn
             if p.is_file() and not p.is_symlink():
-                files.append(p)
-    return files
+                entries.append((str(p.relative_to(repo)), p.stat().st_size))
+    return entries, "worktree"
 
 
-def audit_repo_limits(repo: Path) -> list[CheckResult]:
+def audit_repo_limits(repo: Path, ref: str = "HEAD") -> list[CheckResult]:
     results: list[CheckResult] = []
-    files = _iter_repo_files(repo)
+    entries, source = _iter_repo_entries(repo, ref=ref)
 
-    total_bytes = sum(p.stat().st_size for p in files)
-    largest = max(files, key=lambda p: p.stat().st_size) if files else None
-    largest_bytes = largest.stat().st_size if largest else 0
+    total_bytes = sum(sz for _, sz in entries)
+    largest = max(entries, key=lambda item: item[1]) if entries else None
+    largest_bytes = largest[1] if largest else 0
 
-    status_count = "FAIL" if len(files) > MAX_REPO_FILES else "PASS"
-    results.append(CheckResult("repo", status_count, "file_count", f"{len(files)} / {MAX_REPO_FILES} files"))
+    status_count = "FAIL" if len(entries) > MAX_REPO_FILES else "PASS"
+    results.append(CheckResult("repo", status_count, "file_count", f"{len(entries)} / {MAX_REPO_FILES} files ({source})"))
 
     status_size = "FAIL" if total_bytes > MAX_REPO_BYTES else "PASS"
     results.append(
-        CheckResult("repo", status_size, "repo_size", f"{total_bytes / (1024 * 1024):.2f} MiB / 200 MiB")
+        CheckResult("repo", status_size, "repo_size", f"{total_bytes / 1_000_000:.2f} MB / 200 MB ({source})")
     )
 
     status_max = "FAIL" if largest_bytes > MAX_FILE_BYTES else "PASS"
-    largest_rel = str(largest.relative_to(repo)) if largest else "(none)"
+    largest_rel = largest[0] if largest else "(none)"
     results.append(
         CheckResult(
             "repo", status_max, "max_file_size",
-            f"{largest_bytes / (1024 * 1024):.2f} MiB / 20 MiB ({largest_rel})",
+            f"{largest_bytes / 1_000_000:.2f} MB / 20 MB ({largest_rel})",
         )
     )
 
     bad_files = []
-    for p in files:
-        rel = p.relative_to(repo)
+    for rel, _ in entries:
+        p = Path(rel)
         if p.name in FORBIDDEN_NAMES or p.name.startswith(".env.") or p.suffix.lower() in FORBIDDEN_EXTS:
-            bad_files.append(str(rel))
+            bad_files.append(rel)
     if bad_files:
         results.append(CheckResult("repo", "FAIL", "forbidden_files", f"found: {', '.join(sorted(bad_files)[:10])}"))
     else:
-        results.append(CheckResult("repo", "PASS", "forbidden_files", "no weights, secrets, or videos in tree"))
+        results.append(CheckResult("repo", "PASS", "forbidden_files", f"no weights, secrets, or videos in {source}"))
+
+    if source.startswith("git:"):
+        st = subprocess.run(["git", "-C", str(repo), "status", "--porcelain"], capture_output=True, text=True)
+        if st.returncode == 0 and st.stdout.strip():
+            n_dirty = len(st.stdout.strip().splitlines())
+            results.append(
+                CheckResult(
+                    "repo",
+                    "WARN",
+                    "working_tree_dirty",
+                    f"{n_dirty} uncommitted/untracked path(s) differ from {ref}; repo limits reflect committed {ref}",
+                )
+            )
     return results
 
 
@@ -410,6 +435,17 @@ def audit_weights_dir(weights: Path, entry_point: str | None) -> list[CheckResul
     else:
         results.append(CheckResult("weights", "PASS", "self_contained", "no symlinks pointing outside weights dir"))
 
+    total_bytes = sum(p.stat().st_size for p in files)
+    status_cap = "FAIL" if total_bytes > MAX_WEIGHTS_BYTES else "PASS"
+    results.append(
+        CheckResult(
+            "weights",
+            status_cap,
+            "size_cap",
+            f"{total_bytes / 1_000_000_000:.3f} GB / 107.4 GB",
+        )
+    )
+
     archives = [str(p.relative_to(weights)) for p in files if p.suffix.lower() in ARCHIVE_EXTS]
     if archives:
         results.append(CheckResult("weights", "FAIL", "no_archives", f"archives forbidden in /weights: {archives[:5]}"))
@@ -422,6 +458,15 @@ def audit_weights_dir(weights: Path, entry_point: str | None) -> list[CheckResul
     elif entry_point and "expert_policy" in entry_point:
         ok = (weights / "arm" / "arm.mjb").is_file()
         results.append(CheckResult("weights", "PASS" if ok else "FAIL", "arm_mjb", "arm/arm.mjb present" if ok else "arm/arm.mjb missing"))
+    else:
+        results.append(
+            CheckResult(
+                "weights",
+                "WARN",
+                "required_files_unchecked",
+                f"required weight layout for {entry_point!r} is not statically known; verify with --docker --weights DIR",
+            )
+        )
     return results
 
 
@@ -440,13 +485,138 @@ def _write_example_safetensors(directory: Path) -> Path:
     return path
 
 
-def audit_docker_offline(repo: Path, image: str, weights: Path | None, entry_point: str | None) -> list[CheckResult]:
+def _stage_submission_host(repo: Path) -> Path:
+    """Stage submission on host excluding STAGING_IGNORED, world-readable for non-root Docker user."""
+    staged = Path(tempfile.mkdtemp(prefix="rc-audit-sub-"))
+    dest = staged / "submission"
+    shutil.copytree(repo, dest, ignore=shutil.ignore_patterns(*STAGING_IGNORED))
+    os.chmod(staged, 0o755)
+    for root, dirs, files in os.walk(dest):
+        os.chmod(root, 0o755)
+        for fn in files:
+            p = Path(root) / fn
+            if not p.is_symlink():
+                os.chmod(p, 0o644)
+    return dest
+
+
+_RO_SMOKE_HARNESS = r"""
+import base64, json, os, subprocess, sys, time, urllib.error, urllib.request
+from pathlib import Path
+
+port = 18080
+cmd = [sys.executable, "-I", "-m", "rc_runtime", "--submission", "/submission", "--port", str(port)]
+env = dict(os.environ)
+env.update(RC_WEIGHTS_DIR="/weights", RC_SCRATCH="/scratch", RC_POLICY_PORT=str(port), PYTHONUNBUFFERED="1")
+proc = subprocess.Popen(cmd, cwd="/submission", env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+def req(method, path, body=None):
+    r = urllib.request.Request(
+        f"http://127.0.0.1:{port}{path}",
+        method=method,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={"Content-Type": "application/json"} if body is not None else {},
+    )
+    try:
+        with urllib.request.urlopen(r, timeout=15) as resp:
+            return resp.status, json.loads(resp.read()), dict(resp.headers)
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}"), dict(e.headers)
+
+def make_jpeg_b64(name):
+    sample_p = Path("/sample_obs") / f"{name}.jpg"
+    if sample_p.is_file():
+        return base64.b64encode(sample_p.read_bytes()).decode()
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64), (0, 0, 0)).save(buf, format="JPEG")
+    return base64.b64encode(buf.getvalue()).decode()
+
+try:
+    deadline = time.monotonic() + 60
+    while True:
+        if proc.poll() is not None:
+            out = proc.stdout.read() if proc.stdout else ""
+            raise SystemExit(f"server exited early ({proc.returncode}): {out[-600:]}")
+        try:
+            st, body, _ = req("GET", "/healthz")
+            if st == 200:
+                break
+        except OSError:
+            if time.monotonic() > deadline:
+                raise SystemExit("timeout waiting for /healthz")
+            time.sleep(0.1)
+
+    while True:
+        if proc.poll() is not None:
+            out = proc.stdout.read() if proc.stdout else ""
+            raise SystemExit(f"server exited during load ({proc.returncode}): {out[-600:]}")
+        st, body, _ = req("GET", "/readyz")
+        if body.get("ready"):
+            break
+        if body.get("error"):
+            proc.terminate()
+            try:
+                out, _ = proc.communicate(timeout=3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                out, _ = proc.communicate()
+            raise SystemExit(f"/readyz failed: {body} | log: {out.strip()[-400:]}")
+        if time.monotonic() > deadline:
+            raise SystemExit(f"timeout waiting for /readyz: {body}")
+        time.sleep(0.1)
+
+    views = ("wrist", "left", "right")
+    obs = {
+        "schema_version": 3,
+        "episode_id": "ro-audit-ep",
+        "step": 0,
+        "task_id": "bolt_to_tray",
+        "instruction": "Move the bolt to the tray.",
+        "images": {v: make_jpeg_b64(v) for v in views},
+        "goal": {v: make_jpeg_b64(f"goal-{v}") for v in views},
+        "proprio": {
+            "joint_pos": [0.0, -1.5708, 1.5708, -1.5708, -1.5708, 0.0],
+            "joint_vel": [0.0] * 6,
+            "gripper": 0.9968,
+            "ee_pos": [0.5254, -0.0664, 0.3974],
+            "ee_quat": [-0.00399741, 0.00645401, 0.99997064, -0.0010422],
+        },
+    }
+    st, body, headers = req("POST", "/act", obs)
+    if st != 200:
+        raise SystemExit(f"/act returned HTTP {st}: {body}")
+    if body.get("episode_id") != "ro-audit-ep" or body.get("step") != 0:
+        raise SystemExit(f"/act bad echo: {body}")
+    action = body.get("action")
+    if not isinstance(action, dict) or action.get("type") not in ("joint_delta", "action_chunk"):
+        raise SystemExit(f"/act invalid action: {action}")
+    print("RO_SMOKE_PASS")
+finally:
+    proc.terminate()
+    try:
+        proc.wait(5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+"""
+
+
+def audit_docker_offline(
+    repo: Path,
+    image: str,
+    weights: Path | None,
+    entry_point: str | None,
+    strict_entry: bool = False,
+) -> list[CheckResult]:
     results: list[CheckResult] = []
     if shutil.which("docker") is None:
         return [CheckResult("docker", "FAIL", "docker_cli", "docker not found in PATH")]
 
     temp_weights: Path | None = None
+    staged_sub: Path | None = None
     try:
+        staged_sub = _stage_submission_host(repo)
         if weights is None and entry_point == "policy.example:ExamplePolicy":
             temp_weights = Path(tempfile.mkdtemp(prefix="rc-audit-weights-"))
             _write_example_safetensors(temp_weights)
@@ -459,9 +629,12 @@ def audit_docker_offline(repo: Path, image: str, weights: Path | None, entry_poi
 
         base_cmd = [
             "docker", "run", "--rm", "--platform", "linux/amd64", "--network", "none",
-            "-v", f"{repo.resolve()}:/submission:ro",
+            "-v", f"{staged_sub.resolve()}:/submission:ro",
             "--tmpfs", "/scratch:rw,size=512m",
         ]
+        sample_obs = repo / "scripts" / "sample_obs"
+        if sample_obs.is_dir():
+            base_cmd += ["-v", f"{sample_obs.resolve()}:/sample_obs:ro"]
         if weights_mount is not None:
             ext_links = _external_symlinks(weights_mount)
             if ext_links:
@@ -476,7 +649,7 @@ def audit_docker_offline(repo: Path, image: str, weights: Path | None, entry_poi
                 ]
             base_cmd += ["-v", f"{weights_mount.resolve()}:/weights:ro"]
 
-        # 1. rc_runtime --selfcheck
+        # 1. rc_runtime --selfcheck against read-only staged /submission
         sc = subprocess.run(
             base_cmd + ["--entrypoint", "python3", image, "-I", "-m", "rc_runtime", "--selfcheck", "--submission", "/submission"],
             capture_output=True, text=True, timeout=120,
@@ -490,7 +663,7 @@ def audit_docker_offline(repo: Path, image: str, weights: Path | None, entry_poi
         )
 
         # 2. Isolated import of all policy/*.py modules (when policy/ exists)
-        policy_dir = repo / "policy"
+        policy_dir = staged_sub / "policy"
         mods = (
             [
                 "policy" if p.stem == "__init__" else f"policy.{p.stem}"
@@ -527,27 +700,32 @@ def audit_docker_offline(repo: Path, image: str, weights: Path | None, entry_poi
             else:
                 results.append(CheckResult("docker", "FAIL", "policy_imports", imp.stderr.strip()[-300:]))
 
-        # 3. scripts/selftest.py inside judged image
+        # 3. Direct read-only rc_runtime /healthz + /readyz (load) + /act smoke test on /submission:ro
         if weights_mount is not None:
             st = subprocess.run(
-                base_cmd + ["--entrypoint", "python3", image, "-I", "/submission/scripts/selftest.py", "--weights", "/weights"],
+                base_cmd + ["--entrypoint", "python3", image, "-I", "-c", _RO_SMOKE_HARNESS],
                 capture_output=True, text=True, timeout=180,
             )
             last_line = (st.stdout.strip().splitlines() or [""])[-1]
-            ok_st = st.returncode == 0 and last_line == "ALL PASS"
-            results.append(CheckResult("docker", "PASS" if ok_st else "FAIL", "selftest", last_line or st.stderr.strip()[-200:]))
+            ok_st = st.returncode == 0 and last_line == "RO_SMOKE_PASS"
+            detail = "rc_runtime /healthz, /readyz, /act passed on /submission:ro" if ok_st else (
+                (st.stderr.strip() or st.stdout.strip())[-300:]
+            )
+            results.append(CheckResult("docker", "PASS" if ok_st else "FAIL", "ro_smoke_test", detail))
         else:
             results.append(
                 CheckResult(
                     "docker",
-                    "WARN",
-                    "selftest",
+                    "FAIL" if strict_entry else "WARN",
+                    "ro_smoke_test",
                     f"skipped load()/act() execution for {entry_point!r}: pass --weights DIR to test offline inference",
                 )
             )
     finally:
         if temp_weights is not None:
             shutil.rmtree(temp_weights, ignore_errors=True)
+        if staged_sub is not None:
+            shutil.rmtree(staged_sub.parent, ignore_errors=True)
     return results
 
 
@@ -557,9 +735,10 @@ def run_audit(
     docker: bool = False,
     image: str = DEFAULT_IMAGE,
     strict_entry: bool = False,
+    ref: str = "HEAD",
 ) -> list[CheckResult]:
     results: list[CheckResult] = []
-    results.extend(audit_repo_limits(repo))
+    results.extend(audit_repo_limits(repo, ref=ref))
     m_res, manifest = audit_manifest(repo, strict_entry=strict_entry)
     results.extend(m_res)
     entry = manifest.get("entry_point") if manifest else None
@@ -567,21 +746,22 @@ def run_audit(
     if weights is not None:
         results.extend(audit_weights_dir(weights, entry))
     if docker:
-        results.extend(audit_docker_offline(repo, image, weights, entry))
+        results.extend(audit_docker_offline(repo, image, weights, entry, strict_entry=strict_entry))
     return results
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parent.parent)
+    parser.add_argument("--ref", default="HEAD", help="git ref to audit for repo limits/hygiene (default: HEAD)")
     parser.add_argument("--weights", type=Path, default=None, help="optional local weights directory to audit")
     parser.add_argument("--docker", action="store_true", help="run offline checks inside the pinned judged image")
     parser.add_argument("--image", default=os.environ.get("RC_IMAGE", DEFAULT_IMAGE))
-    parser.add_argument("--strict-entry", action="store_true", help="fail if manifest.json still points to ExamplePolicy")
+    parser.add_argument("--strict-entry", action="store_true", help="fail if manifest.json still points to ExamplePolicy or smoke test is skipped")
     parser.add_argument("--json", action="store_true", help="emit JSON output")
     args = parser.parse_args(argv)
 
-    results = run_audit(args.repo, args.weights, args.docker, args.image, args.strict_entry)
+    results = run_audit(args.repo, args.weights, args.docker, args.image, args.strict_entry, ref=args.ref)
     fails = [r for r in results if r.status == "FAIL"]
     warns = [r for r in results if r.status == "WARN"]
 
