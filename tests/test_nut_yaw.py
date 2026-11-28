@@ -1,5 +1,7 @@
 """Tests for wrist flat estimation and the hex pocket search."""
+import base64
 import math
+from pathlib import Path
 from types import SimpleNamespace
 
 import cv2
@@ -132,3 +134,19 @@ def test_pocket_probe_reserves_actions_for_fallback():
     assert expert.place_in_pocket(None, seat, controller.CLOSED)
     assert expert.probes == []
     assert expert.release[1] > seat.top_z
+
+
+def test_policy_world_rejects_corrupt_wrist_frames(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "rc_sdk"))
+    from policy.expert_policy import _PolicyWorld
+
+    world = _PolicyWorld.__new__(_PolicyWorld)
+    for invalid in (None, "", "abc", "%%%%", "AA==", 17):
+        world.obs = {"images": {"wrist": invalid}}
+        assert world.wrist_rgb() is None
+
+    img = np.zeros((360, 640, 3), np.uint8)
+    img[:] = (30, 90, 140)
+    _, encoded = cv2.imencode(".jpg", img)
+    world.obs = {"images": {"wrist": base64.b64encode(encoded).decode()}}
+    assert np.allclose(world.wrist_rgb()[0, 0], (140, 90, 30), atol=2)
