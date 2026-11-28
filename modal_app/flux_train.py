@@ -275,7 +275,8 @@ def make_init(export_name: str) -> dict:
 
 
 @app.function(image=train_image, cpu=8.0, memory=128 * 1024, timeout=2 * 3600, volumes={"/flux": flux})
-def export(run: str, step: int | None = None, profile: str = "ema_0p10", tag: str = "") -> dict:
+def export(run: str, step: int | None = None, profile: str = "ema_0p10", tag: str = "", name: str = "") -> dict:
+    """`name`: the export folder under /flux/exports (default `<run>[-tag]`), so several steps can be kept."""
     import shutil
 
     runs = Path(f"/flux/runs/{run}-{tag}" if tag else f"/flux/runs/{run}")
@@ -285,7 +286,7 @@ def export(run: str, step: int | None = None, profile: str = "ema_0p10", tag: st
             raise FileNotFoundError(f"no complete checkpoint under {runs}")
         step = done[-1]
     ckpt = runs / f"step-{step}"
-    dest = Path(f"/flux/exports/{run}-{tag}" if tag else f"/flux/exports/{run}")
+    dest = Path(f"/flux/exports/{name}" if name else f"/flux/exports/{run}-{tag}" if tag else f"/flux/exports/{run}")
     shutil.rmtree(dest, ignore_errors=True)  # export-checkpoint refuses an existing policy
     dest.mkdir(parents=True)
     out = subprocess.run(["flux-action", "export-checkpoint", "--checkpoint", str(ckpt), "--output",

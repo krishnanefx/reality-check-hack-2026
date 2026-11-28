@@ -101,6 +101,89 @@ def eval_task(export: str, task: str, seeds: list, profile: str = "public", over
     return rows
 
 
+@app.function(image=image, gpu="RTX-PRO-6000", cpu=8.0, memory=65536, timeout=3600, volumes={"/flux": flux})
+def probe_task(export: str, tasks: list, seeds: list, every: int = 30) -> list:
+    """rceval/probe.py: the policy's predictions on the expert's own observations (open loop)."""
+    _pick_gl()
+    os.environ["RC_WEIGHTS_DIR"] = _weights_dir(export, {})
+    from rceval.probe import probe
+    from rcpolicy.flux_policy import FluxPolicy
+
+    policy = FluxPolicy()
+    policy.load()
+    rows = []
+    for t in tasks:
+        for s in seeds:
+            rows += probe(policy, t, s, every=every, log=lambda m: print(m, flush=True))
+    return rows
+
+
+@app.function(image=image, cpu=1.0, memory=4096, timeout=14 * 3600, volumes={"/flux": flux})
+def watch(run: str, tag: str, steps: list, tasks: list, seeds: list, configs: dict | None = None,
+          kill_step: int = 0, train_call: str = "") -> list:
+    """Unattended checkpoint evals: for each step, wait for /flux/runs/<run>-<tag>/step-<n>/COMPLETE, export it
+    as <run>-<tag>-s<n> (rc-flux-train export), play `tasks` x `seeds` under every config in `configs`
+    ({label: rc_policy overrides}) and write /flux/evals/<export>/summary.json. At `kill_step`, a run with 0
+    successes so far is stopped (cancels FunctionCall `train_call`). Spawn it on the deployed app."""
+    import time
+
+    export_fn = modal.Function.from_name("rc-flux-train", "export")
+    configs = configs or {"default": {}}
+    ckpt_root = Path(f"/flux/runs/{run}-{tag}")
+    history, any_success = [], False
+    for step in steps:
+        marker = ckpt_root / f"step-{step}" / "COMPLETE"
+        while True:
+            flux.reload()
+            if marker.exists():
+                break
+            if train_call:
+                try:
+                    modal.FunctionCall.from_id(train_call).get(timeout=0)
+                    flux.reload()
+                    if not marker.exists():
+                        print(f"[watch] training ended without step {step}", flush=True)
+                        return history
+                except (TimeoutError, modal.exception.TimeoutError):  # still running
+                    pass
+                except Exception as err:  # the training call failed or was cancelled
+                    print(f"[watch] training call ended: {type(err).__name__}: {err}"[:300], flush=True)
+                    flux.reload()
+                    if not marker.exists():
+                        return history
+            time.sleep(60)
+        name = f"{run}-{tag}-s{step}"
+        t0 = time.time()
+        export_fn.remote(run=run, step=step, tag=tag, name=name)
+        flux.reload()
+        summary = {"export": name, "step": step, "export_s": round(time.time() - t0), "configs": {}}
+        for label, overrides in configs.items():
+            args = [(name, t, seeds, "public", overrides, False, label) for t in tasks]
+            rows = [r for res in eval_task.starmap(args, return_exceptions=True)
+                    for r in (res if isinstance(res, list) else [{"error": repr(res)[:300]}])]
+            ok = [r for r in rows if "score" in r]
+            per_task = {t: {"success": sum(r["success"] for r in ok if r["task"] == t),
+                            "n": sum(1 for r in ok if r["task"] == t),
+                            "mean": round(sum(r["score"] for r in ok if r["task"] == t)
+                                          / max(1, sum(1 for r in ok if r["task"] == t)), 2)} for t in tasks}
+            summary["configs"][label] = {"success": sum(r["success"] for r in ok), "episodes": len(rows),
+                                         "mean_score": round(sum(r["score"] for r in ok) / max(1, len(ok)), 2),
+                                         "max_act_s": max((r["act_s"] for r in ok), default=0),
+                                         "errors": len(rows) - len(ok), "per_task": per_task}
+            any_success = any_success or summary["configs"][label]["success"] > 0
+        out = Path("/flux/evals") / name / "summary.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(summary, indent=2))
+        flux.commit()
+        print("[watch] " + json.dumps(summary), flush=True)
+        history.append(summary)
+        if kill_step and step >= kill_step and not any_success and train_call:
+            modal.FunctionCall.from_id(train_call).cancel()
+            print(f"[watch] step {step}: still 0 successes, training cancelled", flush=True)
+            break
+    return history
+
+
 def _seeds(text: str) -> list:
     out = []
     for part in text.split(","):
@@ -112,7 +195,15 @@ def _seeds(text: str) -> list:
 @app.local_entrypoint()
 def main(export: str = "v1", tasks: str = "bolt_to_tray,bolt_and_nut_to_fixture", seeds: str = "0-3",
          profile: str = "public", chunk: int = 0, mode: str = "", lead: int = -1, stub: bool = False, label: str = "",
-         steps: int = 0, guidance: float = -1.0, sampler: str = ""):
+         steps: int = 0, guidance: float = -1.0, sampler: str = "", probe: bool = False):
+    if probe:  # modal run modal_app/practice_eval.py --probe --export s1-st1 --tasks bolt_to_tray --seeds 0-1
+        rows = probe_task.remote(export, tasks.split(","), _seeds(seeds))
+        good = [r for r in rows if "err_pred" in r]
+        print(json.dumps({"probes": len(good),
+                          "err_pred_mean": round(sum(r["err_pred"] for r in good) / max(1, len(good)), 3),
+                          "err_still_mean": round(sum(r["err_still"] for r in good) / max(1, len(good)), 3),
+                          "cos_mean": round(sum(r["cos"] for r in good) / max(1, len(good)), 2)}), flush=True)
+        return
     overrides = {k: v for k, v in (("chunk", chunk or None), ("mode", mode or None),
                                    ("lead", lead if lead >= 0 else None), ("steps", steps or None),
                                    ("guidance", guidance if guidance >= 0 else None), ("sampler", sampler or None))
