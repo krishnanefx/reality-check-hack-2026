@@ -10,6 +10,10 @@ Modes (what ``pred[k, :6]`` means):
   "measured"          next measured joints (lag T by ~2 steps): aim T at pred[min(k + lead, K - 1)].
   "state_plus_delta"  measured state + sent step (expert/record.py): d0 = pred[0] - joint_pos,
                       dk = pred[k] - pred[k-1].
+
+With a ``guard`` (rcpolicy.safety.SafetyGuard) every step is scaled down where needed so the engine's
+protective stop (flange speed, safety box, J1/J3 ranges) is never reached; the emitted delta is still
+exactly what the engine adds.
 """
 from __future__ import annotations
 
@@ -33,7 +37,7 @@ def _action(values: np.ndarray, gripper: float) -> Dict:
 
 
 def convert_chunk(pred, T, joint_pos, *, mode: str = "measured", lead: int = 1,
-                  n: Optional[int] = None):
+                  n: Optional[int] = None, guard=None):
     """Turn ``pred`` (K x 7 absolute commands: 6 joints + gripper) into ``n`` joint_delta actions.
 
     Returns ``(actions, targets)``: ``targets[k]`` is T after action k was applied (``targets[-1]``
@@ -53,6 +57,12 @@ def convert_chunk(pred, T, joint_pos, *, mode: str = "measured", lead: int = 1,
     grip = np.clip(pred[:, 6], 0.0, 1.0)
     actions: List[Dict] = []
     targets: List[np.ndarray] = []
+    m = q.copy()  # the measured arm, predicted along the chunk (servo model) for the guard's lead rule
+    snagged = False
+    if guard is not None:
+        from .safety import LEAD_SOFT, flange
+        # Already far behind its target (a snag): assume it stays put for the whole chunk.
+        snagged = float(np.linalg.norm(flange(T) - flange(q))) > LEAD_SOFT
     for k in range(n):
         if mode == "target":
             d = pred[k, :6] - T
@@ -61,6 +71,11 @@ def convert_chunk(pred, T, joint_pos, *, mode: str = "measured", lead: int = 1,
         else:
             d = pred[0, :6] - q if k == 0 else pred[k, :6] - pred[k - 1, :6]
         T_new = apply_step(T, d)
+        if guard is not None:
+            from .safety import predict_measured
+            T_new = guard.filter(T, T_new, m)
+            if not snagged:
+                m = predict_measured(m, T_new)
         actions.append(_action(T_new - T, grip[k]))
         targets.append(T_new)
         T = T_new
@@ -76,12 +91,14 @@ class TargetTracker:
     """
 
     def __init__(self, *, mode: str = "measured", lead: int = 1, resync_tol: float = 0.5,
-                 home: Sequence[float] = HOME_Q, log=print):
+                 home: Sequence[float] = HOME_Q, log=print, guard=None):
         if mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
         self.mode, self.lead, self.resync_tol = mode, int(lead), float(resync_tol)
         self.home = np.asarray(home, dtype=np.float64)
         self.log = log
+        self.guard = guard
+        self._logged_at = -10 ** 9
         self.reset()
 
     def reset(self) -> None:
@@ -101,7 +118,14 @@ class TargetTracker:
 
     def convert(self, step: int, pred, joint_pos, n: Optional[int] = None) -> List[Dict]:
         T = self.target_at(step, joint_pos)
-        actions, targets = convert_chunk(pred, T, joint_pos, mode=self.mode, lead=self.lead, n=n)
+        actions, targets = convert_chunk(pred, T, joint_pos, mode=self.mode, lead=self.lead, n=n,
+                                         guard=self.guard)
+        if self.guard is not None and step - self._logged_at >= 100:
+            st = self.guard.stats
+            if st["speed"] or st["lead"] or st["box"] or st["joint"]:
+                from .safety import summary
+                self.log(f"[rcpolicy] step {step}: safety guard scaled steps this episode: {summary(st)}")
+                self._logged_at = step
         for k, Tk in enumerate(targets):
             self.targets[step + k + 1] = Tk
         for old in [s for s in self.targets if s < step - 64]:

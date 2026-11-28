@@ -4,7 +4,11 @@ Weights dir (``RC_WEIGHTS_DIR``, default ``/weights``) holds ``rc_policy.json``:
 
     {"model": "flux" | "stub", "chunk": 16, "mode": "measured", "lead": 1,
      "resync_tol": 0.5, "device": "cuda",
-     "sampler": "cosmos_unipc", "steps": 4, "guidance": 1.0, "guidance_action": 1.0, "shift": 5.0}
+     "sampler": "cosmos_unipc", "steps": 4, "guidance": 1.0, "guidance_action": 1.0, "shift": 5.0,
+     "safety": true, "safety_speed": 0.45}
+
+``safety`` (on by default) scales every emitted step so the engine's protective stop is never reached
+(rcpolicy/safety.py: flange speed, safety box, J1/J3 ranges); ``safety_speed`` is its flange cap (m/s).
 
 The sampler keys are the inference settings (a fine-tuned export carries none); the defaults are the
 DROID reference sampler with video guidance off (gate G2: ~0.5 s per call on the RTX PRO 6000).
@@ -31,11 +35,12 @@ import numpy as np
 from rc_sdk.policy import Policy
 
 from .convert import HOME_Q, TargetTracker
+from .safety import SafetyGuard
 
 VIEWS = ("wrist", "left", "right")
 DEFAULTS = {"model": "flux", "chunk": 16, "mode": "measured", "lead": 1, "resync_tol": 0.5,
             "device": "cuda", "sampler": "cosmos_unipc", "steps": 4, "guidance": 1.0, "guidance_action": 1.0,
-            "shift": 5.0}
+            "shift": 5.0, "safety": True, "safety_speed": 0.45}
 MAX_EPISODES = 8
 WARMUP_CALLS = 3
 WARMUP_TASK = "Move the bolt to the tray."
@@ -175,8 +180,10 @@ class FluxPolicy(Policy):
     def _episode(self, episode_id: str, step: int) -> Dict[str, Any]:
         ep = self._episodes.get(episode_id)
         if ep is None or step == 0:
+            guard = (SafetyGuard(speed=float(self.cfg.get("safety_speed", 0.45)), log=log)
+                     if self.cfg.get("safety", True) else None)
             ep = {"tracker": TargetTracker(mode=self.mode, lead=self.lead, resync_tol=self.resync_tol,
-                                           log=log), "memo": {}}
+                                           log=log, guard=guard), "memo": {}}
             self._episodes[episode_id] = ep
         self._episodes.move_to_end(episode_id)
         while len(self._episodes) > MAX_EPISODES:
