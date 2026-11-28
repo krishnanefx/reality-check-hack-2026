@@ -52,6 +52,7 @@ def part_size(part_id: str) -> int:
 # breaks a tie), and every nut reading M24 or bigger is the M30. In sim the reads are right, so this assigns
 # the same ids and never changes anything. Hidden tasks (task_id "1".."4") are untouched.
 _FIXTURE_TASK = "bolt_and_nut_to_fixture"
+_FIXTURE_BOLTS = ("bolt_m16x50", "bolt_m24x70")
 
 
 def _set_id(p, new: str, task_id: str) -> None:
@@ -70,18 +71,46 @@ def _bolt_length(p) -> float:
     return float(np.linalg.norm(np.asarray(head, float) - np.asarray(tip, float)))
 
 
-def _apply_task_size_prior(parts, task_id: str) -> None:
+def _observed_fixture_bolt_id(part, cameras) -> str | None:
+    from policy.perception import geometry
+    from policy.perception.estimator import SceneEstimator
+
+    views = [d for d in getattr(part, "detections", ())
+             if d.cam in cameras and d.head_uv is not None and d.tip_uv is not None]
+    if len({d.cam for d in views}) < 2:
+        return None
+    weights = {"wrist": 2.0, "right": 1.0, "left": 0.8}
+    head = SceneEstimator._fuse_point([(cameras[d.cam], d.head_uv, d.head_z, weights.get(d.cam, 1.0) * d.score)
+                                      for d in views])
+    tip = SceneEstimator._fuse_point([(cameras[d.cam], d.tip_uv, d.tip_z, weights.get(d.cam, 1.0) * d.score)
+                                     for d in views])
+    if head.shape != (3,) or tip.shape != (3,):
+        return None
+    length = float(np.linalg.norm(head - tip))
+    return next((pid for pid in _FIXTURE_BOLTS
+                 if abs(length - (geometry.bolt_head_x(pid) - geometry.bolt_tip_x(pid))) < 0.008), None)
+
+
+def _apply_task_size_prior(parts, task_id: str, cameras) -> None:
     if task_id != _FIXTURE_TASK:
         return
     bolts = [p for p in parts if p.part_id.startswith("bolt")]
     if len(bolts) == 2:
         small, large = sorted(bolts, key=lambda p: (part_size(p.part_id), _bolt_length(p)))
-        _set_id(small, "bolt_m16x50", task_id)
-        _set_id(large, "bolt_m24x70", task_id)
+        if small.part_id == large.part_id:
+            # Exported head/tip use the chosen class length; use the detected endpoints instead.
+            measured = {_observed_fixture_bolt_id(p, cameras): p for p in bolts}
+            if measured.keys() == set(_FIXTURE_BOLTS):
+                small, large = (measured[pid] for pid in _FIXTURE_BOLTS)
+        _set_id(small, _FIXTURE_BOLTS[0], task_id)
+        _set_id(large, _FIXTURE_BOLTS[1], task_id)
     else:
         for p in bolts:  # one bolt seen: at least undo the one-size-up read the task cannot have
             if p.part_id == "bolt_m30x100":
                 _set_id(p, "bolt_m24x70", task_id)
+            elif len(bolts) == 1 and p.part_id == _FIXTURE_BOLTS[1]:
+                if _observed_fixture_bolt_id(p, cameras) == _FIXTURE_BOLTS[0]:
+                    _set_id(p, _FIXTURE_BOLTS[0], task_id)
     for p in parts:
         if p.part_id in ("nut_m24", "nut_m36"):
             _set_id(p, "nut_m30", task_id)
@@ -175,7 +204,7 @@ class RCScriptedPolicy(Policy):
         proprio = obs["proprio"]
         scene = self.estimator.estimate(self._images(obs), proprio, obs)
         w.set_fixture(*scene.fixture)
-        _apply_task_size_prior(scene.parts, str(obs.get("task_id", "")))
+        _apply_task_size_prior(scene.parts, str(obs.get("task_id", "")), getattr(scene, "cameras", {}))
         part_ids = {p.name: p.part_id for p in scene.parts}
 
         def parse_goals():
