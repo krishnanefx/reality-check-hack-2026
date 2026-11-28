@@ -168,3 +168,81 @@ def test_docker_ro_smoke_catches_write_beside_file(tmp_path: Path):
     res_no_w = audit.audit_docker_offline(tmp_path, audit.DEFAULT_IMAGE, None, "policy.probe:WritePolicy", strict_entry=True)
     by_no_w = _by_name(res_no_w)
     assert by_no_w["docker.ro_smoke_test"].status == "FAIL"
+
+
+def test_ref_export_audits_committed_tree_and_rejects_bad_ref(tmp_path: Path):
+    import subprocess
+
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=tmp_path, check=True)
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"contract": "v0", "schema_version": 3, "entry_point": "policy.example:ExamplePolicy"})
+    )
+    (tmp_path / "policy").mkdir()
+    (tmp_path / "policy" / "__init__.py").write_text("")
+    (tmp_path / "policy" / "example.py").write_text("class ExamplePolicy: pass\n")
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "starter"], cwd=tmp_path, check=True)
+
+    # Mutate working tree to a non-starter policy without committing
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"contract": "v0", "schema_version": 3, "entry_point": "policy.probe:Probe"})
+    )
+    (tmp_path / "policy" / "probe.py").write_text("class Probe: pass\n")
+
+    # Auditing HEAD in strict mode must still see committed ExamplePolicy and FAIL
+    res = audit.run_audit(tmp_path, docker=False, strict_entry=True)
+    by = _by_name(res)
+    assert by["manifest.starter_entry_point"].status == "FAIL"
+    assert by["repo.working_tree_dirty"].status == "WARN"
+
+    # Invalid --ref must FAIL instead of falling back to working copy
+    bad = audit.run_audit(tmp_path, docker=False, ref="no-such-ref")
+    assert _by_name(bad)["repo.git_ref"].status == "FAIL"
+
+
+def test_staging_excludes_dotenv_and_weights(tmp_path: Path):
+    import shutil
+
+    (tmp_path / "manifest.json").write_text("{}")
+    (tmp_path / ".env").write_text("SECRET=123\n")
+    w = tmp_path / "weights"
+    w.mkdir()
+    (w / "big.bin").write_bytes(b"weights")
+    staged = audit._stage_submission_host(tmp_path, exclude_dir=w)
+    try:
+        assert (staged / "manifest.json").is_file()
+        assert not (staged / ".env").exists()
+        assert not (staged / "weights" / "big.bin").exists()
+    finally:
+        shutil.rmtree(staged.parent, ignore_errors=True)
+
+
+def test_docker_smoke_rejects_malformed_action(tmp_path: Path):
+    import os
+    import shutil
+
+    if shutil.which("docker") is None:
+        return
+    os.chmod(tmp_path, 0o755)
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"contract": "v0", "schema_version": 3, "entry_point": "policy.bad:BadActionPolicy"})
+    )
+    (tmp_path / "policy").mkdir()
+    (tmp_path / "policy" / "__init__.py").write_text("")
+    (tmp_path / "policy" / "bad.py").write_text(
+        "from rc_sdk.policy import Policy\n"
+        "class BadActionPolicy(Policy):\n"
+        "    def load(self): pass\n"
+        "    def act(self, obs): return {'type': 'joint_delta'}\n"
+    )
+    w = tmp_path / "w"
+    w.mkdir()
+    os.chmod(w, 0o755)
+    (w / "dummy.bin").write_bytes(b"ok")
+    os.chmod(w / "dummy.bin", 0o644)
+    res = audit.audit_docker_offline(tmp_path, audit.DEFAULT_IMAGE, w, "policy.bad:BadActionPolicy", strict_entry=True)
+    by = _by_name(res)
+    assert by["docker.ro_smoke_test"].status == "FAIL"
+    assert "expected six joint deltas" in by["docker.ro_smoke_test"].detail
