@@ -1,0 +1,571 @@
+diff --git a/modal_app/team_bench.py b/modal_app/team_bench.py
+index a667f04..78bf4cd 100644
+--- a/modal_app/team_bench.py
++++ b/modal_app/team_bench.py
+@@ -23,12 +23,37 @@ import modal
+ REPO = Path(__file__).resolve().parents[1]
+ PACK_ENGINE = Path(os.environ.get("RC_PACK_ENGINE", REPO / "reality-check-contestant-pack/reality-check-practice/engine"))
+ WORKTREES = Path(os.environ.get("RC_TEAM_WORKTREES", Path.home() / "rc-work/worktrees"))
++TASK_PACK = Path.home() / "rc-work/tasks"
+ JUDGE_IMAGE = "ghcr.io/lucasucal/rc-policy@sha256:35798e9e7beb1bad67e375b3b8b6ad4173672dd4bd72c33e182bfba9ea3850f4"
++GPU_MODEL = "A100-40GB"
++GPU_NAME = "NVIDIA A100-SXM4-40GB"
+ IGNORE = ["**/__pycache__", "**/*.pyc"]
+ EGL_VENDOR = '{"file_format_version": "1.0.0", "ICD": {"library_path": "libEGL_nvidia.so.0"}}'
+ 
+ # name -> code dirs to ship, HF weights repo, pinned revision, git commit of the code
+ POLICIES = {
++    "decoy-size-base": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
++                        "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "02a406fd6aa6fc5028fb5955d904e2df2d95294b"},
++    "decoy-size": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
++                   "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "54122de25cf55c07c36d316d8d5fb109723b1acb"},
++    "rt04-a82-base": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
++                     "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "a82ade9168c55921b6b78ac016f97d64ae1d0e00"},
++    "rt04-on-a82ade9": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
++                       "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "99b7eca7915a150c0847a90a67f2667bdd60b704"},
++    "rt04-v6-base": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
++                     "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "2a929b9"},
++    "rt04-on-2a929b9": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
++                        "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "51a5706"},
++    "rt04-base": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
++                  "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "0788616"},
++    "rt04-camera": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
++                    "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "2d98ab46114c"},
++    "jit-base": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
++                 "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "4138b2f"},
++    "jit-topple": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
++                   "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "4a2d8edcfc6b"},
++    "grasp-base": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
++                   "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "23ff6f2"},
+     "stanley": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+                 "rev": "9586bf197d12a1f96055123c3bc928ad94a89c6e", "commit": "5ec253a"},
+     "stanley-v3": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+@@ -48,8 +73,11 @@ image = (
+         "mkdir -p /usr/share/glvnd/egl_vendor.d && echo '" + EGL_VENDOR + "' > /usr/share/glvnd/egl_vendor.d/10_nvidia.json",
+         "python -m pip install --no-cache-dir mujoco==4.0.1 huggingface_hub",
+     )
+-    .env({"PYTHONPATH": "/opt/engine", "NVIDIA_DRIVER_CAPABILITIES": "all", "HF_HUB_OFFLINE": "0"})  # offline after download
++    .env({"PYTHONPATH": "/opt/engine", "NVIDIA_DRIVER_CAPABILITIES": "all", "HF_HUB_OFFLINE": "0",
++          "RC_SAFETY_STOP": "enforce"})
+     .add_local_dir(PACK_ENGINE / "rc_engine", "/opt/engine/rc_engine", ignore=IGNORE)
++    .add_local_file(WORKTREES / "jit-base/datagen/tasks.py", "/opt/bench_specs/jit_tasks.py")
++    .add_local_dir(TASK_PACK, "/opt/bench_specs/tasks", ignore=IGNORE)
+ )
+ for _d in OURS:
+     image = image.add_local_dir(REPO / _d, f"/opt/ours/{_d}", ignore=IGNORE)
+@@ -73,21 +101,40 @@ def _pick_gl() -> str:
+     return os.environ["MUJOCO_GL"]
+ 
+ 
++def _catalog(datagen_specs: Path, task_pack: Path) -> dict:
++    import runpy
++
++    from expert.planner.variants import VARIANTS, task
++    from rc_engine.tasks.tabletop import load_task_file
++
++    specs = {t: task(t) for t in [*PUBLIC, *VARIANTS]}
++    specs.update(runpy.run_path(str(datagen_specs))["task_catalog"]())
++    paths = [*task_pack.glob("x_*.json"), *task_pack.glob("hx/*.json"), *task_pack.glob("red_team/*.json")]
++    for path in sorted(paths):
++        spec = load_task_file(path, default_visibility="hidden")
++        specs.setdefault(spec.task_id, spec)
++    return specs
++
++
+ def _specs(tasks: list) -> dict:
+-    """Our task specs (public or variant) as rc_engine TableTasks, then forget our packages."""
+     import sys
+ 
+     sys.path.insert(0, "/opt/ours")
+-    from expert.planner.variants import VARIANTS, task
+-
+-    names = [*PUBLIC, *VARIANTS] if tasks == ["all"] else tasks
+-    specs = {t: task(t) for t in names}
++    catalog = _catalog(Path("/opt/bench_specs/jit_tasks.py"), Path("/opt/bench_specs/tasks"))
++    specs = {t: catalog[t] for t in tasks}
+     sys.path.remove("/opt/ours")
+     for mod in [m for m in sys.modules if m.split(".")[0] in OURS]:
+         del sys.modules[mod]
+     return specs
+ 
+ 
++def _multi_bolt(specs: dict) -> list[str]:
++    return sorted({*PUBLIC, *(name for name, spec in specs.items() if any(
++        len({g.part for g in scene.goals if scene.part(g.part).part.shape == "bolt"}) >= 2
++        for scene in spec.scenes
++    ))})
++
++
+ def _load_policy(name: str):
+     import importlib
+     import sys
+@@ -108,71 +155,410 @@ def _load_policy(name: str):
+     return policy
+ 
+ 
+-def _episode(policy, env, task_id: str, seed: int, profile: str) -> dict:
++def _placement_errors(env, evaluation):
++    import math
++
++    import mujoco
++    import numpy as np
++
++    errors = []
++    slots = env._tray_slots()
++    for state in evaluation.goals:
++        goal = state.goal
++        part = env.task.part(goal.part).part
++        pos, actual = env.part_pose(goal.part)
++        p_goal, quat = env.seated_pose(goal, *slots.get(goal.part, (0, 1)))
++        target = np.empty(9)
++        mujoco.mju_quat2Mat(target, quat)
++        axis = 0 if part.shape == "bolt" else 2
++        dot = float(actual[:, axis] @ target.reshape(3, 3)[:, axis])
++        seat = env.seats.get(goal.seat)
++        if part.shape != "bolt" or (seat is not None and seat.kind == "tray" and goal.pose != "standing"):
++            dot = abs(dot)
++        measurements = []
++        for measure in env.goal_measures(goal) or []:
++            angular = measure.label.endswith(("tilt", "flat alignment"))
++            value = math.degrees(measure.err) if angular else 1000 * measure.err
++            measurements.append({"label": measure.label, "value": round(value, 3), "unit": "deg" if angular else "mm"})
++        errors.append({"part": goal.part, "seat": goal.seat, "on": goal.on, "met": state.met,
++                       "position_mm": round(1000 * float(np.linalg.norm(pos - p_goal)), 3),
++                       "axis_deg": round(math.degrees(math.acos(max(-1.0, min(1.0, dot)))), 3),
++                       "scorer_errors": measurements})
++    return errors
++
++
++def _trace_seed(policy, env):
++    expert = policy.expert
++    world = policy.world
++    actual = env.task.goals[0].part
++
++    def record(event, name=None):
++        p, R = env.part_pose(actual)
++        w = world.part_pose(name)[0].round(4).tolist() if name else None
++        print("TRACE", env.step_count, event, name, "estimated", w, "actual",
++              p.round(4).tolist(), "axis_z", round(float(R[2, 0]), 3),
++              "grip", round(world.gripper, 3), flush=True)
++
++    methods = {method: getattr(expert, method) for method in ("_pick", "_pick_at", "_place", "_topple_bolt", "_bolt_to_hole")}
++
++    def wrap(method, orig):
++
++        def traced(name, *args, **kwargs):
++            record(method + ":enter", name)
++            out = yield from orig(name, *args, **kwargs)
++            record(method + ":exit", name)
++            return out
++
++        setattr(expert, method, traced)
++
++    for method, orig in methods.items():
++        wrap(method, orig)
++    check = world.grasp_ok
++
++    def grasp_ok(name, width):
++        ok = check(name, width)
++        record(f"grasp_ok={ok}", name)
++        return ok
++
++    world.grasp_ok = grasp_ok
++    def finish():
++        for method, orig in methods.items():
++            setattr(expert, method, orig)
++        world.grasp_ok = check
++        record("end")
++
++    seat = env.seats[env.task.goals[0].seat]
++    print("TRACE true goal seat xy", list(seat.xy), flush=True)
++    record("reset")
++    return finish
++
++
++def _rt04_trace(policy, env):
++    import mujoco
++    import numpy as np
++
++    world, expert = policy.world, policy.expert
++    plan_scene, next_action = policy._plan_scene, expert.act
++    trace = {"plans": []}
++    phases = []
++
++    def plan(obs, *args, **kwargs):
++        result = plan_scene(obs, *args, **kwargs)
++        estimates = {n: (tp.part.part_id, *world.part_pose(n)) for n, tp in world._parts.items()
++                     if tp.part.shape == "bolt"}
++        bolts = []
++        for g in env.task.goals:
++            p, R = env.part_pose(g.part)
++            pid = env.task.part(g.part).part.part_id
++            nearest = sorted(estimates, key=lambda n: np.linalg.norm(estimates[n][1] - p))
++            same = next((n for n in nearest if estimates[n][0] == pid), None)
++            row = {"part": g.part, "id": pid, "xyz": p.tolist(), "axis": R[:, 0].tolist()}
++            for label, name in (("nearest", nearest[0] if nearest else None), ("classified", same)):
++                if name is not None:
++                    est_id, ep, eR = estimates[name]
++                    row[label] = {"name": name, "id": est_id, "xyz": ep.tolist(), "axis": eR[:, 0].tolist(),
++                                  "mm": float(np.linalg.norm(ep - p) * 1000),
++                                  "deg": float(np.degrees(np.arccos(np.clip(eR[:, 0] @ R[:, 0], -1, 1))))}
++            bolts.append(row)
++        trace["plans"].append({"step": env.step_count, "bolts": bolts,
++                               "goals": [(g.part, g.seat, g.on) for g in world.task.goals],
++                               "fixture_xy_mm": 1000 * float(np.hypot(
++                                   world.fixture_pose.x - env.episode.fixture.x,
++                                   world.fixture_pose.y - env.episode.fixture.y))})
++        return result
++
++    def act(*args, **kwargs):
++        action = next_action(*args, **kwargs)
++        if hasattr(action, "values"):
++            path, name = [], None
++            gen = expert._gen
++            while getattr(gen, "gi_frame", None) is not None:
++                path.append(gen.gi_code.co_name)
++                loc = gen.gi_frame.f_locals
++                name = loc.get("name") or getattr(loc.get("goal"), "part", None) or name
++                gen = gen.gi_yieldfrom
++            phases.append({"phase": "/".join(path), "part": name})
++        return action
++
++    def stop(index):
++        trace["stop_phase"] = phases[index] if index < len(phases) else {"phase": "held"}
++        name = trace["stop_phase"].get("part")
++        if name in world._parts:
++            p, R = world.part_pose(name)
++            trace["stop_phase"].update({"part_id": world._parts[name].part.part_id,
++                                        "xyz": p.tolist(), "axis": R[:, 0].tolist()})
++        m, d = env.model, env.data
++        trace["stop_contacts"] = [
++            [mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, int(g)) for g in c.geom]
++            for c in d.contact
++        ]
++
++    def finish():
++        policy._plan_scene, expert.act = plan_scene, next_action
++
++    policy._plan_scene, expert.act = plan, act
++    return trace, phases, stop, finish
++
++
++def _audit_bolt_goals(policy, env):
++    import importlib
++    import time
++
++    import mujoco
++
++    world = policy.world
++    plan_scene, on_grasp = policy._plan_scene, world.on_grasp
++    mod = importlib.import_module(type(policy).__module__)
++    correct = getattr(mod, "_bolt_size_conflict", None)
++    measure = getattr(mod, "_observed_fixture_bolt_id", None)
++    measured = {}
++    proposed = None
++    goal_names = {g.part for g in env.task.goals}
++    decoys = {p.name for p in env.task.parts if p.part.shape == "bolt" and p.name not in goal_names}
++    audit = {"decoys": sorted(decoys), "corrections": [], "fixture_measurements_used": [],
++             "decoy_grasps": [], "plan_calls": []}
++    geoms = {}
++    if decoys:
++        for i in range(env.model.ngeom):
++            name = mujoco.mj_id2name(env.model, mujoco.mjtObj.mjOBJ_GEOM, i) or ""
++            if name.startswith(("gripper/left_pad", "gripper/right_pad")):
++                geoms[i] = ("pad", name.split("_")[0])
++            for part in decoys:
++                if name.startswith(f"part_{part}_hit_"):
++                    geoms[i] = ("decoy", part)
++
++    def detect(parts, goals):
++        nonlocal proposed
++        result = correct(parts, goals)
++        if result is not None:
++            name, new = result
++            old = next(p.part_id for p in parts if p.name == name)
++            proposed = (name, old, new)
++        return result
++
++    def plan(obs, *args, **kwargs):
++        nonlocal proposed
++        proposed = None
++        measured.clear()
++        start = time.perf_counter()
++        result = plan_scene(obs, *args, **kwargs)
++        audit["plan_calls"].append({"step": int(obs["step"]), "seconds": round(time.perf_counter() - start, 6)})
++        if ((len(measured) == 2 and set(measured.values()) == {"bolt_m16x50", "bolt_m24x70"})
++                or list(measured.values()) == ["bolt_m16x50"]):
++            audit["fixture_measurements_used"].append({"step": int(obs["step"]), "parts": dict(measured)})
++        if proposed is not None:
++            name, old, new = proposed
++            if world._parts[name].part.part_id == new:
++                audit["corrections"].append({"step": env.step_count, "name": name, "from": old, "to": new})
++        return result
++
++    def measure_bolt(part, cameras):
++        label = measure(part, cameras)
++        measured[part.name] = label
++        return label
++
++    def grasp(name, width):
++        if decoys:
++            pads = {part: set() for part in decoys}
++            for c in env.data.contact:
++                a, b = (geoms.get(int(g), ("", "")) for g in c.geom)
++                if b[0] == "pad":
++                    a, b = b, a
++                if a[0] == "pad" and b[0] == "decoy":
++                    pads[b[1]].add(a[1])
++            for part, sides in pads.items():
++                if len(sides) == 2:
++                    audit["decoy_grasps"].append({"step": env.step_count, "expected": name, "part": part})
++        return on_grasp(name, width)
++
++    def finish():
++        policy._plan_scene, world.on_grasp = plan_scene, on_grasp
++        if correct is not None:
++            mod._bolt_size_conflict = correct
++        if measure is not None:
++            mod._observed_fixture_bolt_id = measure
++
++    policy._plan_scene, world.on_grasp = plan, grasp
++    if correct is not None:
++        mod._bolt_size_conflict = detect
++    if measure is not None:
++        mod._observed_fixture_bolt_id = measure_bolt
++    return audit, finish
++
++
++def _inject_fixture_fault(policy, env, mode):
++    import numpy as np
++    from scipy.optimize import linear_sum_assignment
++    from policy.perception import geometry as geometry
++
++    estimate = policy.estimator.estimate
++    injections = []
++    def estimate_with_fault(images, proprio, obs=None):
++        scene = estimate(images, proprio, obs)
++        if obs is None:
++            return scene
++        bolts = [p for p in scene.parts if p.kind == "bolt"]
++        positions = [env.part_pose(name)[0][:2] for name in ("small_bolt", "large_bolt")]
++        if len(bolts) != 2:
++            injections.append({"step": obs["step"], "applied": False, "detected_bolts": len(bolts)})
++            return scene
++        distances = np.linalg.norm(np.asarray(positions)[:, None] - np.asarray([p.pos[:2] for p in bolts]), axis=2)
++        _, matches = linear_sum_assignment(distances)
++        if max(distances[0, matches[0]], distances[1, matches[1]]) > 0.05:
++            injections.append({"step": obs["step"], "applied": False, "detected_bolts": len(bolts)})
++            return scene
++        target, decoy = (bolts[i] for i in matches)
++        scene.parts[:] = [p for p in scene.parts if p is not target and p is not decoy]
++        ordered = [decoy, target] if mode == "tie-decoy-first" else [target, decoy]
++        if mode == "lone-up":
++            ordered = [target]
++        for p in ordered:
++            p.part_id = "bolt_m30x100" if mode == "distinct-up" and p is decoy else "bolt_m24x70"
++            p.size = geometry.PARTS[p.part_id]["size"]
++            p.head = p.pos + p.rot[:, 0] * geometry.bolt_head_x(p.part_id)
++            p.tip = p.pos + p.rot[:, 0] * geometry.bolt_tip_x(p.part_id)
++        scene.parts[:0] = ordered
++        injections.append({"step": obs["step"], "applied": True, "target": target.name, "decoy": decoy.name})
++        return scene
++
++    def finish():
++        policy.estimator.estimate = estimate
++
++    policy.estimator.estimate = estimate_with_fault
++    return injections, finish
++
++
++def _episode(policy, env, task_id: str, seed: int, profile: str, repeat: int = 0) -> dict:
+     import time
+     import traceback
+ 
+     from rc_engine.schema import JointDelta, encode_obs
+ 
++    traced = profile.endswith("-trace")
++    audited = profile.endswith("-audit")
++    profile = profile.removesuffix("-trace").removesuffix("-audit")
++    profile, _, fault_mode = profile.partition(":")
+     env.render = True
+-    env.profile = profile
+-    raw = env.reset(seed)
+-    episode_id = f"bench-{task_id}-{seed}-{profile}"
++    env.profile = "eval" if profile in ("wide", "wide-perception") else "public" if profile == "real_cell" else profile
++    raw = env.reset(seed, {"profile": "public", "room": "real_cell"}) if profile == "real_cell" else env.reset(seed)
++    episode_id = f"bench-{task_id}-{seed}-{profile}-{fault_mode}" if fault_mode else f"bench-{task_id}-{seed}-{profile}"
++    if repeat:
++        episode_id += f"-rep{repeat}"
+     step, act_s, calls, worst, result, error = 0, 0.0, 0, 0.0, None, None
++    worst_call, peak_flange_m_s = None, 0.0
+     t_ep = time.time()
++    tracer = _rt04_trace(policy, env) if traced else None
++    audit = _audit_bolt_goals(policy, env) if audited else None
++    fault = _inject_fixture_fault(policy, env, fault_mode) if fault_mode else None
++    check_box = env._check_box
++
++    def track_flange(data):
++        nonlocal peak_flange_m_s
++        peak_flange_m_s = max(peak_flange_m_s, env._box.speed(data))
++        return check_box(data)
++
++    if audited:
++        env._check_box = track_flange
+     try:
+         while True:
+             obs = encode_obs(env.spec, step, raw, 90)
+             obs["episode_id"] = episode_id
++            if tracer:
++                tracer[1].clear()
++            phase = getattr(policy, "_phase", None)
+             t0 = time.perf_counter()
+             reply = policy.act(obs)
+             dt = time.perf_counter() - t0
++            if audited and dt > worst:
++                worst_call = {"step": step, "call": calls + 1, "phase_before": phase,
++                              "phase_after": getattr(policy, "_phase", None),
++                              "expert_reason": getattr(getattr(policy, "expert", None), "reason", None)}
+             act_s, calls, worst = act_s + dt, calls + 1, max(worst, dt)
+             actions = reply["actions"] if reply.get("type") == "action_chunk" else [reply]
+-            for a in actions:
+-                result = env.step(JointDelta(tuple(float(v) for v in a["values"]), float(a["gripper"])))
+-                raw, step = result.obs, step + 1
+-                if result.done:
+-                    break
++            env.render = False
++            try:
++                for i, a in enumerate(actions):
++                    result = env.step(JointDelta(tuple(float(v) for v in a["values"]), float(a["gripper"])))
++                    step += 1
++                    if result.done:
++                        if tracer and env.protective_stop:
++                            tracer[2](i)
++                        break
++            finally:
++                env.render = True
+             if result.done or act_s > ACT_BUDGET_S:
+                 break
++            raw = env._obs()
+     except Exception:
+         error = traceback.format_exc()[-600:]
++    finally:
++        if tracer:
++            tracer[3]()
++        if audit:
++            env._check_box = check_box
++            audit[1]()
++        if fault:
++            fault[1]()
+     ev = env.evaluate()
+     stop = getattr(env, "protective_stop", None)
+     return {"task": task_id, "seed": seed, "profile": profile,
+             "success": bool(result is not None and result.success and error is None),
+             "score": round(float(result.score), 2) if result is not None and error is None else 0.0,
+             "steps": env.step_count, "goals_met": [bool(g.met) for g in ev.goals],
++            "placement_errors": _placement_errors(env, ev),
++            **({"trace": tracer[0]} if tracer else {}),
++            **({"bolt_audit": audit[0], "peak_flange_m_s": peak_flange_m_s, "worst_call": worst_call} if audit else {}),
++            **({"fault": fault_mode, "fault_injections": fault[0]} if fault else {}),
++            **({"repeat": repeat} if repeat else {}),
+             "violations": list(ev.violations), "protective_stop": stop,
+-            "act_s": round(act_s, 1), "calls": calls, "act_max_s": round(worst, 3),
++            "act_s": round(act_s, 4), "calls": calls, "act_max_s": round(worst, 4),
+             "over_budget": act_s > ACT_BUDGET_S, "wall_s": round(time.time() - t_ep, 1),
+-            "instruction": env.spec.sentence(), "error": error}
++            "instruction": env.spec.sentence(), "error": error,
++            "expert_failure": getattr(getattr(policy, "expert", None), "reason", None),
++            "retries": getattr(policy, "retries", None)}
+ 
+ 
+-@app.function(image=image, gpu=["RTX-PRO-6000", "L40S", "A100-40GB", "L4"], cpu=8.0, memory=32768, timeout=3 * 3600)
+-def bench(name: str, tasks: list, seeds: list, profile: str = "public") -> list:
++@app.function(image=image, gpu=GPU_MODEL, cpu=4.0, memory=16384,
++              timeout=3 * 3600, max_containers=60)
++def bench(name: str, tasks: list, seeds: list, profile: str = "public", repeat: int = 0) -> list:
+     import subprocess
++    import sys
+     import time
+ 
++    if sys.version_info[:2] != (3, 12):
++        raise RuntimeError("Python 3.12 is required")
+     gl = _pick_gl()
+     gpu = subprocess.run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], capture_output=True,
+                          text=True).stdout.strip()
++    if gpu != GPU_NAME:
++        raise RuntimeError(f"Expected {GPU_NAME}, got {gpu}")
+     specs = _specs(tasks)
+     t0 = time.time()
+     policy = _load_policy(name)
+     load_s = round(time.time() - t0, 1)
+     print(f"[bench] {name}: load {load_s}s, MUJOCO_GL={gl}", flush=True)
+     from rc_engine.tasks import tabletop as tt
++    from rc_engine.tasks import variation
++
++    base_profile = profile.removesuffix("-trace").removesuffix("-audit")
++    if base_profile in ("wide", "wide-perception"):
++        folder = "datagen" if base_profile == "wide" else "perception"
++        if variation.load_eval_profile(Path("/opt/teams", name, folder)) is None:
++            raise RuntimeError(f"{profile} data not mounted")
+ 
+     rows = []
+     for task_id, spec in specs.items():
+         env = tt.TabletopEnv(spec)
+-        for seed in seeds:
+-            row = _episode(policy, env, task_id, seed, profile)
+-            row.update(policy=name, commit=POLICIES[name]["commit"], hf_rev=POLICIES[name]["rev"][:7], load_s=load_s, gpu=gpu)
+-            print(json.dumps(row), flush=True)
+-            rows.append(row)
++        if not env.enforce_safety_stop:
++            raise RuntimeError("RC_SAFETY_STOP=enforce is required")
++        try:
++            for seed in seeds:
++                row = _episode(policy, env, task_id, seed, profile, repeat)
++                row.update(policy=name, commit=POLICIES[name]["commit"], hf_rev=POLICIES[name]["rev"][:7], load_s=load_s, gpu=gpu)
++                print(json.dumps(row), flush=True)
++                rows.append(row)
++        finally:
++            env.close()
+     return rows
+ 
+ 
+@@ -199,16 +585,34 @@ ALL_TASKS = (
+ 
+ 
+ @app.local_entrypoint()
+-def main(policy: str = "stanley", tasks: str = "all", seeds: str = "0-3", profile: str = "public", per: int = 2):
+-    names = ALL_TASKS if tasks == "all" else tasks.split(",")
++def main(policy: str = "stanley", tasks: str = "all", seeds: str = "0-3", profile: str = "public", per: int = 2,
++         seeds_per: int = 4, public_extra_seeds: str = "", output_dir: str = "", episode_manifest: str = ""):
++    if tasks in ("multi-part", "multi-bolt"):
++        specs = _catalog(WORKTREES / "jit-base/datagen/tasks.py", TASK_PACK)
++        names = (_multi_bolt(specs) if tasks == "multi-bolt" else
++                 sorted({*PUBLIC, *(t for t, spec in specs.items() if any(len(s.parts) > 1 for s in spec.scenes))}))
++    else:
++        names = ALL_TASKS if tasks == "all" else tasks.split(",")
+     groups = [names[i:i + per] for i in range(0, len(names), per)]
+-    print(f"[bench] {policy}: {len(names)} tasks in {len(groups)} containers, seeds {seeds}", flush=True)
+-    out = Path.home() / "rc-work/logs" / f"team_bench_{policy}.jsonl"
++    seed_ids = _seeds(seeds)
++    seed_groups = [seed_ids[i:i + seeds_per] for i in range(0, len(seed_ids), seeds_per)]
++    log_dir = Path(output_dir) if output_dir else Path.home() / "rc-work/logs"
++    out = log_dir / f"team_bench_{policy}.jsonl"
+     out.parent.mkdir(parents=True, exist_ok=True)
+     rows = []
+-    args = [(policy, g, _seeds(seeds), profile) for g in groups]
++    args = [(policy, g, s, p, 0) for p in profile.split(",") for g in groups for s in seed_groups]
++    if public_extra_seeds:
++        extra = _seeds(public_extra_seeds)
++        args.extend((policy, PUBLIC, extra[i:i + seeds_per], "public", 0) for i in range(0, len(extra), seeds_per))
++    if episode_manifest:
++        jobs = json.loads(Path(episode_manifest).read_text())
++        args = [(policy, [task], group, p, *rep) if rep else (policy, [task], group, p, 0)
++                for task, p, group, *rep in jobs]
++        print(f"[bench] {policy}: {len(args)} manifest jobs", flush=True)
++    else:
++        print(f"[bench] {policy}: {len(names)} tasks in {len(args)} jobs, seeds {seeds}; {names}", flush=True)
+     with out.open("a") as f:
+-        for g, res in zip(groups, bench.starmap(args, return_exceptions=True)):
++        for (_, g, _, _, _), res in zip(args, bench.starmap(args, return_exceptions=True), strict=True):
+             got = res if isinstance(res, list) else [{"policy": policy, "task": t, "error": repr(res)[:400]} for t in g]
+             f.writelines(json.dumps(r) + "\n" for r in got)
+             f.flush()
