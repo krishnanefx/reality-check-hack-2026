@@ -105,21 +105,6 @@ def fit_flat_nut_yaw(img: np.ndarray, cam: Camera, centre: np.ndarray, part: Par
     return float(np.radians(yaw[best]))
 
 
-def observe_nut_bottom(img: np.ndarray, cam: Camera, xy, part: PartSpec,
-                       floor: float, rim: float) -> float | None:
-    """Estimate a flat nut's bottom from the visible upper hex rim; reject ambiguous or occluded rims."""
-    bottom = np.linspace(floor, rim + 0.006, math.ceil((rim + 0.006 - floor) / 0.001) + 1)
-    scores = _nut_rim_scores(img, cam, xy, part, bottom + part.thickness, np.radians(np.arange(0, 60, 3)))
-    if scores is None:
-        return None
-    scores = scores.max(axis=1)
-    best = int(scores.argmax())
-    distant = abs(bottom - bottom[best]) >= 0.002
-    if scores[best] < 0.75 or scores[best] - scores[distant].max() < 0.05:
-        return None
-    return float(bottom[best])
-
-
 def _nut_rim_scores(img, cam, centre_xy, part, z, yaw) -> np.ndarray | None:
     radius = part.across_flats / math.sqrt(3)
     corner = np.radians(np.arange(30, 360, 60))

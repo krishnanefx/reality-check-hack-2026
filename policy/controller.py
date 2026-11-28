@@ -138,20 +138,12 @@ class Stuck(Exception):
     """A move that never converged (joint limit, contact): give the part up and re-plan the goal."""
 
 
-class MotionLimit(Exception):
-    pass
-
-
 class Expert:
     """Pick-and-place from Cartesian waypoints for the pinch point, re-planned from the scene when a grasp
     misses."""
 
     LIFT_Z = 0.22
     MAX_ATTEMPTS = 5
-    NUT_LOOK_STEPS = 60
-    NUT_PROBE_STEPS = 110
-    NUT_RECOVERY_STEPS = 40
-    EPISODE_STEPS = 1200
 
     def __init__(self, world, freeze_inhand: bool = False) -> None:
         """`freeze_inhand`: after a grasp, the held part's pose is taken from the hand (its pose in the fingers
@@ -167,7 +159,6 @@ class Expert:
         self.free_g = OPEN
         self.name = ""
         self._wrist_camera = None
-        self._action_step = 0
 
     @property
     def sc(self) -> SceneState:
@@ -403,22 +394,19 @@ class Expert:
 
     # ---------------------------------------------------------------- motion
     def move(self, target: np.ndarray, R_goal: np.ndarray, grip: float, hold: int = 0,
-             rot_rate: float = 0.08, deadline: int | None = None) -> bool:
+             rot_rate: float = 0.08) -> bool:
         """Drive the pinch point to `target` and the gripper to `R_goal`; False when the episode ended."""
         w = self.w
         n_iter = 0
         if self.held and grip == self.free_g:
             self.held = None  # fingers open (or, for the inside grip, close): the part is free
         while True:
-            if deadline is not None and self._action_step >= deadline:
-                raise MotionLimit
             delta = target - self.cmd
             dist = float(np.linalg.norm(delta))
             self.cmd = target.copy() if dist <= VMAX else self.cmd + delta / dist * VMAX
             self.R, rest = rot_step(self.R, R_goal, rot_rate)
             q_des = self.kin.ik(w.target, self.cmd, self.R)
             dq = np.clip(q_des - w.target, -STEP_CLAMP, STEP_CLAMP)
-            self._action_step += 1
             if not w.step(dq, grip):
                 return False
             n_iter += 1
@@ -427,9 +415,6 @@ class Expert:
             if dist <= VMAX and rest == 0.0 and np.abs(q_des - w.target).max() < 0.01:
                 break
         for _ in range(hold):
-            if deadline is not None and self._action_step >= deadline:
-                raise MotionLimit
-            self._action_step += 1
             if not w.step(np.zeros(NJ), grip):
                 return False
         if self.verbose:
@@ -449,19 +434,18 @@ class Expert:
         if not self.move(*args, **kw):
             raise EpisodeOver
 
-    def look_at_nut(self, pos: np.ndarray, R: np.ndarray, hold_g: float) -> float | None:
-        if not hasattr(self.w, "wrist_rgb"):
-            return None
+    def look_at_nut(self, planned_yaw: float) -> float | None:
         from .perception import fit_flat_nut_yaw
 
-        look_steps = min(self.NUT_LOOK_STEPS, max(0, self.EPISODE_STEPS - self.sc.step - self.NUT_RECOVERY_STEPS))
-        try:
-            self._go(pos + [0, 0, 0.18], R, hold_g, hold=3, deadline=self._action_step + look_steps)
-        except MotionLimit:
-            self.cmd, self.R = self.kin.fk(self.w.q)
-            return None
         view = self.wrist_view()
-        return fit_flat_nut_yaw(*view, pos, self.sc.spec(self.name)) if view is not None else None
+        if view is None:
+            return None
+        centre, _ = self.sc.part_pose(self.name)
+        yaw = fit_flat_nut_yaw(*view, centre, self.sc.spec(self.name))
+        if yaw is None:
+            return None
+        delta = wrap(6 * (yaw - planned_yaw)) / 6
+        return planned_yaw + delta if abs(delta) <= math.radians(18) else None
 
     def wrist_view(self):
         wrist_rgb = getattr(self.w, "wrist_rgb", None)
@@ -473,12 +457,6 @@ class Expert:
         if self._wrist_camera is None:
             self._wrist_camera = WristCameraModel(self.w.model)
         return img, self._wrist_camera.at(self.w.q)
-
-    def pocket_nut_bottom(self, seat, part) -> float | None:
-        from .perception import observe_nut_bottom
-
-        view = self.wrist_view()
-        return observe_nut_bottom(*view, seat.xy, part, seat.floor_z, seat.top_z) if view is not None else None
 
     def pick_and_place(self, goal, kinds: list[str]) -> bool:
         name = self.name
@@ -501,12 +479,11 @@ class Expert:
             approach = R_g[:, 2]
             z0 = self.sc.part_pose(name)[0][2]
             self.transit(g_pos, R_g, self.free_g)
-            if kind == "flat" and seat0 is not None and seat0.kind == "hex_pocket":
-                yaw = self.look_at_nut(g_pos, R_g, self.free_g)
-                if yaw is not None:
-                    planned_yaw = math.atan2(R_g[1, 1], R_g[0, 1])
-                    R_g = rot_down(planned_yaw + wrap(6 * (yaw - planned_yaw)) / 6)
             self._go(g_pos - approach * 0.10, R_g, self.free_g)
+            if kind == "flat" and seat0 is not None and seat0.kind == "hex_pocket":
+                yaw = self.look_at_nut(math.atan2(R_g[1, 1], R_g[0, 1]))
+                if yaw is not None:
+                    R_g = rot_down(yaw)
             self._go(g_pos, R_g, self.free_g, hold=3)
             self._go(g_pos, R_g, hold_g, hold=15)
             self.grab(name)
@@ -542,7 +519,7 @@ class Expert:
         return True
 
     def place_in_pocket(self, goal, seat, hold_g: float) -> bool:
-        """Centre the held nut and try nearby flat alignments before releasing it."""
+        """Nut held across two flats: turn a flat to a pocket flat, centre over the pocket, drop it in."""
         name = self.name
         part = self.sc.spec(name)
         cur = math.atan2(self.R[1, 1], self.R[0, 1])
@@ -553,47 +530,11 @@ class Expert:
         for _ in range(3):  # servo the nut's centre onto the pocket axis
             err = np.array(seat.xy) - self.sc.part_pose(name)[0][:2]
             self._go(self.cmd + [err[0], err[1], 0.0], R, hold_g, hold=2)
-        drop = seat.top_z + 0.004 + 0.5 * part.thickness
-        centre, _ = self.sc.part_pose(name)
-        self._go(self.cmd + [0, 0, drop - centre[2]], R, hold_g, hold=3)
+        drop = seat.top_z + 0.004 + 0.5 * part.thickness  # nut bottom 4 mm above the top face
+        nut_z = self.sc.part_pose(name)[0][2]
+        self._go(self.cmd + [0, 0, drop - nut_z], R, hold_g, hold=3)
         err = np.array(seat.xy) - self.sc.part_pose(name)[0][:2]
         self._go(self.cmd + [err[0], err[1], 0.0], R, hold_g, hold=2)
-        above = self.cmd.copy()
-        pinch, measured_R = self.kin.fk(self.w.q)
-        centre, _ = self.sc.part_pose(name)
-        local_offset = measured_R.T @ (centre - pinch)
-        depth = seat.top_z - seat.floor_z - 0.001
-        if depth > 0:
-            best_bottom, best_start, best_R = math.inf, above, R
-            available = max(0, self.EPISODE_STEPS - self.sc.step - self.NUT_RECOVERY_STEPS)
-            deadline = self._action_step + min(self.NUT_PROBE_STEPS, available)
-            inserted = False
-            try:
-                for delta in (0, 8, -8, 16, -16):
-                    candidate = rot_down(yaw + math.radians(delta))
-                    # Rotate clear of the rim, keeping the orbit of the nut centre out of the probe.
-                    start = above + (R - candidate) @ local_offset
-                    self._go(start, candidate, hold_g, hold=2, rot_rate=ROT_RATE_HELD, deadline=deadline)
-                    self._go(start - [0, 0, 0.004 + depth], candidate, hold_g, hold=4, deadline=deadline)
-                    bottom = self.pocket_nut_bottom(seat, part)
-                    if bottom is not None and bottom <= seat.floor_z + 0.002:
-                        R, inserted = candidate, True
-                        break
-                    if bottom is not None and bottom < best_bottom:
-                        best_bottom, best_start, best_R = bottom, start, candidate
-                    self._go(start, candidate, hold_g, deadline=deadline)
-            except MotionLimit:
-                self.cmd, self.R = self.kin.fk(self.w.q)
-            if not inserted:
-                R = best_R
-                recovery = self._action_step + self.NUT_RECOVERY_STEPS
-                try:
-                    if self.cmd[2] < above[2]:
-                        self._go(np.array([*self.cmd[:2], above[2]]), self.R, hold_g, deadline=recovery)
-                    self._go(best_start, R, hold_g, rot_rate=ROT_RATE_HELD, deadline=recovery)
-                except MotionLimit:
-                    self.free_g = hold_g
-                    return False
         self._go(self.cmd, R, self.free_g, hold=10)
         self._go(self.cmd + [0, 0, 0.10], R, self.free_g)
         return True

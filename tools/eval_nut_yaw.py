@@ -1,6 +1,6 @@
 """Paired nut-yaw stress test.
 
-    python -m tools.eval_nut_yaw --compare-to 137e5ea --seeds 0-23
+    python -m tools.eval_nut_yaw --compare-to fae5f53 --seeds 0-23
 
 Run from the repository with the practice kit's engine on PYTHONPATH. The
 controller gets an oracle scene except for a fixed, seeded bias to each
@@ -51,9 +51,9 @@ class MeasuredExpert(controller.Expert):
             R = controller.rot_down(yaw_of(R, 1) + self.bias)
         return pos, R, kind
 
-    def look_at_nut(self, pos, R, hold_g):
+    def look_at_nut(self, planned_yaw):
         self.looks += 1
-        yaw = super().look_at_nut(pos, R, hold_g)
+        yaw = super().look_at_nut(planned_yaw)
         self.fixed += yaw is not None
         return yaw
 
