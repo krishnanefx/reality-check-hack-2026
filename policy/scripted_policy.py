@@ -280,13 +280,25 @@ class RCScriptedPolicy(Policy):
                 continue
             self._merge_survey(parts, estimates, named, MAIN_SIZES)
         plan = self._scene_plan(self._last_obs, parts)
-        goals, _ = plan
+        goals, part_ids = plan
         previous_names = {g.part for g in self.goals}
-        if not previous_names <= {g.part for g in goals}:
-            return
+        revised_names = {g.part for g in goals}
+        replacements = revised_names - previous_names
+        for name in previous_names - revised_names:
+            old_id = original_ids[name]
+            kind = old_id.split("_")[0]
+            if kind not in named or part_size(old_id) in MAIN_SIZES[kind]:
+                return
+            requested = self._requested_sizes(named[kind], MAIN_SIZES[kind])
+            replacement = next((candidate for candidate in sorted(replacements)
+                                if part_ids[candidate].startswith(kind + "_")
+                                and part_size(part_ids[candidate]) in requested), None)
+            if replacement is None or part_size(old_id) in requested:
+                return
+            replacements.remove(replacement)
         if len(self.goals) >= sum(map(len, named.values())):
             corrected = {p.name for p in parts if p.name in original_ids and p.part_id != original_ids[p.name]}
-            if any(g not in goals for g in self.goals if g.part not in corrected):
+            if any(g not in goals for g in self.goals if g.part in revised_names and g.part not in corrected):
                 return
         self._set_scene_plan(self._last_obs, parts, only_unmet, plan=plan)
 
