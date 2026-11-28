@@ -8,6 +8,8 @@ import random
 import sys
 from pathlib import Path
 
+import numpy as np
+
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "tools"))
@@ -48,6 +50,15 @@ def test_decoys_exclude_goal_parts():
     plan = _parse("Insert the smaller bolt into its matching hole.", "b16 b24")
     ids = [d.part for d in plan.decoys]
     assert "bolt_m24x70" in ids and "bolt_m16x50" not in ids
+
+
+def test_goal_image_does_not_reference_a_bolt_missing_from_start():
+    start = [{"id": "start-washer", "cls": "washer_m33", "pos": [.7, -.08, .003]}]
+    goal = [{"id": "goal-washer", "cls": "washer_m33", "pos": [.7, -.18, .018]},
+            {"id": "goal-bolt", "cls": "bolt_m30x100", "pos": [.7, -.18, .06],
+             "R": np.array([[0, 0, 1], [0, 1, 0], [-1, 0, 0]])}]
+    goals, _, _ = ins.infer_from_goal_scene(start, goal, {})
+    assert goals == []
 
 
 def _floor(name, floor):

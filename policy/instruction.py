@@ -1035,8 +1035,8 @@ def infer_from_goal_scene(start_parts, goal_parts, seats) -> tuple[list[Goal], f
             goals.append(Goal(s.id, rg[1], "", ""))
         elif rg[0] == "tray":
             goals.append(Goal(s.id, "tray", "", rg[1]))
-        elif rg[0] == "on":
-            goals.append(Goal(s.id, "", gid_to_sid.get(rg[1], rg[1]), ""))
+        elif rg[0] == "on" and rg[1] in gid_to_sid:
+            goals.append(Goal(s.id, "", gid_to_sid[rg[1]], ""))
     # a bolt through a washer: the washer lies over the same hole as the bolt
     for g in goals:
         if g.seat.startswith("bore") and g.part:

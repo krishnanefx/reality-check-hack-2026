@@ -7,9 +7,10 @@ blocks until the next observation arrives. So the planning code needs no changes
 Where the scene comes from (`SceneSource`):
   - oracle (local practice only): RC_ORACLE_URL=http://127.0.0.1:8091 reads the true scene from
     tools/oracle_engine.py. Judging has no such channel.
-  - perception: not written yet.
+  - perception (default): the camera detector and episode-local camera geometry, with no oracle.
 
-Weights: RC_WEIGHTS_DIR (judged: /weights) must hold arm/arm.mjb (tools/export_arm.py).
+Weights: RC_WEIGHTS_DIR (judged: /weights) must hold arm/arm.mjb (tools/export_arm.py) and,
+for camera control, perception/{model.safetensors,config.json}.
 manifest.json entry point: "policy.expert_policy:ExpertPolicy".
 """
 from __future__ import annotations
@@ -28,6 +29,7 @@ import numpy as np
 from rc_sdk.policy import Policy
 
 from . import controller
+from .camera_scene import CameraObservationSource, ImageDetectorAdapter
 from .scene import SceneState
 
 ACTION_TIMEOUT_S = 30.0
@@ -36,6 +38,21 @@ _STOP = object()
 
 def weights_dir() -> Path:
     return Path(os.environ.get("RC_WEIGHTS_DIR") or "/weights")
+
+
+def load_image_detector(path: Path):
+    required = ("model.safetensors", "config.json")
+    if not all((path / name).is_file() for name in required):
+        print(f"[expert_policy] no detector weights at {path}; holding position", flush=True)
+        return None
+    try:
+        from .detector import Detector
+    except ModuleNotFoundError as exc:
+        if exc.name != f"{__package__}.detector":
+            raise
+        print("[expert_policy] policy.detector is not in this checkout; holding position", flush=True)
+        return None
+    return ImageDetectorAdapter(Detector(path))
 
 
 class OracleSource:
@@ -70,6 +87,7 @@ class _PolicyWorld:
         self.act_q: queue.Queue = queue.Queue()
         self._scene: SceneState | None = None
         self._scene_step = -1
+        self.grip_command = controller.OPEN
 
     @property
     def q(self) -> np.ndarray:
@@ -88,6 +106,9 @@ class _PolicyWorld:
         return self._scene
 
     def step(self, dq: np.ndarray, grip: float) -> bool:
+        if isinstance(self.source, CameraObservationSource) and grip != self.grip_command:
+            _ = self.scene
+            self.grip_command = grip
         dq = np.clip(np.asarray(dq, float), -controller.STEP_CLAMP, controller.STEP_CLAMP)
         self.target = np.clip(self.target + dq, self.lo, self.hi)
         self.act_q.put((dq, float(grip)))
@@ -141,23 +162,26 @@ class ExpertPolicy(Policy):
         self.model = mujoco.MjModel.from_binary_path(str(path))
         self.tip = self.model.site("gripperframe").id
         url = os.environ.get("RC_ORACLE_URL")
-        if not url:
-            raise RuntimeError("no scene source: set RC_ORACLE_URL (local oracle); perception is not built yet")
-        self.source = OracleSource(url)
+        self.oracle = OracleSource(url) if url else None
+        self.detector = None if self.oracle else load_image_detector(weights_dir() / "perception")
         self.episode: _Episode | None = None
         self.lock = threading.Lock()
         # Warm up the IK once so the first /act is not slow.
         controller.Kinematics(self.model, self.tip).ik(controller.HOME_Q, np.array([0.6, 0.0, 0.2]),
                                                        controller.rot_down(0.0))
-        print(f"[expert_policy] loaded {path}; scene source: oracle {url}", flush=True)
+        print(f"[expert_policy] loaded {path}; mode: {'oracle' if self.oracle else 'camera' if self.detector else 'hold'}",
+              flush=True)
 
     def act(self, obs: dict[str, Any]) -> dict[str, Any]:
         with self.lock:  # one episode at a time; requests are sequential in practice
+            if self.oracle is None and self.detector is None:
+                return {"type": "joint_delta", "values": [0.0] * controller.NJ, "gripper": obs["proprio"]["gripper"]}
             ep = self.episode
             if ep is None or ep.id != obs["episode_id"]:
                 if ep is not None:
                     ep.stop()
-                ep = self.episode = _Episode(self.model, self.tip, self.source, obs)
+                source = self.oracle or CameraObservationSource(self.model, self.tip, self.detector)
+                ep = self.episode = _Episode(self.model, self.tip, source, obs)
             step = int(obs["step"])
             if step in ep.cache:  # a retried request: same answer
                 return ep.cache[step]
