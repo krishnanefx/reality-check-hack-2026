@@ -1386,13 +1386,13 @@ class Expert:
         # Pressed lightly onto the face, unclamped wide enough that the outer pad lets go, then the inner
         # pad (inside the bore, pressing on the ring's inner edge) steps 4 mm in off that edge before a
         # short lift: otherwise the ring hangs on the inner pad, rises with it and falls off-centre.
-        # Released like f37aca4 (run #104): rest it 1 mm above the face, open to ring width + 6 mm, back off 4 cm.
+        # Release 1 mm above the face. A 4 mm opening margin limits the pad's swing before the lift.
         # The press/unclamp/4 mm inner-pad step-off release (419cba4) can drag the ring 5.4-5.5 mm off centre
         # (true poses, washer_over_bore m24/m30 seeds 6, 8, 9: over the 5 mm tolerance), and a re-plan
         # tolerance >= 5 mm then reads the miss as seated and the episode runs to the step limit.
         z = seat.top_z + 0.5 * part.thickness + 0.001
         yield from self._place(name, np.array([seat.xy[0], seat.xy[1], z]), R_part, above=0.05,
-                               release_gap=ww + 0.006, retreat=0.04)
+                               release_gap=ww + 0.004, retreat=0.04)
 
     def _bolt_head_grasp(self, name: str):
         """A lying bolt: straight-down grasp across its head, the pads' near edge just past the bearing
