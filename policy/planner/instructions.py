@@ -229,8 +229,8 @@ def _seat_first(t: str) -> str:
         out = [x for u in units for x in _seat_unit(u if re.search(_SEAT_WORD, u) else f"{u} {word}", part)]
         return f"{m.group('lead')}{' and '.join(out)}" if out else m.group(0)
     seat_np = r"(?P<seats>(?:the )?[\w ,-]*?\b" + _SEAT_WORD + r"(?: on the fixture)?)"
-    t = re.sub(r"\btray:\s*([^.;]+)", r"put \1 in the tray", t)
-    t = re.sub(r"\bfixture:\s*", "", t)
+    t = re.sub(r"(?:^|(?<=[.;]))\s*tray:\s*([^.;]+)", r" put \1 in the tray", t)
+    t = re.sub(r"(?:^|(?<=[.;]))\s*fixture:\s*", " ", t)
     t = re.sub(r"(?P<lead>\b(?:fill|use|cap|plug|occupy|cover|and)\s+|(?<=[:;])\s*|(?:^|(?<=,))\s*(?=(?:the )?(?:\w+ )?" + _SEAT_WORD + r"\s+for\b))" + seat_np +
                r"\s+(?:with|for)\s+(?P<part>[^.;,]+?)(?=\s*(?:[.;,]|\band\b|\bthen\b|$))", repl, t)
     t = re.sub(r"\bthe (" + _SEAT_ADJ + r") (" + _SEAT_WORD + r") (?:comes|goes|is filled|gets filled) first\b",
