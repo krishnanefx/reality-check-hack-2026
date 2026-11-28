@@ -535,6 +535,15 @@ class Expert:
             place_R = rot_down(ref_yaw)
         above = np.array([seat_pos[0], seat_pos[1], self.params.lift_z])
         self._go(above, place_R, hold_g, hold=5)
+        if seat is not None and seat.kind == "tray" and kind in ("leaning", "leaning_v"):
+            points = self.sc.bolt_points(name)
+            axis = points["axis"]
+            if abs(axis[2]) > 0.7 and np.linalg.norm(points["head"] - points["tip"]) > 2 * seat.half[0]:
+                # Keep the bolt's fall direction along the tray's long axis, not across a wall.
+                yaw = math.atan2(axis[1], axis[0])
+                turn = nearest_yaw(seat.yaw + math.pi / 2, yaw) - yaw
+                place_R = axis_rot(np.array([0.0, 0.0, 1.0]), turn) @ place_R
+                self._go(above, place_R, hold_g, hold=5, rot_rate=ROT_RATE_HELD)
         floor = seat.floor_z if seat is not None else seat_pos[2]
         release_z = floor + self.lowest_below_pinch(name) + 0.012
         self._go(np.array([seat_pos[0], seat_pos[1], release_z]), place_R, hold_g, hold=3)
