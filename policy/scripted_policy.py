@@ -231,7 +231,7 @@ class RCScriptedPolicy(Policy):
               f"{[(g.part, g.seat, g.on) for g in goals]}", flush=True)
 
     def _needs_survey(self, instruction: str, parts: list, goal_count: int | None = None) -> bool:
-        from policy.planner.instructions import MAIN_SIZES, named_parts
+        from policy.planner.instructions import named_parts
 
         named = named_parts(instruction)
         expected = sum(map(len, named.values()))
@@ -241,7 +241,8 @@ class RCScriptedPolicy(Policy):
             return True
         for kind, selectors in named.items():
             sizes = {part_size(p.part_id) for p in parts if p.part_id.startswith(kind + "_")}
-            if self._requested_sizes(selectors, MAIN_SIZES[kind]) - sizes:
+            exact = {int(s[1:]) for s in selectors if s.startswith("m") and s[1:].isdigit()}
+            if exact - sizes:
                 return True
         return False
 

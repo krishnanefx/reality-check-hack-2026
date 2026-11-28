@@ -130,13 +130,25 @@ def test_wrist_survey_replans_before_the_first_pick():
 def test_wrist_survey_does_not_drop_confirmed_short_bolt_goal():
     part = _survey_part
     initial = [part("short", "bolt_m16x50", (0.65, -0.43)), part("long", "bolt_m24x70", (0.86, -0.47)),
-               part("nut", "nut_m36", (0.72, 0.26)), part("washer", "washer_m33", (0.87, 0.04))]
+               part("nut", "nut_m30", (0.72, 0.26)), part("washer", "washer_m33", (0.87, 0.04))]
     wrist = [[part("", "bolt_m24x70", (0.651, -0.43), ("wrist",), confidence=0.46)], []]
     p, obs, seen, picked = _survey_policy(initial, wrist)
+    obs["instruction"] = obs["instruction"].replace("large nut", "M36 nut")
     for i in range(3):
         p.act({**obs, "step": i * 2, "images": {"wrist": [[i]]}})
     assert seen == [1, 2]
-    assert picked[0] == [("short", "bore_m16"), ("nut", "hex_m36"), ("long", "tray"), ("washer", "tray")]
+    assert picked[0] == [("short", "bore_m16"), ("nut", "hex_m30"), ("long", "tray"), ("washer", "tray")]
+
+
+def test_complete_relative_size_plan_does_not_survey():
+    part = _survey_part
+    initial = [part("short", "bolt_m16x50", (0.65, -0.43)), part("long", "bolt_m24x70", (0.86, -0.47)),
+               part("nut", "nut_m30", (0.72, 0.26)), part("washer", "washer_m33", (0.87, 0.04))]
+    p, obs, seen, picked = _survey_policy(initial, [])
+    p.act({**obs, "images": {"wrist": [[0]]}})
+    assert p._survey is None
+    assert seen == []
+    assert picked[0] == [("short", "bore_m16"), ("nut", "hex_m30"), ("long", "tray"), ("washer", "tray")]
 
 
 def test_wrist_survey_adds_a_distinct_nearby_bolt():
