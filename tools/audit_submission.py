@@ -509,6 +509,15 @@ def audit_docker_offline(repo: Path, image: str, weights: Path | None, entry_poi
             last_line = (st.stdout.strip().splitlines() or [""])[-1]
             ok_st = st.returncode == 0 and last_line == "ALL PASS"
             results.append(CheckResult("docker", "PASS" if ok_st else "FAIL", "selftest", last_line or st.stderr.strip()[-200:]))
+        else:
+            results.append(
+                CheckResult(
+                    "docker",
+                    "WARN",
+                    "selftest",
+                    f"skipped load()/act() execution for {entry_point!r}: pass --weights DIR to test offline inference",
+                )
+            )
     finally:
         if temp_weights is not None:
             shutil.rmtree(temp_weights, ignore_errors=True)
