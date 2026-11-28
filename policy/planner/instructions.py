@@ -141,7 +141,9 @@ _NEG_TAIL = re.compile(
 _NEG_CLAUSE = re.compile(r"(?:^|(?<=[.;])|(?<=, and)|(?<=, then))(?:(?!, (?:and|then)\b)[^.;])*\b(?:stays? put|stays? where|untouched|left alone|remains? (?:where|in place))\b[^.;]*")
 _NEG_SUBJ = r"(?:the|any|every|each|both|all(?: the)?) (?:(?!(?:and|the|then|in|into|tray)\b)[\w-]+ ){0,3}?(?:bolt|nut|washer|part)s?"
 _NEG_EACH = r"(?:each|every) (?:(?!(?:and|the|then|in|into|tray)\b)[\w-]+ ){0,3}?(?:bolt|nut|washer|part)"
-_NEG_STAY = re.compile(r"\b(?:" + _NEG_SUBJ + r"(?:(?:,? and |, )" + _NEG_SUBJ + r")+ (?:stay|remain)|"
+_CLAUSE_START = r"(?:(?<![\s\S])|(?<=^ )|(?<=[.;,:] )|(?<=[.;,:]  )|(?<=\band )|(?<=\bthen ))"
+_NEG_STAY = re.compile(r"\b(?:" + _NEG_SUBJ + r"(?:,? and " + _NEG_SUBJ + r")+ (?:stay|remain)|"
+                       r"" + _CLAUSE_START + _NEG_SUBJ + r"(?:(?:,? and |, )" + _NEG_SUBJ + r")+ (?:stay|remain)|"
                        r"" + _NEG_EACH + r"(?:,? and " + _NEG_EACH + r")+ (?:stays|remains)|" + _NEG_SUBJ + r" (?:stays?|remains?)) "
                        r"(?:on the (?:table|bench)|behind|put|in place|where (?:it|they) (?:is|are))\b")
 _OPPOSITE = {"larger": "smaller", "longer": "shorter", "bigger": "smaller", "wider": "narrower", "thicker": "thinner",
