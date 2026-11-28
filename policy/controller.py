@@ -25,6 +25,17 @@ NJ = 6
 HOME_Q = np.array((-2.932028, -1.278959, -2.076159, -1.365526, 1.570474, 0.615173307))
 POSTURE_GAIN = 0.1           # pull toward the home posture, in the IK's null space
 STEP_CLAMP = 0.05            # rad per 50 ms step, the engine's clamp
+# The real arm's safety configuration, enforced as a protective stop by the engine (contestants/SAFETY.md):
+# the flange (tool0) at most 0.6 m/s, J1 within HOME +-90 deg, J3 within [-160, -30] deg. We keep margins:
+# the engine's servo lags the commanded target, so the measured flange speed can briefly exceed ours.
+FLANGE_SPEED_LIMIT = 0.45    # m/s, commanded flange speed we never exceed (stop at 0.6)
+CONTROL_DT = 0.05            # s per control step
+JOINT_MARGIN = math.radians(0.5)  # the joint target never overshoots; far, low reaches need J3 near -30 deg
+# Safety box on every UR joint origin, base frame (SAFETY.md): (axis, bound, +1 lower / -1 upper), shrunk by BOX_MARGIN.
+SAFETY_PLANES = ((2, -0.20, 1), (1, 0.45, -1), (1, -0.60, 1), (0, -0.50, 1), (0, 0.95, -1))
+BOX_BODIES = ("shoulder_link", "upper_arm_link", "forearm_link", "wrist_1_link", "wrist_2_link", "wrist_3_link", "tool0")
+BOX_MARGIN = 0.015
+UNREACHED_TOL = 0.015  # m between the commanded and the reachable pinch point before a move counts as stuck
 PINCH = 0.082                # pinch point below the gripperframe site, along its z (measured from the pads)
 LEAN_DEPTHS = (0.075, 0.03, 0.06, 0.09)  # grasp depth down a leaning bolt's shank, one per attempt
 PAD_FLOOR = 0.037            # lowest useful pinch height: the pad bottoms touch the table
@@ -120,6 +131,21 @@ class Kinematics:
         self.site = tip
         self.body = int(model.site_bodyid[tip])
         self.lo, self.hi = model.jnt_range[:NJ, 0] + 0.01, model.jnt_range[:NJ, 1] - 0.01
+        try:
+            self.flange = model.body("tool0").id
+        except KeyError:  # an arm model without the UR flange body: no speed limiting possible
+            self.flange = None
+        try:
+            self.box_bodies = np.array([model.body(b).id for b in BOX_BODIES])
+            self.base_pos = model.body("base_link").pos.copy()
+        except KeyError:
+            self.box_bodies, self.base_pos = None, None
+        # Safety ranges (SAFETY.md), tightened by JOINT_MARGIN: J1 = HOME +-90 deg, J3 = [-160, -30] deg.
+        self.safe_lo, self.safe_hi = self.lo.copy(), self.hi.copy()
+        self.safe_lo[0] = max(self.safe_lo[0], HOME_Q[0] - math.radians(90.0) + JOINT_MARGIN)
+        self.safe_hi[0] = min(self.safe_hi[0], HOME_Q[0] + math.radians(90.0) - JOINT_MARGIN)
+        self.safe_lo[2] = max(self.safe_lo[2], math.radians(-160.0) + JOINT_MARGIN)
+        self.safe_hi[2] = min(self.safe_hi[2], math.radians(-30.0) - JOINT_MARGIN)
 
     def fk(self, q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         self.d.qpos[:NJ] = q
@@ -127,6 +153,43 @@ class Kinematics:
         mujoco.mj_comPos(self.m, self.d)  # mj_jac needs the com-based quantities too
         R = self.d.site_xmat[self.site].reshape(3, 3).copy()
         return self.d.site_xpos[self.site] + R[:, 2] * PINCH, R
+
+    def flange_pos(self, q: np.ndarray) -> np.ndarray:
+        self.d.qpos[:NJ] = q
+        mujoco.mj_kinematics(self.m, self.d)
+        return self.d.xpos[self.flange].copy()
+
+    def box_margin(self, q: np.ndarray) -> float:
+        """Smallest distance (m) of the UR joint origins inside the shrunk safety box; negative when outside."""
+        if self.box_bodies is None:
+            return 1.0
+        self.d.qpos[:NJ] = q
+        mujoco.mj_kinematics(self.m, self.d)
+        pts = self.d.xpos[self.box_bodies] - self.base_pos
+        return min(float((sign * (pts[:, a] - bound)).min()) for a, bound, sign in SAFETY_PLANES) - BOX_MARGIN
+
+    def safe_step(self, q_target: np.ndarray, dq: np.ndarray) -> np.ndarray:
+        """`dq` clamped to the engine's per-step limit, kept inside the J1/J3 safety ranges, and scaled down so
+        the flange moves at most FLANGE_SPEED_LIMIT (the real arm protective-stops at 0.6 m/s)."""
+        q_target = np.asarray(q_target, float)
+        dq = np.clip(np.asarray(dq, float), -STEP_CLAMP, STEP_CLAMP)
+        dq = np.clip(q_target + dq, self.safe_lo, self.safe_hi) - q_target
+        if self.flange is None or not np.any(dq):
+            return dq
+        p0 = self.flange_pos(q_target)
+        limit = FLANGE_SPEED_LIMIT * CONTROL_DT
+        for _ in range(3):  # FK is nonlinear: rescale until the predicted flange step is within the limit
+            d = float(np.linalg.norm(self.flange_pos(q_target + dq) - p0))
+            if d <= limit:
+                break
+            dq = dq * (limit / d) * 0.98
+        m0 = self.box_margin(q_target)
+        for _ in range(5):  # never step (further) outside the safety box: shrink the step, finally hold
+            m1 = self.box_margin(q_target + dq)
+            if m1 >= 0.0 or m1 >= m0:
+                return dq
+            dq = dq * 0.5
+        return np.zeros_like(dq)
 
     def ik(self, q0: np.ndarray, p_des: np.ndarray, R_des: np.ndarray, iters: int = 30) -> np.ndarray:
         q = np.array(q0, dtype=float)
@@ -280,8 +343,29 @@ class Expert:
             # Too thin to pinch from above: the finger housings reach the table first. Inside grip:
             # lower the closed fingers into the hole, then open them against its inner rim.
             return np.array([pos[0], pos[1], self.params.washer_grasp_z]), rot_down(ref_yaw), "inside"
-        yaw = nearest_yaw(math.atan2(R[1, 0], R[0, 0]), ref_yaw)  # a nut: pinch across two flats
-        return np.array([pos[0], pos[1], max(pos[2], NUT_PINCH_Z)]), rot_down(yaw), "flat"
+        # A nut: pinch across two flats. Any of its three flat pairs works, so take the one whose arm posture
+        # stays furthest inside the safety box (near the front or side planes one yaw can put the wrist outside).
+        g = np.array([pos[0], pos[1], max(pos[2], NUT_PINCH_Z)])
+        base = math.atan2(R[1, 0], R[0, 0])
+        yaws = [nearest_yaw(base + k * math.pi / 3, ref_yaw) for k in range(3)]
+        return g, rot_down(self.safest_yaw(g, yaws)), "flat"
+
+    def safest_yaw(self, g: np.ndarray, yaws: list[float]) -> float:
+        """Of the candidate top-down grasp yaws at pinch point `g`, the reachable one with the largest safety-box
+        margin (ties broken by the order given, so the first, nearest yaw wins when all are safe)."""
+        best, best_key = yaws[0], None
+        for i, yaw in enumerate(yaws):
+            Rg = rot_down(yaw)
+            q = self.kin.ik(self.w.target, g + np.array([0.0, 0.0, 0.10]), Rg, iters=60)  # the approach pose
+            p, _ = self.kin.fk(q)
+            if np.linalg.norm(p - (g + np.array([0.0, 0.0, 0.10]))) > 0.01:
+                continue
+            q2 = self.kin.ik(q, g, Rg, iters=60)
+            margin = min(self.kin.box_margin(q), self.kin.box_margin(q2))
+            key = (margin >= 0.0, min(margin, 0.05), -i)  # safe first, then margin up to 5 cm, then order
+            if best_key is None or key > best_key:
+                best, best_key = yaw, key
+        return best
 
     def needs_relay(self, name: str) -> bool:
         """True when part `name` must first be set down lying flat: a nut standing on a flat (we can only seat a
@@ -422,6 +506,7 @@ class Expert:
         """Drive the pinch point to `target` and the gripper to `R_goal`; False when the episode ended."""
         w = self.w
         n_iter = 0
+        best_resid, since_progress = float("inf"), 0
         vmax = self.params.translation_per_step
         if self.held and grip == self.free_g:
             self.held = None  # fingers open (or, for the inside grip, close): the part is free
@@ -431,13 +516,26 @@ class Expert:
             self.cmd = target.copy() if dist <= vmax else self.cmd + delta / dist * vmax
             self.R, rest = rot_step(self.R, R_goal, rot_rate)
             q_des = self.kin.ik(w.target, self.cmd, self.R)
-            dq = np.clip(q_des - w.target, -STEP_CLAMP, STEP_CLAMP)
+            safe = getattr(self.kin, "safe_step", None)
+            dq = safe(w.target, q_des - w.target) if safe else np.clip(q_des - w.target, -STEP_CLAMP, STEP_CLAMP)
             if not w.step(dq, grip):
                 return False
             n_iter += 1
-            if n_iter > 250:
+            # Progress = remaining commanded travel + remaining rotation + joint residual. It falls while a
+            # (speed-limited) move is under way and plateaus only when the arm cannot follow.
+            resid = dist + float(rest) + float(np.abs(q_des - w.target).max())
+            if resid < best_resid - 1e-4:
+                best_resid, since_progress = resid, 0
+            else:
+                since_progress += 1
+            # Stuck: no progress for a while (a target that cannot converge), or far too long overall (moves
+            # are slower near the flange speed limit, so the overall cap is generous).
+            if since_progress > 60 or n_iter > 600:
                 raise Stuck
             if dist <= vmax and rest == 0.0 and np.abs(q_des - w.target).max() < 0.01:
+                reached, _ = self.kin.fk(w.target)
+                if np.linalg.norm(reached - self.cmd) > UNREACHED_TOL:
+                    raise Stuck  # the IK/safety limits stopped short: never act (e.g. release) as if we got there
                 break
         for _ in range(hold):
             if not w.step(np.zeros(NJ), grip):
