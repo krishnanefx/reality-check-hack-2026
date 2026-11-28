@@ -228,21 +228,36 @@ class Expert:
         if self.sc.part_pose(name)[0][2] < z0 + 0.04:
             self._go(self.cmd, self.R, OPEN, hold=5)
             return True  # missed; the caller plans again
-        u = R_g[:, turn_axis]
-        if turn is None:  # the bolt's tilt in the hand: turn until its shank is horizontal
-            a = self.sc.bolt_points(name)["axis"]
-            cands = sorted((math.radians(d) for d in range(-120, 121, 5)),
-                           key=lambda ang: abs((axis_rot(u, ang) @ a)[2]))[:2]
-        else:
-            cands = [turn, -turn]
         best = None
-        for ang in cands:  # whichever way keeps the hand reachable
-            R2 = axis_rot(u, ang) @ R_g
-            q = self.kin.ik(self.w.target, self.cmd, R2, iters=60)
-            p, _ = self.kin.fk(q)
-            err = float(np.linalg.norm(p - self.cmd))
-            if best is None or err < best[0]:
-                best = (err, R2)
+        if turn is None:  # a bolt: spin the hand about the vertical first (any hand direction is fine for a
+            # bolt that will be laid down), then turn it about the finger axis until the shank is horizontal
+            a = self.sc.bolt_points(name)["axis"]
+            Rz_list = [axis_rot(np.array([0.0, 0.0, 1.0]), phi) for phi in np.radians(np.arange(-180, 180, 20))]
+            for Rz in Rz_list:
+                R1, a1 = Rz @ R_g, Rz @ a
+                u = R1[:, 1]
+                for ang in (math.radians(d) for d in range(-120, 121, 10)):
+                    if abs((axis_rot(u, ang) @ a1)[2]) > 0.15:
+                        continue
+                    R2 = axis_rot(u, ang) @ R1
+                    q = self.kin.ik(self.w.target, self.cmd, R2, iters=60)
+                    p, Rr = self.kin.fk(q)
+                    err = float(np.linalg.norm(p - self.cmd)) + 0.2 * float(np.linalg.norm(Rr - R2))
+                    clear = min(float(self.kin.d.xpos[b][2]) for b in self.arm_bodies)
+                    score = err - 0.2 * min(clear, 0.2) + 0.02 * abs(ang)
+                    if best is None or score < best[0]:
+                        best = (score, R2, R1)
+            if best is not None and best[1] is not None:
+                self._go(self.cmd, best[2], CLOSED, hold=3, rot_rate=ROT_RATE_HELD)
+        else:
+            u = R_g[:, turn_axis]
+            for ang in (turn, -turn):  # whichever way keeps the hand reachable
+                R2 = axis_rot(u, ang) @ R_g
+                q = self.kin.ik(self.w.target, self.cmd, R2, iters=60)
+                p, _ = self.kin.fk(q)
+                err = float(np.linalg.norm(p - self.cmd))
+                if best is None or err < best[0]:
+                    best = (err, R2)
         self._go(self.cmd, best[1], CLOSED, hold=5, rot_rate=ROT_RATE_HELD)
         low = self.lowest_below_pinch(name)
         self._go(np.array([self.cmd[0], self.cmd[1], low + 0.012]), best[1], CLOSED, hold=3)
@@ -284,7 +299,8 @@ class Expert:
         if self.verbose:
             pp, _ = self.kin.fk(w.q)
             print(f"  step={self.sc.step} cmd={self.cmd.round(3)} pinch={pp.round(3)} "
-                  f"part={self.sc.part_pose(self.name)[0].round(3)} grip={w.gripper:.2f}")
+                  f"part={self.sc.part_pose(self.name)[0].round(3)} ax={self.sc.part_pose(self.name)[1][:, 0].round(2)} "
+                  f"grip={w.gripper:.2f}")
         return True
 
     def _go(self, *args, **kw) -> None:
@@ -295,7 +311,8 @@ class Expert:
         name = self.name
         ref_yaw = math.atan2(self.R[1, 1], self.R[0, 1])
         seat0 = self.sc.seats.get(goal.seat) if goal.seat else None
-        self.for_hole = seat0 is not None and seat0.kind == "hole_vertical"
+        self.for_hole = seat0 is not None and seat0.kind == "hole_vertical" and self.sc.spec(name).shape == "bolt"
+        self.for_stand = goal.pose == "standing" and seat0 is not None and seat0.kind == "tray"
         for attempt in range(self.MAX_ATTEMPTS):
             if self.needs_relay(name):
                 kinds.append("relay")
@@ -317,8 +334,14 @@ class Expert:
         else:
             return False
         seat = self.sc.seats.get(goal.seat) if goal.seat else None
+        if seat is None and goal.on:
+            return self.place_on_bolt(goal, hold_g)
+        if seat is not None and self.sc.spec(name).shape == "washer" and seat.kind == "hole_vertical":
+            return self.place_washer_on_hole(goal, seat, hold_g)
         if seat is not None and seat.kind == "hole_vertical":
             return self.place_in_hole(goal, seat, hold_g)
+        if self.for_stand:
+            return self.place_standing(goal, seat, hold_g)
         if seat is not None and seat.kind == "hex_pocket":
             return self.place_in_pocket(goal, seat, hold_g)
         seat_pos = self.sc.seated_pose(goal)
@@ -356,44 +379,108 @@ class Expert:
         self._go(self.cmd + [0, 0, 0.10], R, self.free_g)
         return True
 
-    def place_in_hole(self, goal, seat, hold_g: float) -> bool:
-        """Bolt held by its head: a slow quarter turn of the wrist makes it head-up, then the tip goes into
-        the hole and the hand lets go just above the seat."""
-        name = self.name
-        axis = self.sc.bolt_points(name)["axis"]  # toward the head
-        low_pinch = np.array([seat.xy[0], seat.xy[1], seat.top_z + 0.09])  # roughly where we let go
+    def turn_search(self, hover: np.ndarray, sign: int):
+        """Hand orientation that, after a spin about the vertical and a quarter turn about the finger axis, leaves
+        the held bolt's head up (sign +1) or down (-1) and is reachable at `hover` with the arm off the table."""
+        axis = self.sc.bolt_points(self.name)["axis"]  # toward the head
         best = None
         for phi in np.radians(np.arange(-180, 180, 15)):
-            # spin the wrist by phi first; each spin gives a different hand direction after the quarter turn
             Rz = axis_rot(np.array([0.0, 0.0, 1.0]), phi)
             R1, a1 = Rz @ self.R, Rz @ axis
             y = R1[:, 1]
             for ang in (math.pi / 2, -math.pi / 2):
                 Q = axis_rot(y, ang)
-                if (Q @ a1)[2] < 0.9:
-                    continue  # this turn would leave the head down
+                if sign * (Q @ a1)[2] < 0.9:
+                    continue  # this turn would leave the head the wrong way
                 R2 = Q @ R1
-                q = self.kin.ik(self.w.target, low_pinch, R2, iters=60)
+                q = self.kin.ik(self.w.target, hover, R2, iters=60)
                 p, Rr = self.kin.fk(q)
-                if np.linalg.norm(p - low_pinch) > 0.005 or np.linalg.norm(Rr - R2) > 0.05:
+                if np.linalg.norm(p - hover) > 0.005 or np.linalg.norm(Rr - R2) > 0.05:
                     continue  # out of reach
                 clear = min(float(self.kin.d.xpos[b][2]) for b in self.arm_bodies)  # keep the arm off the table
                 score = min(clear, 0.25) - 0.05 * float(np.abs(q - self.w.target).max())
                 if best is None or score > best[0]:
                     best = (score, R2)
-        if best is None:
-            return False
-        R = best[1]
-        self._go(np.array([self.cmd[0], self.cmd[1], 0.30]), self.R, hold_g)
-        self._go(np.array([seat.xy[0], seat.xy[1], 0.30]), R, hold_g, hold=5, rot_rate=ROT_RATE_HELD)
-        for _ in range(3):  # the bolt can turn a little in the fingers: turn the wrist on until it is upright
-            a = self.sc.bolt_points(name)["axis"]
+        return None if best is None else best[1]
+
+    def fix_tilt(self, R: np.ndarray, sign: int) -> np.ndarray:
+        """The bolt can turn a little in the fingers: turn the wrist on until its axis is vertical."""
+        for _ in range(3):
+            a = sign * self.sc.bolt_points(self.name)["axis"]
             y = R[:, 1]
             tilt = math.atan2(float(np.cross(a, [0.0, 0.0, 1.0]) @ y), float(a[2]))
             if abs(tilt) < 0.03:
                 break
             R = axis_rot(y, tilt) @ R
-            self._go(self.cmd, R, hold_g, hold=4, rot_rate=ROT_RATE_HELD)
+            self._go(self.cmd, R, CLOSED, hold=4, rot_rate=ROT_RATE_HELD)
+        return R
+
+    def place_standing(self, goal, seat, hold_g: float) -> bool:
+        """Bolt stood on its head in the tray: hold it by the shank, head down, lower it until the head touches
+        the floor, let go."""
+        name = self.name
+        part = self.sc.spec(name)
+        pos = self.sc.seated_pose(goal)
+        R = self.R
+        if self.sc.bolt_points(name)["axis"][2] > -0.95:  # not hanging head-down in the hand yet
+            R = self.turn_search(np.array([pos[0], pos[1], 0.25]), -1)
+            if R is None:
+                return False
+        self._go(np.array([self.cmd[0], self.cmd[1], 0.30]), self.R, hold_g)
+        self._go(np.array([pos[0], pos[1], 0.30]), R, hold_g, hold=5, rot_rate=ROT_RATE_HELD)
+        R = self.fix_tilt(R, -1)
+        for _ in range(2):
+            err = np.array(pos[:2]) - self.sc.bolt_points(name)["centre"][:2]
+            self._go(self.cmd + [err[0], err[1], 0.0], R, hold_g, hold=3)
+        head_bottom = self.sc.bolt_points(name)["head"][2] - 0.5 * part.head_height
+        self._go(self.cmd + [0, 0, (seat.floor_z + 0.003) - head_bottom], R, hold_g, hold=4)
+        self._go(self.cmd, R, OPEN, hold=12)
+        self._go(self.cmd + [0, 0, 0.12], R, OPEN)
+        return True
+
+    def drop_washer_over(self, xy, z_bottom: float, tol: float, name: str, hold_g: float, R) -> None:
+        """Washer held by the inside grip: centre it on `xy` (servoed on its live pose), lower it until its
+        underside is `z_bottom`, close the fingers so it falls free, and back off."""
+        part = self.sc.spec(name)
+        self._go(np.array([xy[0], xy[1], self.LIFT_Z]), R, hold_g, hold=3)
+        for _ in range(4):
+            err = np.array(xy) - self.sc.part_pose(name)[0][:2]
+            if np.linalg.norm(err) < tol:
+                break
+            self._go(self.cmd + [err[0], err[1], 0.0], R, hold_g, hold=2)
+        bottom = self.sc.part_pose(name)[0][2] - 0.5 * part.thickness
+        self._go(self.cmd + [0, 0, z_bottom - bottom + 0.03], R, hold_g, hold=3)
+        for _ in range(2):
+            err = np.array(xy) - self.sc.part_pose(name)[0][:2]
+            self._go(self.cmd + [err[0], err[1], 0.0], R, hold_g, hold=2)
+        bottom = self.sc.part_pose(name)[0][2] - 0.5 * part.thickness
+        self._go(self.cmd + [0, 0, z_bottom - bottom], R, hold_g, hold=3)
+        self._go(self.cmd, R, self.free_g, hold=12)
+        self._go(self.cmd + [0, 0, 0.12], R, self.free_g)
+
+    def place_washer_on_hole(self, goal, seat, hold_g: float) -> bool:
+        self.drop_washer_over(seat.xy, seat.top_z + 0.003, 0.002, self.name, hold_g, self.R)
+        return True
+
+    def place_on_bolt(self, goal, hold_g: float) -> bool:
+        """Washer onto the shank of a bolt standing on its head: let it fall from just over the tip."""
+        pts = self.sc.bolt_points(goal.on)
+        xy = pts["tip"][:2] if pts["tip"][2] > pts["head"][2] else pts["head"][:2]
+        top = max(pts["tip"][2], pts["head"][2])
+        self.drop_washer_over(xy, top + 0.012, 0.0015, self.name, hold_g, self.R)
+        return True
+
+    def place_in_hole(self, goal, seat, hold_g: float) -> bool:
+        """Bolt held by its head: a slow quarter turn of the wrist makes it head-up, then the tip goes into
+        the hole and the hand lets go just above the seat."""
+        name = self.name
+        low_pinch = np.array([seat.xy[0], seat.xy[1], seat.top_z + 0.09])  # roughly where we let go
+        R = self.turn_search(low_pinch, +1)
+        if R is None:
+            return False
+        self._go(np.array([self.cmd[0], self.cmd[1], 0.30]), self.R, hold_g)
+        self._go(np.array([seat.xy[0], seat.xy[1], 0.30]), R, hold_g, hold=5, rot_rate=ROT_RATE_HELD)
+        R = self.fix_tilt(R, +1)
         for _ in range(4):  # servo the shank (tip and bearing face) onto the hole axis
             pts = self.sc.bolt_points(name)
             if pts["axis"][2] < 0.5:
@@ -401,10 +488,14 @@ class Expert:
             err = np.array(seat.xy) - 0.5 * (pts["tip"][:2] + pts["under_head"][:2])
             self._go(self.cmd + [err[0], err[1], 0.0], R, hold_g, hold=3)
         tip_z = self.sc.bolt_points(name)["tip"][2]
-        self._go(self.cmd + [0, 0, (seat.top_z + 0.008) - tip_z], R, hold_g, hold=4)
+        top = seat.top_z + (self.sc.spec(goal.on).thickness if goal.on else 0.0)
+        self._go(self.cmd + [0, 0, (top + 0.008) - tip_z], R, hold_g, hold=4)
         err = np.array(seat.xy) - self.sc.bolt_points(name)["tip"][:2]
         self._go(self.cmd + [err[0], err[1], 0.0], R, hold_g, hold=3)
-        rest = seat.top_z - SceneState.head_sink(self.sc.spec(name), seat)  # bearing face when seated
+        if goal.on:  # through a washer: the head rests on the washer's top face
+            rest = self.sc.part_pose(goal.on)[0][2] + 0.5 * self.sc.spec(goal.on).thickness
+        else:
+            rest = seat.top_z - SceneState.head_sink(self.sc.spec(name), seat)  # bearing face when seated
         uh = self.sc.bolt_points(name)["under_head"][2]
         self._go(self.cmd + [0, 0, (rest + RELEASE_ABOVE) - uh], R, hold_g, hold=3)
         self._go(self.cmd, R, OPEN, hold=12)
