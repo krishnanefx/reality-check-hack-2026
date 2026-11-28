@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from policy.controller import DEFAULT_PARAMS, OPEN, EpisodeOver, Expert, NJ, PlanChanged, Stuck, axis_rot
+from policy.scene import Goal, SceneState
 
 
 def test_move_stops_when_joint_target_cannot_converge():
@@ -64,6 +65,8 @@ def test_pregrasp_phase_abandons_changed_scope_plan():
 
 
 def test_incomplete_plan_keeps_relooking_beyond_opening_deadline():
+    goal = Goal("target", "tray")
+
     class World:
         target = np.zeros(NJ)
         gripper = OPEN
@@ -73,8 +76,8 @@ def test_incomplete_plan_keeps_relooking_beyond_opening_deadline():
         def scene(self):
             looks.append(self.step_no)
             pending = self.step_no < 10
-            return SimpleNamespace(step=self.step_no, goals=[] if pending else ["target"],
-                                   extra={"retry_until": 8, "plan_pending": pending})
+            return SceneState({}, {}, [] if pending else [goal], self.step_no,
+                              {"retry_until": 8, "plan_pending": pending})
 
         def step(self, dq, grip):
             np.testing.assert_array_equal(dq, np.zeros(NJ))
@@ -88,7 +91,7 @@ def test_incomplete_plan_keeps_relooking_beyond_opening_deadline():
     expert.freeze = False
 
     def execute(goals, kinds):
-        assert goals == ["target"]
+        assert goals == [goal]
         kinds.append("recovered")
         raise EpisodeOver
 
