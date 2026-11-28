@@ -110,6 +110,26 @@ def test_duplicate_bolt_class_in_ordered_holes():
     assert policy.world.parts["middle"] == "bolt_m16x50"
 
 
+def test_scene_mode_only_skips_real_hover_refinement():
+    from policy.scripted_policy import RCScriptedPolicy
+
+    policy = RCScriptedPolicy()
+    policy.world = SimpleNamespace(
+        set_fixture=lambda *args: None, set_parts=lambda parts: None,
+        seats={"tray": SimpleNamespace(xy=(0.0, 0.0))}, task=SimpleNamespace(),
+    )
+    policy.estimator = SimpleNamespace()
+
+    def estimate(images, proprio, obs):
+        policy.estimator.real_mode = obs["real"]
+        return SimpleNamespace(fixture=(0.0, 0.0, 0.0), parts=[])
+
+    policy.estimator.estimate = estimate
+    for real in (True, False):
+        policy._plan_scene({"episode_id": str(real), "step": 0, "proprio": {}, "real": real})
+        assert policy.world.skip_hover_refinement is real
+
+
 def run_episode(env, policy, task_id: str, seed: int, max_steps: int = 1200) -> dict:
     from datagen.expert import JointDelta
     raw = env.reset(seed, dict(PROFILE))
