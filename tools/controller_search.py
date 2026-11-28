@@ -255,14 +255,16 @@ def run_search(evaluate, tasks: str, profile: str, noise_scale: float, count: in
         seeds = range(holdout_seed_start, holdout_seed_start + holdout_seeds)
         holdout = collect(("default", winner), seeds)
         report["holdout_seeds"] = [seeds.start, seeds.stop - 1]
-        report["holdout"] = paired_report(holdout["default"], holdout[winner])
+        comparison = paired_report(holdout["default"], holdout[winner])
+        report["holdout"] = comparison
         report["holdout_per_task"] = {
             task: paired_report([row for row in holdout["default"] if row["task"] == task],
                                 [row for row in holdout[winner] if row["task"] == task])
             for task in selected
         }
-        paired = report["holdout"]["paired_metrics"]
-        report["recommend_update"] = paired["score"]["ci95"][0] > 0 and paired["finished"]["delta"] >= 0
+        score_ci = comparison["paired_metrics"]["score"]["ci95"]
+        report["recommend_update"] = (score_ci[0] > 0
+                                      and comparison["winner"]["finished"] >= comparison["default"]["finished"])
         rows["holdout"] = holdout
     if output_path is not None:
         output_path.write_text(json.dumps({"summary": report, "configs": configs, **rows}, indent=2) + "\n")

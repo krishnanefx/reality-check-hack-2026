@@ -65,6 +65,23 @@ def test_search_scores_winner_and_defaults_only_on_disjoint_holdout(monkeypatch,
     }
 
 
+def test_search_recommends_higher_scoring_winner_with_tied_finish_counts(monkeypatch):
+    monkeypatch.setattr(search, "require_kit", lambda: None)
+    tasks = ("bolt_to_tray", "bolt_and_nut_to_fixture", "x_washer_on_hole")
+    finishes = {"default": (3, 0, 0), "candidate_01": (0, 2, 1)}
+
+    def evaluate(jobs):
+        for task, seed, name, _, _, _ in jobs:
+            success = seed >= 6 and tasks.index(task) < finishes[name][seed - 6]
+            yield {"task": task, "seed": seed, "candidate": name, "finished": success, "wall_s": 1,
+                   "score": 60 if name == "default" else 70, "quality": 0.8, "steps": 500, "controller_s": 0.5}
+
+    result = search.run_search(evaluate, ",".join(tasks), "public", 1, 2, 1, 3, "", holdout_seed_start=6)
+    holdout = result["holdout"]
+    assert holdout["default"]["finished"] == holdout["winner"]["finished"] == 3
+    assert result["recommend_update"]
+
+
 def test_search_rejects_holdout_overlap_before_evaluation(monkeypatch):
     monkeypatch.setattr(search, "require_kit", lambda: None)
     with pytest.raises(SystemExit, match="Holdout seed start"):
