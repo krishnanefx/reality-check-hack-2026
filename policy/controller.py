@@ -35,6 +35,8 @@ FRAME_BONUS = float(os.environ.get("RC_FRAME_BONUS", "1.0"))
 USE_TOPPLE = os.environ.get("RC_TOPPLE", "1") == "1"
 TOPPLE_PAD = float(os.environ.get("RC_TOPPLE_PAD", "0.026"))
 TOPPLE_MIN_DIST = float(os.environ.get("RC_TOPPLE_MIN", "0.25"))
+NUT_PINCH_Z = float(os.environ.get("RC_NUT_Z", "0.03"))
+WASHER_PINCH_Z = float(os.environ.get("RC_WASHER_Z", "0.04"))
 TRANSIT_Z = 0.30            # pinch height for travelling over the fixture and the bolts standing in it
 VMAX = 0.012                 # m per step of the commanded pinch point (0.24 m/s)
 OPEN, CLOSED = 1.0, 0.0
@@ -252,9 +254,9 @@ class Expert:
         if part.shape == "washer":
             # Too thin to pinch from above: the finger housings reach the table first. Inside grip:
             # lower the closed fingers into the hole, then open them against its inner rim.
-            return np.array([pos[0], pos[1], 0.028]), rot_down(ref_yaw), "inside"
+            return np.array([pos[0], pos[1], WASHER_PINCH_Z]), rot_down(ref_yaw), "inside"
         yaw = nearest_yaw(math.atan2(R[1, 0], R[0, 0]), ref_yaw)  # a nut: pinch across two flats
-        return np.array([pos[0], pos[1], pos[2]]), rot_down(yaw), "flat"
+        return np.array([pos[0], pos[1], max(pos[2], NUT_PINCH_Z)]), rot_down(yaw), "flat"
 
     def needs_relay(self, name: str) -> bool:
         """True when part `name` must first be set down lying flat: a nut standing on a flat (we can only seat a
