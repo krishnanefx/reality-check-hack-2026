@@ -59,6 +59,16 @@ def check_mujoco_load(mjb: Path) -> dict:
             "ncam": m.ncam, "has_wrist_camera": m.camera("wrist").id >= 0}
 
 
+def run_child(args: list[str], env: dict | None = None, timeout: float = 600) -> tuple[dict | None, str]:
+    """Runs a child python; returns its last JSON stdout line (or None) and an error tail."""
+    try:
+        p = subprocess.run([sys.executable, *args], env=env, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return None, f"timed out after {timeout:.0f} s"
+    lines = [ln for ln in p.stdout.splitlines() if ln.startswith("{")]
+    return (json.loads(lines[-1]) if lines else None), (p.stderr or p.stdout).strip()[-600:]
+
+
 def check_render(mjb: Path, backend: str, n: int) -> dict:
     env = dict(os.environ, MUJOCO_GL=backend)
     if backend == "osmesa":
@@ -66,12 +76,8 @@ def check_render(mjb: Path, backend: str, n: int) -> dict:
     elif backend == "egl":
         env["PYOPENGL_PLATFORM"] = "egl"
     home_q = json.loads((ROOT / "policy" / "cell_cameras.json").read_text())["home_q"]
-    p = subprocess.run([sys.executable, "-c", RENDER_CHILD, str(mjb), str(n), json.dumps(home_q[:6])], env=env, capture_output=True,
-                       text=True, timeout=600)
-    lines = [ln for ln in p.stdout.splitlines() if ln.startswith("{")]
-    if lines:
-        return json.loads(lines[-1])
-    return {"MUJOCO_GL": backend, "ok": False, "error": (p.stderr or p.stdout).strip()[-600:]}
+    res, err = run_child(["-c", RENDER_CHILD, str(mjb), str(n), json.dumps(home_q[:6])], env=env)
+    return res if res is not None else {"MUJOCO_GL": backend, "ok": False, "error": err}
 
 
 IMPORT_CHILD = r"""
@@ -89,9 +95,8 @@ def check_imports() -> dict:
     """Each import in its own fresh interpreter, before anything else in this run has loaded it."""
     out = {}
     for name in ("torchvision", "cv2", "scipy", "timm"):
-        p = subprocess.run([sys.executable, "-c", IMPORT_CHILD, name], capture_output=True, text=True, timeout=600)
-        lines = [ln for ln in p.stdout.splitlines() if ln.startswith("{")]
-        out[name] = json.loads(lines[-1]) if lines else {"ok": False, "error": (p.stderr or p.stdout).strip()[-600:]}
+        res, err = run_child(["-c", IMPORT_CHILD, name])
+        out[name] = res if res is not None else {"ok": False, "error": err}
     return out
 
 

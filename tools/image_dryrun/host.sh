@@ -3,7 +3,7 @@
 set -uo pipefail
 IMAGE=${RC_IMAGE:-ghcr.io/lucasucal/rc-policy@sha256:2f1c2229eb45fd94bba7bdaf0bee623246d96f2664f24396ff41adc872842f99}
 KIT=${1:-}
-run() { echo "\$ $*"; "$@" 2>&1; echo; }
+run() { [ -n "${_ran:-}" ] && echo; _ran=1; echo "\$ $*"; "$@" 2>&1; }
 run uname -m
 run nproc
 run free -g

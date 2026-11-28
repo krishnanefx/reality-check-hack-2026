@@ -30,7 +30,7 @@ The image is public (no `docker login`) and is 18.4 GB on disk (`docker image in
 
 ```sh
 hf download Krishnan231/reality-check-perception-sample --repo-type dataset --local-dir ~/data/sample
-sync && sudo sh -c 'echo 3 > /proc/sys/vm/drop_caches'   # cold file cache for the import timings
+sync && sudo sh -c 'echo 3 > /proc/sys/vm/drop_caches'   # empty the host file cache before the import timings
 tools/image_dryrun/run.sh ~/data/sample > docs/image_dryrun/checks_cpu.json
 ```
 
@@ -65,9 +65,10 @@ renders then 50 timed (`update_scene` + `render`). Each backend in its own proce
 ## 3. `import torchvision, cv2, scipy, timm`: all work
 
 Each import timed in its own fresh interpreter, first thing in the run, after dropping the host's file cache
-(command above). So these are cold-start times; `timm` includes loading `torch` again in its own process.
+(command above). The cache was dropped once, so only the first import (`torchvision`) read every file from disk;
+later ones may reuse files it cached. `timm` includes loading `torch` again in its own process.
 
-| module | version | import time (cold) |
+| module | version | import time (fresh process) |
 |---|---|---|
 | torchvision | 0.29.1+cu130 | 8.7 s |
 | cv2 | 4.13.0 | 0.33 s |

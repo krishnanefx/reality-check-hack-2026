@@ -6,7 +6,7 @@ $ nproc
 
 $ free -g
                total        used        free      shared  buff/cache   available
-Mem:              31           3           4           0          23          27
+Mem:              31           2          26           0           1          27
 Swap:              0           0           0
 
 $ docker version --format {{.Server.Version}}
@@ -82,4 +82,3 @@ $ python3 -c import json,sys; r=json.load(open(sys.argv[1])); print(json.dumps({
   }
  }
 }
-
