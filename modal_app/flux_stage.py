@@ -35,7 +35,10 @@ def _wait_call(call_id: str, until: float) -> str:
 @app.function(image=image, cpu=1.0, memory=2048, timeout=20 * 3600, volumes={"/flux": flux})
 def handoff(from_export: str, stop_call: str, index: str, sources: str, weights: str, steps: int, tag: str,
             watch_steps: list, wait_calls: list | None = None, wait_max_s: int = 3600,
-            tasks: list | None = None, seeds: list | None = None, configs: dict | None = None) -> dict:
+            tasks: list | None = None, seeds: list | None = None, configs: dict | None = None,
+            require_signal: bool = False, signal_wait_s: int = 7200) -> dict:
+    """`require_signal`: after stopping run A, continue only if /flux/evals/<from_export>/summary.json (written by
+    practice_eval.watch) shows a success or a nonzero mean score under any config; otherwise stop there."""
     log = {"from_export": from_export}
     marker = Path("/flux/exports") / from_export / "rc_policy.json"
     while True:
@@ -47,6 +50,21 @@ def handoff(from_export: str, stop_call: str, index: str, sources: str, weights:
     modal.FunctionCall.from_id(stop_call).cancel()
     log["stopped"] = stop_call
     print(json.dumps(log), flush=True)
+    if require_signal:
+        summary = Path("/flux/evals") / from_export / "summary.json"
+        until = time.time() + signal_wait_s
+        while time.time() < until:
+            flux.reload()
+            if summary.exists():
+                break
+            time.sleep(60)
+        cfgs = json.loads(summary.read_text())["configs"] if summary.exists() else {}
+        log["signal"] = {k: {"success": v["success"], "mean_score": v["mean_score"]} for k, v in cfgs.items()}
+        if not any(v["success"] > 0 or v["mean_score"] > 0 for v in cfgs.values()):
+            log["decision"] = "no signal at " + from_export + ": no continuation run"
+            _save(log, index, tag)
+            return log
+        log["decision"] = "signal: continuing"
     deadline = time.time() + wait_max_s
     log["waits"] = {c: _wait_call(c, deadline) for c in (wait_calls or [])}
     print(json.dumps(log), flush=True)
@@ -61,9 +79,13 @@ def handoff(from_export: str, stop_call: str, index: str, sources: str, weights:
         seeds=seeds or [0, 1, 2, 3], configs=configs or {"chunk16": {}, "chunk8": {"chunk": 8}},
         kill_step=0, train_call=train.object_id)
     log["watch_call"] = watch.object_id
+    _save(log, index, tag)
+    return log
+
+
+def _save(log: dict, index: str, tag: str) -> None:
     out = Path("/flux/runs") / f"{index}-{tag}.handoff.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(log, indent=2))
     flux.commit()
     print(json.dumps(log), flush=True)
-    return log
