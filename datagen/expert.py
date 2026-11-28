@@ -460,11 +460,13 @@ class Expert:
         yield from self._move(np.array([pos[0], pos[1], z]), R, speed=self._v(0.40, 0.65))
         yield from self._move(pos, R, speed=self._v(0.20, 0.35))
 
-    def _plan_path(self, waypoints, R: np.ndarray, speed: float = 0.5, corner: float = 0.05) -> list:
+    def _plan_path(self, waypoints, R: np.ndarray, speed: float = 0.5, corner: float = 0.05,
+                   *, start_q: np.ndarray | None = None) -> list:
         """Joint targets following a polyline from the current TCP through `waypoints` (corners rounded by up to
         `corner` m) with one min-jerk speed profile, orientation slerped along the way. Every point is
         solved by IK from the last (safety-box checked) and the stream is flange-speed limited."""
-        p0, R0 = self.tcp()
+        start_q = self.q if start_q is None else start_q
+        p0, R0 = self.ik.fk(start_q)
         pts = [np.asarray(p0, float)] + [np.asarray(w, float) for w in waypoints]
         pts = [q for i, q in enumerate(pts) if i == 0 or np.linalg.norm(q - pts[i - 1]) > 1e-4]
         if len(pts) < 2:
@@ -487,7 +489,7 @@ class Expert:
         L = float(cum[-1])
         factor = self.speed * self.carry
         n = max(3, int(math.ceil(L / (speed * factor * DT))), int(math.ceil(rot_angle(R, R0) / (1.5 * factor * DT))))
-        qs, q = [], self.q
+        qs, q = [], start_q
         for i in range(1, n + 1):
             sv = min_jerk(i / n)
             d = sv * L
@@ -653,6 +655,8 @@ class Expert:
         R_in = R_site.T @ Rp
         o_in = R_site.T @ (pp - p_site)
         R_t = R_part @ R_in.T
+        retry_shape = self._seat_retry_shape(name) if self.fast and not self.vary and on_fixture and allow_flip else None
+        heading_found = True
         if face_outward:
             # The part is symmetric about the vertical, so the whole pose may spin about it. Try
             # headings for the tool, pointing back toward the robot first (the wrist then stays
@@ -670,7 +674,9 @@ class Expert:
                         R_part, R_t = R_try, Rt_try
                         break
                 else:
-                    raise ExpertFail("no reachable heading for the placement")
+                    if retry_shape is None:
+                        raise ExpertFail("no reachable heading for the placement")
+                    heading_found = False
         p_t = p_part - R_t @ o_in
         if not face_outward and allow_flip:
             ok, room = self._wrist_ok(p_t, R_t)
@@ -686,7 +692,17 @@ class Expert:
             yield from self._transit(hover + self._hover_noise(), R_t)
             yield from self._move(hover, R_t, speed=0.10, fine=True)
         else:
-            yield from self._transit(hover, R_t, retime=retime_transit)
+            try:
+                if not heading_found:
+                    raise ExpertFail("no reachable heading for the placement")
+                yield from self._transit(hover, R_t, retime=retime_transit)
+            except ExpertFail:
+                if retry_shape is None:
+                    raise
+                retry = yield from self._retry_seat_transit(p_part, R_part, R_in, o_in, above, retry_shape)
+                if retry is None:
+                    raise
+                R_part, R_t, p_t = retry
         refine = getattr(self.env, "refine_fixture", None)
         if refine is not None and on_fixture:  # look at the seat from just above, correct the target
             yield from self._hold(3)
@@ -719,6 +735,39 @@ class Expert:
         # instead (backing out along a tilted approach can carry the wrist out of the safety box).
         away = -R_t[:, 2] if R_t[2, 2] < -0.94 else UP
         yield from self._move(p_t + away * retreat, R_t, speed=self._v(0.12, 0.25), fine=True)
+
+    def _retry_seat_transit(self, p_part, R_part, R_in, o_in, above, shape):
+        angles = {"bolt": (180,), "nut": (60, -60, 120, -120, 180),
+                  "washer": (30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180)}
+        p0, _ = self.tcp()
+        for yaw in (0, *angles[shape]):
+            R_try = rot_axis(UP, math.radians(yaw)) @ R_part
+            Rt_try = R_try @ R_in.T
+            pt_try = p_part - Rt_try @ o_in
+            hover = pt_try + UP * above
+            lift = np.r_[p0[:2], max(TRANSIT_Z, p0[2])]
+            cross = np.r_[hover[:2], max(TRANSIT_Z, hover[2])]
+            stage = (lift + cross) * 0.5
+            for approach_yaw in ((0, 45, -45) if yaw else (45, -45)):
+                try:
+                    prefix = []
+                    if approach_yaw:
+                        intermediate = rot_axis(UP, math.radians(approach_yaw)) @ Rt_try
+                        prefix = self._plan_path([lift, stage], intermediate)
+                    path = prefix + self._plan_path(
+                        [cross, hover] if prefix else [lift, cross, hover], Rt_try,
+                        start_q=prefix[-1] if prefix else None)
+                except ExpertFail:
+                    continue
+                q = path[-1]
+                for t in np.linspace(0.125, 1.0, 8):
+                    q, ok = self.ik.solve(q, hover + t * (pt_try - hover), Rt_try, restarts=0)
+                    if not ok:
+                        break
+                else:
+                    yield from self._stream(path)
+                    return R_try, Rt_try, pt_try
+        return None
 
     def _wrist_ok(self, p: np.ndarray, R: np.ndarray, margin: float = 0.6) -> tuple[bool, float]:
         """Reachable from the current joints, and how far wrist 3 stays from its +-2pi limit."""
@@ -1060,6 +1109,19 @@ class Expert:
             return False
         assignments = {(self.part(g.part).shape, seats[g.seat].kind) for g in goals}
         return assignments == {("bolt", "hole_vertical"), ("nut", "hex_pocket")}
+
+    def _seat_retry_shape(self, name: str) -> str | None:
+        goals, seats = self.env.task.goals, self.env.seats
+        if len(goals) < 4 or any(g.seat not in seats for g in goals):
+            return None
+        kinds = {seats[g.seat].kind for g in goals}
+        if kinds != {"hex_pocket", "hole_vertical"}:
+            return None
+        shape = self.part(name).shape
+        expected = {"nut": "hex_pocket", "bolt": "hole_vertical", "washer": "hole_vertical"}.get(shape)
+        if any(g.part == name and seats[g.seat].kind == expected for g in goals):
+            return shape
+        return None
 
     def _nut_to_pocket(self, name, seat):
         part = self.part(name)
