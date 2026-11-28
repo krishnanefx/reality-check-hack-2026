@@ -607,6 +607,12 @@ def _stage_submission_host(repo: Path, exclude_dir: Path | None = None) -> Path:
                     if d in STAGING_IGNORED:
                         continue
                     dp = Path(root) / d
+                    if excl_resolved is not None:
+                        try:
+                            dp.resolve().relative_to(excl_resolved)
+                            continue
+                        except (OSError, ValueError, RuntimeError):
+                            pass
                     if dp.is_symlink():
                         rel_files.append(dp.relative_to(repo))
                     else:
