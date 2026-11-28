@@ -65,6 +65,28 @@ def test_swappable_detector_parses_and_tracks_a_lifted_washer():
     np.testing.assert_array_equal(missing.parts[part_id].pos, live.parts[part_id].pos)
 
 
+@pytest.mark.parametrize(("destination", "seat"), [
+    ("the hole for the biggest bolt", "bore_m30"),
+    ("the smallest bolt's hole", "bore_m16"),
+    ("the hole for the M24 bolt", "bore_m24"),
+])
+def test_bolt_sized_hole_resolves_without_a_bolt(destination, seat):
+    detector = ImageDetector()
+    source = _camera_scene(detector)
+    pose = FixturePose(*NOMINAL_XY, NOMINAL_YAW)
+    fixture = {k: fixture_points(pose, v[None])[0] for k, v in G.FIXTURE_LOCAL.items()}
+    spec = G.KIT["washer_m33"]
+    loc = np.array([.48, .08, spec.thickness / 2])
+    washer = {k: loc + v for k, v in G.nut_body_points(spec).items()}
+    cams = {"wrist": source.wrist.at(np.zeros(6)), "left": G.side_nominal("left"), "right": G.side_nominal("right")}
+    detector.scenes[0] = {name: [_detect(cam, "fixture", fixture), _detect(cam, spec.part_id, washer, "flat")]
+                          for name, cam in cams.items()}
+    scene = source.start(_frame(0), f"Put the washer over {destination}.")
+    assert scene.extra["fixture_ok"] and not scene.extra["plan_pending"]
+    assert not scene.extra["scope_open"]
+    assert [(g.seat, g.on) for g in scene.goals] == [(seat, "")]
+
+
 def test_fit_fixture_requires_separated_keypoints():
     pose = FixturePose(*NOMINAL_XY, NOMINAL_YAW)
     cam = G.side_nominal("left")

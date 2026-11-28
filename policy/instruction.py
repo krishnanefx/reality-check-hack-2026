@@ -211,6 +211,14 @@ class DestRef:
     pos: int = 0
     plural: bool = False
 
+    def sized_for(self, ref: PartRef) -> None:
+        self.match = True
+        if self.kind == "bore" and ref.kind == "bolt" and (ref.msize or ref.comp):
+            self.msize = self.msize or ref.msize
+            self.comp = ref.comp or self.comp
+        else:
+            self.ref = ref
+
 
 @dataclass
 class Unit:
@@ -368,6 +376,14 @@ class _Chunker:
                     elif m[0] == "rest":
                         pr.rest = True
                 mods, quant, count = [], "", 0
+                if (pr.kind == "bolt" and (pr.comp or pr.msize) and i + 2 < n
+                        and t[i + 1] == "'s" and _DEST.get(t[i + 2]) == "bore"):
+                    d = DestRef("bore", pos=i + 2)
+                    d.sized_for(pr)
+                    i = self._post_dest(i + 3, d)
+                    self._on_dest(d, i)
+                    prep = ""
+                    continue
                 i += 1
                 # post-modifiers
                 i = self._post_part(i, pr)
@@ -600,10 +616,9 @@ class _Chunker:
                             pr.comp = "mid"
                         elif mm.startswith("m"):
                             pr.msize = int(mm[1:])
-                    d.ref = pr
+                    d.sized_for(pr)
                     return self._post_part(m2 + 1, pr) if False else m2 + 1
                 return k
-        # possessive: "the bolt's hole" is handled by the caller via the 's token
         return i
 
     # -- events
