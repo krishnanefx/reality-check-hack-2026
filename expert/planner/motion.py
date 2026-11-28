@@ -22,6 +22,13 @@ STEP_CLAMP = 0.05  # rad per step, every joint
 # The judge protective-stops the arm when the flange (tool0) exceeds 0.6 m/s (contestants/SAFETY.md); every
 # step is scaled so the flange's displacement stays under this speed (margin for the servo's transients).
 FLANGE_SPEED_CAP = 0.45  # m/s
+# When the arm snags (a held part catching on something) the target keeps going; once it frees, the servo
+# closes the gap in a jolt that can pass 0.6 m/s. Steps shrink once the flange's target is LAG_SOFT ahead of
+# the measured flange and stop at LAG_HARD (normal tracking lag at the cap speed is ~25 mm).
+LAG_SOFT, LAG_HARD = 0.035, 0.05  # m
+# Free-space phases only: in contact phases (align, insert, push, topple) the lead is the pressing force.
+LAG_PHASES = {"approach", "raise", "transfer", "retreat", "reorient", "lift", "laydown_tilt", "laydown_lift",
+              "laydown_up", "topple_approach", "topple_up", "regrasp_up"}
 HOME_Q = np.array([-2.932028, -1.278959, -2.076159, -1.365526, 1.570474, 0.615173307])
 IK_OK = 2e-3
 
@@ -112,6 +119,14 @@ class Tracker:
 
     def step_towards(self, q_goal: np.ndarray, phase: str) -> Command:
         delta = cap_flange_speed(self.arm, self.target, np.clip(q_goal - self.target, -STEP_CLAMP, STEP_CLAMP))
+        if phase not in LAG_PHASES:
+            self.target = self.target + delta
+            return Command(delta, self.gripper, phase)
+        meas = self.arm.flange_pos(self.q_meas)
+        lag_now = float(np.linalg.norm(self.arm.flange_pos(self.target) - meas))
+        lag_next = float(np.linalg.norm(self.arm.flange_pos(self.target + delta) - meas))
+        if lag_next > lag_now and lag_next > LAG_SOFT:  # only steps that would pull the target further ahead
+            delta = delta * max(0.0, (LAG_HARD - lag_next) / (LAG_HARD - LAG_SOFT))
         self.target = self.target + delta
         return Command(delta, self.gripper, phase)
 

@@ -118,6 +118,31 @@ def assemble_isaac(run: str, name: str) -> dict:
     return res
 
 
+@app.function(image=image, cpu=2.0, memory=4096, timeout=1800)
+def safety_shard(task: str, seeds: list, profile: str = "public", noise: float = 0.0) -> list:
+    """The expert under the uploaded engine, protective stops counted (datagen/safety_check.py)."""
+    from datagen.safety_check import check
+
+    return check(task, seeds, profile, noise, log=lambda m: None)
+
+
+@app.function(image=image, cpu=1.0, timeout=12 * 3600)
+def run_plan(plan_name: str, run: str, only_tasks: str = "") -> dict:
+    """The whole datagen run driven from inside Modal (spawn it on the deployed app: no local client to die)."""
+    jobs = [j for j in plan(plan_name) if not only_tasks or j[0] in only_tasks.split(",")]
+    args = [(t, seeds, prof, run, f"{t}__{seeds[0]}_{seeds[-1]}__{prof}" + (f"__n{noise:g}" if noise else ""), noise)
+            for t, seeds, prof, noise in jobs]
+    print(f"{len(args)} shards, {sum(len(a[1]) for a in args)} seeds", flush=True)
+    kept = frames = 0
+    for res in record_shard.starmap(args, return_exceptions=True, order_outputs=False):
+        if isinstance(res, Exception):
+            res = {"error": f"{type(res).__name__}: {res}"[:500]}
+        kept, frames = kept + res.get("kept", 0), frames + res.get("frames", 0)
+        print(json.dumps(res), flush=True)
+    print(f"DONE {run}: {len(args)} shards, kept {kept} episodes, {frames} frames", flush=True)
+    return {"run": run, "shards": len(args), "kept": kept, "frames": frames}
+
+
 @app.function(image=image, cpu=1.0, volumes={"/data": volume})
 def list_shards(run: str) -> list:
     root = Path("/data/shards") / run
@@ -158,7 +183,26 @@ def plan(kind: str) -> list[tuple]:
 
 @app.local_entrypoint()
 def main(plan_name: str = "smoke", run: str = "smoke1", poses: bool = False, real: bool = False,
-         assemble: bool = False, only: str = ""):
+         assemble: bool = False, only: str = "", safety: str = "", profiles: str = "public,wide", noise: float = 0.0):
+    if safety:  # protective-stop sweep: modal run ... --safety 10000-10007 [--only t1,t2] [--noise 0.006]
+        from datagen.safety_check import _seeds
+
+        tasks = only.split(",") if only else ["bolt_to_tray", "bolt_and_nut_to_fixture", *list_variants.remote()]
+        jobs = [(t, _seeds(safety), p, noise) for t in tasks for p in profiles.split(",")]
+        n = ok = stops = 0
+        limits: dict = {}
+        for rows in safety_shard.starmap(jobs, return_exceptions=True, order_outputs=False):
+            for r in ([] if isinstance(rows, Exception) else rows):
+                print(json.dumps(r), flush=True)
+                n, ok = n + 1, ok + bool(r.get("success"))
+                if r.get("stop"):
+                    stops += 1
+                    key = f"{r['stop']['limit']}@{r.get('last_phase')}"
+                    limits[key] = limits.get(key, 0) + 1
+            if isinstance(rows, Exception):
+                print(json.dumps({"error": repr(rows)[:300]}), flush=True)
+        print(f"SAFETY {n} episodes, {ok} ok, {stops} protective stops: {json.dumps(limits)}", flush=True)
+        return
     if real:  # modal run modal_app/mujoco_datagen.py --real
         print(json.dumps(prepare_real.remote()), flush=True)
         return
