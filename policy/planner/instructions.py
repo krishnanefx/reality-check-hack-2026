@@ -139,7 +139,7 @@ _NEG_TAIL = re.compile(
     r"[^.;]*?(?:\b(?:alone|out(?! of)|aside|empty|untouched|in place|on the (?:table|bench)|"
     r"where (?:it|they) (?:is|are|lies|lie|sits|sit))\b|(?=,\s*(?:and|then)\b)|(?=[.;])|$)")
 _NEG_CLAUSE = re.compile(r"[^.;]*\b(?:stays? put|stays? where|untouched|left alone|remains? (?:where|in place))\b[^.;]*")
-_NEG_STAY = re.compile(r"\b(?:the|any|every|each) (?:[\w-]+ ){0,3}?(?:bolt|nut|washer)s? (?:stays?|remains?) "
+_NEG_STAY = re.compile(r"\b(?:the|any|every|each) (?:(?!(?:and|the|then|in|into|tray)\b)[\w-]+ ){0,3}?(?:bolt|nut|washer)s? (?:stays?|remains?) "
                        r"(?:on the (?:table|bench)|behind)\b")
 _OPPOSITE = {"larger": "smaller", "longer": "shorter", "bigger": "smaller", "wider": "narrower", "thicker": "thinner",
              "smaller": "larger", "shorter": "longer", "thinner": "thicker"}
