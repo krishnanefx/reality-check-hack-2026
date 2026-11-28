@@ -288,6 +288,11 @@ class Expert:
                     if not self.w.step(np.zeros(NJ), self.w.gripper):
                         return kinds
                     scene = self.sc
+                while scene.extra.get("plan_pending"):
+                    for _ in range(5):
+                        if not self.w.step(np.zeros(NJ), self.w.gripper):
+                            return kinds
+                    scene = self.sc
                 goals = list(scene.goals)
                 self._standing_base_start_xy = {
                     goal.on: scene.part_pose(goal.on)[0][:2]
@@ -402,6 +407,17 @@ class Expert:
         if part.shape == "bolt" and self.for_hole:
             return self.sc.bolt_points(name)["axis"][2] < -0.3
         return False
+
+    def confirm_bolt_relay(self, name: str) -> None:
+        if self.pending_goals is None or not self.for_hole or not self.needs_relay(name):
+            return
+        scene = self.sc
+        while scene.step < scene.extra.get("scope_confirm_until", 0):
+            if not self.w.step(np.zeros(NJ), self.w.gripper):
+                raise EpisodeOver
+            scene = self.sc
+            if scene.goals != self.pending_goals:
+                raise PlanChanged
 
     def find_released_nut(self, name: str) -> bool:
         """Wait for a fresh table-height pose before attempting another grasp."""
@@ -634,6 +650,7 @@ class Expert:
         pocket_xy = seat0.xy if seat0 is not None and seat0.kind == "hex_pocket" else None
         self.for_hole = seat0 is not None and seat0.kind == "hole_vertical" and self.sc.spec(name).shape == "bolt"
         self.for_stand = goal.pose == "standing" and seat0 is not None and seat0.kind == "tray"
+        self.confirm_bolt_relay(name)
         for attempt in range(self.MAX_ATTEMPTS):
             if self.needs_relay(name):
                 if USE_TOPPLE and self.sc.spec(name).shape == "nut" and attempt < 2 and self.fixture_dist(name) > TOPPLE_MIN_DIST:

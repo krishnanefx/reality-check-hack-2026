@@ -97,7 +97,8 @@ class TaskPlan:
     notes: list[str] = field(default_factory=list)
     ambiguous: list[tuple[str, list[str]]] = field(default_factory=list)  # (what, candidate part ids)
     missing_parts: bool = False
-    scope_sensitive: bool = False
+    scope_kinds: frozenset[str] = frozenset()
+    scope_scan: bool = False
 
     def key(self) -> frozenset:
         return frozenset((g.part, g.seat, g.on, g.pose) for g in self.goals)
@@ -687,7 +688,8 @@ class _Resolver:
         self.used: set[str] = set()
         self.missing_parts = False
         self.partial_scene = partial_scene
-        self.scope_sensitive = False
+        self.scope_kinds: set[str] = set()
+        self.scope_scan = False
 
     def cands(self, pr: PartRef) -> list[P]:
         pool = self.kit if self.kit else self.parts
@@ -701,7 +703,10 @@ class _Resolver:
         return list(pool)
 
     def resolve(self, pr: PartRef, ctx_seat: str = "") -> list[P]:
-        self.scope_sensitive |= bool(pr.comp or pr.plural or pr.quant in {"each", "all"} or pr.near or pr.side)
+        multi = pr.plural or pr.quant in {"each", "all"}
+        if pr.comp or multi or pr.near or pr.side:
+            self.scope_kinds.add(pr.kind)
+        self.scope_scan |= multi and not pr.count
         c = self.cands(pr)
         if not c:
             self.missing_parts = True
@@ -720,7 +725,6 @@ class _Resolver:
                 self.penalty += 0.2
                 self.notes.append(f"no M{pr.msize} {pr.kind}")
                 self.missing_parts = True
-        multi = pr.plural or pr.quant in {"each", "all"}
         if self.partial_scene and pr.comp and not multi and not pr.msize and len(c) < (3 if pr.comp == "mid" else 2):
             self.missing_parts = True
             self.notes.append(f"too few {pr.kind} candidates for the relative size")
@@ -936,7 +940,8 @@ def parse(instruction: str, parts, seats, *, partial_scene: bool = False) -> Tas
     plan = TaskPlan(goals, [], ordered, max(0.0, round(conf, 3)), "text", notes + rs.notes)
     plan.ambiguous = rs.ambiguous
     plan.missing_parts = rs.missing_parts
-    plan.scope_sensitive = rs.scope_sensitive
+    plan.scope_kinds = frozenset(rs.scope_kinds)
+    plan.scope_scan = rs.scope_scan
     plan.decoys = make_decoys(plan.goals, plist, seats)
     return plan
 
@@ -1146,10 +1151,11 @@ def combine(text_plan: TaskPlan, image_goals: list[Goal], image_conf: float, par
 def understand(instruction: str, parts, seats, start_parts=None, goal_parts=None, *, partial_scene: bool = False) -> TaskPlan:
     """Instruction text plus (optionally) the start and goal scenes -> one plan."""
     t = parse(instruction, parts, seats, partial_scene=partial_scene)
-    if goal_parts is None or (partial_scene and t.scope_sensitive and t.missing_parts):
+    if goal_parts is None or (partial_scene and t.scope_kinds and t.missing_parts):
         return t
     ig, ic, inotes = infer_from_goal_scene(start_parts if start_parts is not None else parts, goal_parts, seats)
     plan = combine(t, ig, ic, parts, inotes)
     plan.missing_parts = t.missing_parts
-    plan.scope_sensitive = t.scope_sensitive
+    plan.scope_kinds = t.scope_kinds
+    plan.scope_scan = t.scope_scan
     return plan

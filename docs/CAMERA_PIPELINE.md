@@ -24,7 +24,9 @@ PYTHONPATH=../reality-check-contestants/engine MUJOCO_GL=egl \
 Use `MUJOCO_GL=cgl` on macOS. The default is both public tasks, profile `public`, and up to 1,200
 steps per repetition. `--tasks all` includes the repo's custom task packs; specify an individual
 pack with e.g. `--tasks x_largest_nut,hx/hx_nut_to_tray`. Each JSON row includes the resolved plan,
-whether the fixture fit was valid, the engine's finished flag and any protective stop. The table
+whether the fixture fit was valid, the engine's finished flag and any protective stop. Synthetic
+rows also include live scene refreshes, total detector batches (including the goal image batch),
+and scene compute excluding simulator rendering. The table
 counts only engine-confirmed finishes; partially placed tasks are not successes.
 
 The presets are synthetic stress tests, not measured detector error rates. They apply Gaussian pixel

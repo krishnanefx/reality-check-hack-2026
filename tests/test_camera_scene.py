@@ -99,10 +99,47 @@ def test_scope_discovery_rebinds_before_contact(text, shape, classes, expected):
     assert start.extra["scope_open"] and start.extra["retry_until"] > 0
     if shape == "bolt":
         assert not start.goals
+        for step in range(1, 10):
+            incomplete = source.update(_frame(0), step)
+            assert incomplete.extra["plan_pending"] and not incomplete.goals
     refreshed = source.update(_frame(1), 16)
+    assert not refreshed.extra["plan_pending"]
     assert {refreshed.parts[g.part].spec.part_id for g in refreshed.goals} == expected
     source.commit_plan()
     assert source.update(_frame(2), 30).goals == refreshed.goals
+
+
+def test_resolved_relative_scope_does_not_wait_or_refit_for_unrelated_single_view_detection(monkeypatch):
+    detector = ImageDetector()
+    source = _camera_scene(detector)
+    cams = {"wrist": source.wrist.at(np.zeros(6)), "left": G.side_nominal("left"), "right": G.side_nominal("right")}
+    pose = FixturePose(*NOMINAL_XY, NOMINAL_YAW)
+    fixture = {k: fixture_points(pose, v[None])[0] for k, v in G.FIXTURE_LOCAL.items()}
+
+    def part(cam, cls, x):
+        spec = G.KIT[cls]
+        body = G.bolt_body_points(spec) if spec.shape == "bolt" else G.nut_body_points(spec)
+        points = {k: np.array([x, -.13, spec.lying_radius]) + v for k, v in body.items()}
+        return _detect(cam, cls, points, "lying" if spec.shape == "bolt" else "flat")
+
+    detector.scenes[0] = {
+        name: [_detect(cam, "fixture", fixture), part(cam, "bolt_m16x50", .49),
+               part(cam, "bolt_m24x70", .59), part(cam, "nut_m30", .68)]
+        for name, cam in cams.items()
+    }
+    detector.scenes[1] = {name: ds.copy() for name, ds in detector.scenes[0].items()}
+    detector.scenes[1]["wrist"].append(part(cams["wrist"], "nut_m30", .55))
+    start = source.start(_frame(0), "Seat the smaller bolt in its matching hole and the nut in its matching hex pocket.")
+    assert start.extra["scope_open"] and start.extra["retry_until"] == 0
+
+    def unexpected(*args):
+        pytest.fail("no new scoped part or fixture evidence to refit")
+
+    monkeypatch.setattr(source, "_estimate", unexpected)
+    refreshed = source.update(_frame(1), 1)
+    assert refreshed.goals == start.goals
+    assert {goal.seat for goal in refreshed.goals} == {"bore_m16", "hex_m30"}
+    assert len(refreshed.parts) == len(start.parts)
 
 
 def test_displaced_nut_reacquired_only_with_multiple_views():
