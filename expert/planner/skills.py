@@ -14,10 +14,12 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Protocol
 
+import mujoco
 import numpy as np
 
 from .kinematics import closing_yaw, command_for_width, pad_depth_for_width
-from .motion import HOME_Q, Command, Pose, Tracker, hold, move, move_joints, nearest_down, yaw_of
+from .motion import (HOME_Q, IK_OK, J_SAFE_HI, J_SAFE_LO, Command, Pose, Tracker, _quat, _slerp, hold, move,
+                     move_joints, nearest_down, yaw_of)
 
 PAD_HALF = 0.0325  # pad half-length along the approach axis
 TABLE_CLEAR = 0.0025  # pad bottom above the table at a low grasp
@@ -27,6 +29,7 @@ TRANSFER_CLEAR = 0.04  # part bottom above FIXTURE_TOP while carrying
 UNDER_HEAD_GRIP = 0.0165  # insertion grasp: pad centre this far down the shank from the bearing face
 INSERT_RELEASE_SITE_Z = 0.137  # pad centre height when a bolt is let go over its hole
 NUT_DROP = 0.003  # nut bottom above the pocket top at release
+STAND_BOX_MARGIN = 0.005  # least safety-box margin wanted along the stand-in-tray path
 
 
 class Scene(Protocol):
@@ -376,19 +379,64 @@ def place_washer(scene: Scene, tr: Tracker, name: str, target_xy: np.ndarray, re
     yield from move(tr, Pose.down([*site_xy, up + hang], yaw), speed=slow, phase="retreat")
 
 
+def _rot_of(quat: np.ndarray) -> np.ndarray:
+    rot9 = np.zeros(9)
+    mujoco.mju_quat2Mat(rot9, quat)
+    return rot9.reshape(3, 3)
+
+
+def _reach_margin(tr: Tracker, poses: list[Pose]) -> float:
+    """Smallest safety-box margin along a chain of IK solutions for `poses` (-inf when one is unreachable or
+    puts J1/J3 outside their safety ranges)."""
+    q, worst = tr.q_ref, np.inf
+    for p in poses:
+        q, res = tr.arm.ik(p.pos, p.rot, q, iters=120)
+        if res > IK_OK or np.any(q < J_SAFE_LO) or np.any(q > J_SAFE_HI):
+            return -np.inf
+        worst = min(worst, tr.arm.box_margin(q))
+    return worst
+
+
+def _stand_above(site: np.ndarray, approach: np.ndarray, carry_z: float) -> np.ndarray:
+    return site + np.array([0.0, 0.0, max(0.08, carry_z - site[2])]) - 0.04 * approach
+
+
+def _stand_approach(tr: Tracker, local: dict, u_local: np.ndarray, fyaw: float, target: np.ndarray,
+                    carry_z: float) -> np.ndarray:
+    """Horizontal tool direction for setting the bolt down: the fixture's +x (tool body outboard of the tray)
+    turned as little as possible so the whole turn-and-lower path stays inside the safety box and J1/J3
+    ranges (at some fixture yaws the forearm sits on the box's y wall)."""
+    start = Pose(tr.ref.pos.copy(), tr.ref.rot.copy())
+    q0 = _quat(start.rot)
+    best, best_m = None, -np.inf
+    for deg in sorted(range(-75, 76, 15), key=abs):
+        a = fyaw + math.radians(deg)
+        approach = np.array([math.cos(a), math.sin(a), 0.0])
+        rot = _frame_from(u_local, np.array([0.0, 0.0, 1.0]), np.array([0.0, 0.0, 1.0]), approach)
+        site = target - rot @ local["head"]
+        above = _stand_above(site, approach, carry_z)
+        path = [Pose(start.pos + s * (above - start.pos), _rot_of(_slerp(q0, _quat(rot), s)))
+                for s in (0.25, 0.5, 0.75)]
+        m = _reach_margin(tr, [*path, Pose(above, rot), Pose(site + [0, 0, 0.03], rot), Pose(site, rot)])
+        if m >= STAND_BOX_MARGIN:
+            return approach
+        if m > best_m:
+            best, best_m = approach, m
+    return best if best is not None else np.array([math.cos(fyaw), math.sin(fyaw), 0.0])
+
+
 def stand_bolt_in_tray(scene: Scene, tr: Tracker, name: str, *, fast: float, slow: float) -> Iterator[Command]:
     """A bolt held near its tip, turned head-down with the tool horizontal over the tray, set on its head."""
     tray = scene.seat("tray")
     local = _in_site(scene, name, tr)
     u_local = _unit(local["tip"] - local["under_head"])
     fyaw = scene.fixture_yaw()
-    approach = np.array([math.cos(fyaw), math.sin(fyaw), 0.0])  # tool body outboard of the tray
-    rot = _frame_from(u_local, np.array([0.0, 0.0, 1.0]), np.array([0.0, 0.0, 1.0]), approach)
     target = np.array([*tray.xy, tray.floor_z + 0.004])  # the head's end face just above the floor
-    site = target - rot @ local["head"]
     carry_z = _carry_height(tr, float(local["hang"]))
     yield from move(tr, Pose(np.array([*tr.ref.pos[:2], carry_z]), tr.ref.rot), speed=fast, phase="raise")
-    above = site + np.array([0.0, 0.0, max(0.08, carry_z - site[2])]) - 0.04 * approach
+    approach = _stand_approach(tr, local, u_local, fyaw, target, carry_z)
+    rot = _frame_from(u_local, np.array([0.0, 0.0, 1.0]), np.array([0.0, 0.0, 1.0]), approach)
+    above = _stand_above(target - rot @ local["head"], approach, carry_z)
     yield from move(tr, Pose(above, rot), speed=fast, phase="transfer", turn_speed=2.5)
     yield from hold(tr, 3, "transfer_settle")
     local = _in_site(scene, name, tr)  # re-measure after the turn
