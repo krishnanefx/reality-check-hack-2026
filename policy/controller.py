@@ -465,10 +465,9 @@ class Expert:
         else:
             return False
         seat = self.sc.seats.get(goal.seat) if goal.seat else None
-        if seat is None and goal.on:
-            return self.place_on_bolt(goal, hold_g)
-        if seat is not None and self.sc.spec(name).shape == "washer" and seat.kind == "hole_vertical":
-            return self.place_washer_on_hole(goal, seat, hold_g)
+        if self.sc.spec(name).shape == "washer" and (
+                (seat is None and goal.on) or (seat is not None and seat.kind == "hole_vertical")):
+            return self.place_washer(goal, hold_g, seat)
         if seat is not None and seat.kind == "hole_vertical":
             return self.place_in_hole(goal, seat, hold_g)
         if self.for_stand:
@@ -606,9 +605,13 @@ class Expert:
         err = self.sc.part_pose(name)[0][:2] - self.cmd[:2]  # centre the closed fingers in the hole before lifting
         if np.linalg.norm(err) < 0.006:
             self._go(self.cmd + [err[0], err[1], 0.0], R, self.free_g, hold=3)
-        self._go(self.cmd + [0, 0, 0.12], R, self.free_g)
+        release = self.cmd.copy()
+        # Clear the inner rim with the closed fingers before lifting at transit speed.
+        for lift in (0.003, 0.006, 0.009, 0.012, 0.018, 0.025):
+            self._go(release + [0, 0, lift], R, self.free_g, hold=3)
+        self._go(release + [0, 0, 0.12], R, self.free_g)
 
-    def settle_washer(self, name: str, rest_z: float, centre_xy=None) -> None:
+    def settle_washer(self, name: str, rest_z: float) -> None:
         """A washer that landed tilted or wedged: press its high rim down with the closed fingers."""
         part = self.sc.spec(name)
         R0 = rot_down(0.0)
@@ -626,19 +629,53 @@ class Expert:
             self._go(np.array([spot[0], spot[1], pos[2] + 0.5 * part.thickness + 0.026]), R0, CLOSED, hold=6)
             self._go(np.array([spot[0], spot[1], 0.30]), R0, CLOSED)
 
-    def place_washer_on_hole(self, goal, seat, hold_g: float) -> bool:
-        self.drop_washer_over(seat.xy, seat.top_z + 0.003, 0.002, self.name, hold_g, self.R)
-        self.settle_washer(self.name, seat.top_z + 0.5 * self.sc.spec(self.name).thickness)
-        return True
+    def place_washer(self, goal, hold_g: float, seat=None) -> bool:
+        name = self.name
+        part = self.sc.spec(name)
+        flat = math.cos(math.radians(10))
+        for attempt in range(2):
+            if seat is not None:
+                xy, release_z, servo_tol, centre_tol = seat.xy, seat.top_z + 0.003, 0.002, 0.005
+            else:
+                pts = self.sc.bolt_points(goal.on)
+                if -pts["axis"][2] < flat:
+                    return False
+                xy, release_z, servo_tol = pts["tip"][:2], pts["tip"][2] + 0.012, 0.0015
+                centre_tol = 0.5 * (part.hole - self.sc.spec(goal.on).diameter) + 0.0005
+            self.drop_washer_over(xy, release_z, servo_tol, name, hold_g, self.R)
+            self.settle_washer(name, self.sc.seated_pose(goal)[2])
+            scene = self.sc
+            target = scene.seated_pose(goal)
+            pos, rot = scene.part_pose(name)
+            if seat is None and -scene.bolt_points(goal.on)["axis"][2] < flat:
+                return False
+            if (np.linalg.norm(pos[:2] - target[:2]) <= centre_tol
+                    and abs(pos[2] - target[2]) <= 0.002 and abs(rot[2, 2]) >= flat):
+                return True
+            if attempt == 0 and not self.regrasp_washer(goal, pos, hold_g):
+                return False
+        return False
 
-    def place_on_bolt(self, goal, hold_g: float) -> bool:
-        """Washer onto the shank of a bolt standing on its head: let it fall from just over the tip."""
-        pts = self.sc.bolt_points(goal.on)
-        xy = pts["tip"][:2] if pts["tip"][2] > pts["head"][2] else pts["head"][:2]
-        top = max(pts["tip"][2], pts["head"][2])
-        self.drop_washer_over(xy, top + 0.012, 0.0015, self.name, hold_g, self.R)
-        self.settle_washer(self.name, pts["under_head"][2] + 0.5 * self.sc.spec(self.name).thickness)
-        return True
+    def regrasp_washer(self, goal, pos, hold_g: float) -> bool:
+        part = self.sc.spec(self.name)
+        if not goal.seat:
+            pts = self.sc.bolt_points(goal.on)
+            bolt = self.sc.spec(goal.on)
+            # Don't put the inside-grip fingers back through a washer still surrounding the post.
+            clear = 0.5 * (part.outer_diameter + bolt.across_flats) + 0.005
+            if np.linalg.norm(pos[:2] - pts["under_head"][:2]) < clear:
+                return False
+        grasp = np.array([pos[0], pos[1], pos[2] - 0.5 * part.thickness + WASHER_PINCH_Z])
+        R = self.R
+        self.transit(grasp, R, self.free_g)
+        self._go(grasp, R, self.free_g, hold=3)
+        self._go(grasp, R, hold_g, hold=15)
+        self.grab(self.name)
+        self._go(np.array([grasp[0], grasp[1], max(self.LIFT_Z, grasp[2] + 0.06)]), R, hold_g)
+        if self.lifted(self.name, pos[2], inside=True):
+            return True
+        self._go(self.cmd, R, self.free_g, hold=5)
+        return False
 
     def place_in_hole(self, goal, seat, hold_g: float) -> bool:
         """Bolt held by its head: a slow quarter turn of the wrist makes it head-up, then the tip goes into
