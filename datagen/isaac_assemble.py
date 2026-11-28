@@ -48,7 +48,10 @@ def assemble(shard: Path, renders: Path, out: Path, repo_id: str = "local/rc-isa
         with zipfile.ZipFile(zpath) as zf:
             names = set(zf.namelist())
             need = {f"{c}/{int(t):05d}.jpg" for t in ep.frame_index for c in CAMS}
-            if ep.empty or not need <= names:
+            rendered = sum(1 for n in names if n.startswith(f"{CAMS[0]}/"))
+            # A replay whose length differs from the recording diverged from it (contact chaos): its images
+            # would not match the recorded states, so drop it.
+            if ep.empty or not need <= names or rendered != len(ep):
                 skipped.append(ei)
                 continue
             look = json.loads(zf.read("look.json")) if "look.json" in names else {}
