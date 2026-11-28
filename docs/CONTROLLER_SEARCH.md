@@ -32,10 +32,19 @@ standard deviation) and interpolated jitter (2 mm XY, 1 mm Z and 2°, changing a
 These are proxy assumptions, not detector measurements. The benchmark does not model dropouts, wrong
 identities, fixture-pose error or image processing. `--noise-scale 0` disables pose noise.
 
-The objective is the engine's full-episode finish rate, not partial credit. The JSON includes per-episode
-outcomes, timing, candidate parameters, and held-out per-task rates and confidence intervals. Recommend
-changing `policy/controller.py:DEFAULT_PARAMS` only if the held-out paired 95% bootstrap interval, clustered
-by seed across tasks, is above zero. Review per-task regressions before applying the winning overrides.
+The search ranks candidates by mean official engine score, with finish rate as the tiebreaker. The engine
+includes the speed bonus and placement quality on success and partial credit on failure; see
+[CHALLENGE.md](../CHALLENGE.md). The JSON reports finish rate, score, quality, steps and timing overall
+and per task. Steps and timings include mean, p95 and maximum. The overall results weight these 13
+practice/proxy tasks equally, not as a competition leaderboard prediction. The score gain must have a
+positive seed-clustered paired 95% interval and the measured finish rate must not drop before the search
+recommends an update. Check timing and per-task regressions before applying it.
+
+End-to-end rollout time includes engine setup and stepping. The separately reported controller time
+subtracts time spent in the engine's step function. Neither number measures the judged 60 s cumulative
+`/act` latency budget: this benchmark omits the image detector, transport, and response serialization.
+Step count is also the number of action requests a one-action-per-call policy would make; the simulated
+episode limit is 1,200 steps at 20 Hz, separate from the wall-clock `/act` budget.
 
 ## First sweep
 
