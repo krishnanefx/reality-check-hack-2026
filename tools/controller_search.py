@@ -23,6 +23,8 @@ PUBLIC_TASKS = ("bolt_to_tray", "bolt_and_nut_to_fixture")
 PACK_DIR = REPO / "tasks"
 MAX_STEPS = 1200
 HOLDOUT_SEED_START = 30
+CONDITIONS = {"eval-noisy": ("eval", 1.0), "eval-clean": ("eval", 0.0),
+              "public-noisy": ("public", 1.0), "public-clean": ("public", 0.0)}
 NOISE_SIGMA = {
     "position_bias_m": (0.003, 0.003, 0.002),
     "position_jitter_m": (0.002, 0.002, 0.001),
@@ -92,6 +94,7 @@ def evaluate_episode(task: str, seed: int, candidate: str, overrides: dict, prof
 
     class NoisyWorld(SimWorld):
         perceived = None
+        engine_s = 0.0
 
         @property
         def scene(self):
@@ -99,6 +102,12 @@ def evaluate_episode(task: str, seed: int, candidate: str, overrides: dict, prof
             if self.perceived is None or self.perceived.step != scene.step:
                 self.perceived = noise.apply(scene)
             return self.perceived
+
+        def step(self, dq, grip):
+            start = time.perf_counter()
+            result = super().step(dq, grip)
+            self.engine_s += time.perf_counter() - start
+            return result
 
     start = time.perf_counter()
     gc.collect()
@@ -109,9 +118,13 @@ def evaluate_episode(task: str, seed: int, candidate: str, overrides: dict, prof
     noise = PoseNoise(task, seed, noise_scale)
     world = NoisyWorld(env)
     world.reset(seed, MAX_STEPS, profile=profile)
-    Expert(world, params=replace(DEFAULT_PARAMS, **overrides)).run()
-    return {"task": task, "seed": seed, "candidate": candidate, "finished": bool(world.last.success),
-            "steps": world.steps, "wall_s": time.perf_counter() - start}
+    controller = Expert(world, params=replace(DEFAULT_PARAMS, **overrides))
+    control_start = time.perf_counter()
+    controller.run()
+    stop = time.perf_counter()
+    return {"task": task, "seed": seed, "candidate": candidate, "profile": profile, "noise_scale": noise_scale,
+            "finished": bool(world.last.success), "score": float(world.last.score), "quality": float(world.last.quality),
+            "steps": world.steps, "wall_s": stop - start, "controller_s": stop - control_start - world.engine_s}
 
 
 def candidates(count: int) -> dict[str, dict]:
@@ -126,36 +139,90 @@ def candidates(count: int) -> dict[str, dict]:
     return result
 
 
-def rate(rows: list[dict]) -> dict:
+def metrics(rows: list[dict]) -> dict:
     n, wins = len(rows), sum(row["finished"] for row in rows)
     p = wins / n
     z = 1.96
     denom = 1 + z * z / n
     centre = (p + z * z / (2 * n)) / denom
     radius = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
-    return {"finished": wins, "episodes": n, "rate": p, "wilson_95": [max(0., centre - radius),
-            min(1., centre + radius)], "mean_wall_s": float(np.mean([row["wall_s"] for row in rows]))}
+    result = {"finished": wins, "episodes": n, "rate": p,
+              "wilson_95": [max(0., centre - radius), min(1., centre + radius)]}
+    for key in ("score", "quality", "steps", "wall_s", "controller_s"):
+        values = [row[key] for row in rows]
+        result[f"mean_{key}"] = float(np.mean(values))
+        if key in {"steps", "wall_s", "controller_s"}:
+            result[f"p95_{key}"] = float(np.quantile(values, 0.95))
+            result[f"max_{key}"] = max(values)
+    return result
 
 
 def paired_report(baseline: list[dict], contender: list[dict]) -> dict:
-    scores = {(row["task"], row["seed"]): int(row["finished"]) for row in baseline}
+    fields = ("finished", "score", "quality", "steps", "wall_s", "controller_s")
+    scores = {(row["task"], row["seed"]): row for row in baseline}
     by_seed = defaultdict(list)
     for row in contender:
-        by_seed[row["seed"]].append(int(row["finished"]) - scores[row["task"], row["seed"]])
-    seed_deltas = np.array([np.mean(by_seed[seed]) for seed in sorted(by_seed)])
+        ref = scores[row["task"], row["seed"]]
+        by_seed[row["seed"]].append([float(row[field]) - float(ref[field]) for field in fields])
+    seed_deltas = np.array([np.mean(by_seed[seed], axis=0) for seed in sorted(by_seed)])
     rng = np.random.default_rng(1)
-    bootstrap = rng.choice(seed_deltas, (10_000, len(seed_deltas))).mean(axis=1)
-    return {"default": rate(baseline), "winner": rate(contender), "delta": float(seed_deltas.mean()),
-            "paired_bootstrap_95": np.quantile(bootstrap, [0.025, 0.975]).tolist()}
+    bootstrap = seed_deltas[rng.integers(len(seed_deltas), size=(10_000, len(seed_deltas)))].mean(axis=1)
+    paired = {field: {"delta": float(seed_deltas[:, i].mean()),
+                      "ci95": np.quantile(bootstrap[:, i], [0.025, 0.975]).tolist()}
+              for i, field in enumerate(fields)}
+    return {"default": metrics(baseline), "winner": metrics(contender), "delta": paired["finished"]["delta"],
+            "paired_bootstrap_95": paired["finished"]["ci95"], "paired_metrics": paired}
+
+
+def task_names(tasks: str) -> tuple[str, ...]:
+    all_tasks = (*PUBLIC_TASKS, *(p.stem for p in sorted(PACK_DIR.glob("x_*.json"))))
+    selected = all_tasks if tasks == "all" else tuple(dict.fromkeys(tasks.split(",")))
+    if not set(selected) <= set(all_tasks):
+        raise SystemExit(f"Unknown tasks: {', '.join(sorted(set(selected) - set(all_tasks)))}")
+    return selected
+
+
+def compare_configs(evaluate, configs: dict, tasks: str, seed_start: int, seed_count: int,
+                    conditions: str, output: str) -> dict:
+    require_kit()
+    selected = task_names(tasks)
+    wanted = tuple(dict.fromkeys(conditions.split(",")))
+    if set(wanted) - set(CONDITIONS) or seed_start < 0 or seed_count < 2 or "baseline" not in configs:
+        raise SystemExit("Provide known conditions, nonnegative seed start, >=2 seeds, and a baseline config.")
+    output_path = Path(output) if output else None
+    if output_path is not None:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+    seeds = range(seed_start, seed_start + seed_count)
+    jobs = ((task, seed, name, overrides, *CONDITIONS[condition])
+            for condition in wanted for name, overrides in configs.items() for task in selected for seed in seeds)
+    groups = defaultdict(lambda: defaultdict(list))
+    for row in evaluate(jobs):
+        groups[row["profile"], row["noise_scale"]][row["candidate"]].append(row)
+    result = {}
+    for condition in wanted:
+        rows = groups[CONDITIONS[condition]]
+        default = rows["baseline"]
+        result[condition] = {
+            name: {"overall": paired_report(default, rows[name]),
+                   "per_task": {task: paired_report([r for r in default if r["task"] == task],
+                                                    [r for r in rows[name] if r["task"] == task])
+                                for task in selected}}
+            for name in configs if name != "baseline"
+        }
+    report = {"seeds": [seeds.start, seeds.stop - 1], "tasks": selected,
+              "default_params": asdict(DEFAULT_PARAMS), "conditions": result}
+    if output_path is not None:
+        output_path.write_text(json.dumps({"summary": report, "configs": configs,
+                                           "rows": {c: groups[CONDITIONS[c]] for c in wanted}}, indent=2) + "\n")
+    print(json.dumps({c: {name: row["overall"]["paired_metrics"] for name, row in comparisons.items()}
+                      for c, comparisons in result.items()}, indent=2))
+    return report
 
 
 def run_search(evaluate, tasks: str, profile: str, noise_scale: float, count: int, tune_seeds: int,
                holdout_seeds: int, output: str, *, holdout_seed_start: int = HOLDOUT_SEED_START) -> dict:
     require_kit()
-    all_tasks = (*PUBLIC_TASKS, *(p.stem for p in sorted(PACK_DIR.glob("x_*.json"))))
-    selected = all_tasks if tasks == "all" else tuple(dict.fromkeys(tasks.split(",")))
-    if not set(selected) <= set(all_tasks):
-        raise SystemExit(f"Unknown tasks: {', '.join(sorted(set(selected) - set(all_tasks)))}")
+    selected = task_names(tasks)
     if (not 1 <= count <= 1000 or tune_seeds < 1 or holdout_seeds < 2
             or not math.isfinite(noise_scale) or noise_scale < 0 or profile not in {"public", "eval"}):
         raise SystemExit("Require 1–1000 candidates, >=1 tuning seed, >=2 holdout seeds, nonnegative noise, public/eval.")
@@ -175,12 +242,12 @@ def run_search(evaluate, tasks: str, profile: str, noise_scale: float, count: in
         return rows
 
     tuning = collect(configs, range(tune_seeds))
-    leaderboard = {name: rate(tuning[name]) for name in configs}
-    winner = max(leaderboard, key=lambda name: leaderboard[name]["rate"])
+    leaderboard = {name: metrics(tuning[name]) for name in configs}
+    winner = max(leaderboard, key=lambda name: (leaderboard[name]["mean_score"], leaderboard[name]["rate"]))
     report = {"tasks": selected, "profile": profile, "noise_scale": noise_scale, "noise_sigma": NOISE_SIGMA,
               "default_params": asdict(DEFAULT_PARAMS),
               "max_steps": MAX_STEPS, "tuning_seeds": [0, tune_seeds - 1], "tuning": leaderboard,
-              "tuning_default_per_task": {task: rate([row for row in tuning["default"] if row["task"] == task])
+              "tuning_default_per_task": {task: metrics([row for row in tuning["default"] if row["task"] == task])
                                           for task in selected},
               "winner": winner, "winner_overrides": configs[winner], "recommend_update": False}
     rows = {"tuning": tuning}
@@ -194,7 +261,8 @@ def run_search(evaluate, tasks: str, profile: str, noise_scale: float, count: in
                                 [row for row in holdout[winner] if row["task"] == task])
             for task in selected
         }
-        report["recommend_update"] = report["holdout"]["paired_bootstrap_95"][0] > 0
+        paired = report["holdout"]["paired_metrics"]
+        report["recommend_update"] = paired["score"]["ci95"][0] > 0 and paired["finished"]["delta"] >= 0
         rows["holdout"] = holdout
     if output_path is not None:
         output_path.write_text(json.dumps({"summary": report, "configs": configs, **rows}, indent=2) + "\n")

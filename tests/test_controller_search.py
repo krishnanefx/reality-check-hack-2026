@@ -30,7 +30,7 @@ def test_washer_grasp_uses_per_episode_parameters():
     expert = Expert.__new__(Expert)
     expert.w = world
     expert.params = DEFAULT_PARAMS
-    assert expert.grasp_for("washer", 0)[0][2] == 0.027
+    assert expert.grasp_for("washer", 0)[0][2] == DEFAULT_PARAMS.washer_grasp_z
     expert.params = replace(DEFAULT_PARAMS, washer_grasp_z=0.030)
     assert expert.grasp_for("washer", 0)[0][2] == 0.030
 
@@ -45,7 +45,10 @@ def test_search_scores_winner_and_defaults_only_on_disjoint_holdout(monkeypatch,
         assert output.parent.is_dir()
         for task, seed, name, _, _, _ in jobs:
             seen.append((seed, name))
-            yield {"task": task, "seed": seed, "candidate": name, "finished": name == "candidate_01", "wall_s": 1}
+            success = name == "candidate_01"
+            yield {"task": task, "seed": seed, "candidate": name, "finished": success, "wall_s": 1,
+                   "score": 80 if success else 10, "quality": 0.8 if success else 0,
+                   "steps": 500 if success else 1200, "controller_s": 0.5}
 
     result = search.run_search(evaluate, "bolt_to_tray", "public", 1, 3, 2, 3, str(output), **options)
     assert output.is_file()
@@ -53,6 +56,8 @@ def test_search_scores_winner_and_defaults_only_on_disjoint_holdout(monkeypatch,
     assert result["recommend_update"]
     assert result["holdout_seeds"] == [start, start + 2]
     assert result["holdout_per_task"]["bolt_to_tray"]["paired_bootstrap_95"] == [1.0, 1.0]
+    assert result["holdout"]["paired_metrics"]["score"] == {"delta": 70.0, "ci95": [70.0, 70.0]}
+    assert result["holdout"]["winner"]["p95_steps"] == 500
     assert len(seen) == 12
     assert {row for row in seen if row[0] >= 2} == {
         (seed, name) for seed in range(start, start + 3) for name in ("default", "candidate_01")
@@ -63,3 +68,20 @@ def test_search_rejects_holdout_overlap_before_evaluation(monkeypatch):
     monkeypatch.setattr(search, "require_kit", lambda: None)
     with pytest.raises(SystemExit, match="Holdout seed start"):
         search.run_search(None, "bolt_to_tray", "public", 1, 3, 6, 24, "", holdout_seed_start=5)
+
+
+def test_comparison_pairs_scores_within_each_condition(monkeypatch, tmp_path):
+    monkeypatch.setattr(search, "require_kit", lambda: None)
+
+    def evaluate(jobs):
+        for task, seed, name, _, profile, noise in jobs:
+            score = 80 + (0 if name == "baseline" else 2 if noise else -1)
+            yield {"task": task, "seed": seed, "candidate": name, "profile": profile, "noise_scale": noise,
+                   "finished": True, "score": score, "quality": 0.8, "steps": 500, "wall_s": 1, "controller_s": 0.5}
+
+    result = search.compare_configs(evaluate, {"baseline": {}, "trial": {}}, "bolt_to_tray", 54, 2,
+                                    "eval-noisy,public-clean", str(tmp_path / "runs" / "compare.json"))
+    assert result["seeds"] == [54, 55]
+    conditions = result["conditions"]
+    assert conditions["eval-noisy"]["trial"]["overall"]["paired_metrics"]["score"]["ci95"] == [2, 2]
+    assert conditions["public-clean"]["trial"]["per_task"]["bolt_to_tray"]["paired_metrics"]["score"]["delta"] == -1

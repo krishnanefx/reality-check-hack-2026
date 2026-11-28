@@ -1,8 +1,11 @@
 """Modal entrypoints for the controller benchmark."""
 
+import json
+from pathlib import Path
+
 import modal
 
-from tools.controller_search import HOLDOUT_SEED_START, KIT_ENGINE, REPO, evaluate_episode, run_search
+from tools.controller_search import HOLDOUT_SEED_START, KIT_ENGINE, REPO, compare_configs, evaluate_episode, run_search
 
 app = modal.App("rc-controller-search")
 image = (modal.Image.debian_slim(python_version="3.12").apt_install("libgl1")
@@ -29,3 +32,10 @@ def main(tasks: str = "all", variation_profile: str = "eval", noise_scale: float
          holdout_seed_start: int = HOLDOUT_SEED_START) -> None:
     run_search(remote_episode.starmap, tasks, variation_profile, noise_scale, count, tune_seeds, holdout_seeds, output,
                holdout_seed_start=holdout_seed_start)
+
+
+@app.local_entrypoint()
+def compare(configs: str, tasks: str = "all", seed_start: int = HOLDOUT_SEED_START, seed_count: int = 24,
+            conditions: str = "eval-noisy", output: str = "") -> None:
+    compare_configs(remote_episode.starmap, json.loads(Path(configs).read_text()), tasks,
+                    seed_start, seed_count, conditions, output)
