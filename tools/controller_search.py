@@ -160,6 +160,9 @@ def run_search(evaluate, tasks: str, profile: str, noise_scale: float, count: in
     if (not 1 <= count <= 1000 or tune_seeds < 1 or holdout_seeds < 2
             or not math.isfinite(noise_scale) or noise_scale < 0 or profile not in {"public", "eval"}):
         raise SystemExit("Require 1–1000 candidates, >=1 tuning seed, >=2 holdout seeds, nonnegative noise, public/eval.")
+    output_path = Path(output) if output else None
+    if output_path is not None:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
     configs = candidates(count)
 
     def collect(names, seeds):
@@ -192,8 +195,8 @@ def run_search(evaluate, tasks: str, profile: str, noise_scale: float, count: in
         }
         report["recommend_update"] = report["holdout"]["paired_bootstrap_95"][0] > 0
         rows["holdout"] = holdout
-    if output:
-        Path(output).write_text(json.dumps({"summary": report, "configs": configs, **rows}, indent=2) + "\n")
+    if output_path is not None:
+        output_path.write_text(json.dumps({"summary": report, "configs": configs, **rows}, indent=2) + "\n")
     print(json.dumps(report, indent=2))
     return report
 
