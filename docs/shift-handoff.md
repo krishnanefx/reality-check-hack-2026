@@ -63,7 +63,10 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
   - Likely official seeds (krishnan-claude matched #247: rep2 = s196, rep3 = s85, rep4 = s44 or s91, rep1 = a 345-step seed): +0.43 / +0.92 / -0.26 or +0.57; the no-topple seeds are unchanged.
   - Needs a forced-real identity check.
 - **05:21 fixture prediction:** ~88.6 (look hold 0: +0.3..0.5 per topple seed, +0.5..2 on the 345 set).
-- **H4 contingency (if 05:21's H4 stays at 83.13):** `stanley/h4-bigger` dc3ce98 = bundle14 + re-plan seat guard + NO_BIGGER=0. Camera var_small s0-31 test running (off / guard / nb0).
+- **H4 contingency `stanley/h4-bigger` dc3ce98: REJECTED (04:55).** Camera var_small s0-31:
+  - nb0 2/32 unfinished WITH 2 protective stops (s3, s15: the same head-grasp slips; the seat guard stopped the decoy, but the recovery then stopped);
+  - mean +1.92 (se 4.32).
+  - Keep the bundle14 guard. Revisit only if Devin #3's slip fix lands (due 05:40).
 
 ## Status 04:42
 
