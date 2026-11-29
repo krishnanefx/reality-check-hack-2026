@@ -87,7 +87,7 @@ def _public_sim_here(kind: str) -> bool:
     """A public task in SIMULATION only: never on the real arm. True only when the task is public, the policy's
     perception decided this episode is NOT the real cell (estimator.real_mode is False, set by scripted_policy
     as TASK_SCOPE["sim_cam"] = True; unknown/real -> False), and `kind` is in RC_SIM_PUBLIC (default
-    "tray,nut"; "none" turns it off). On the real cell real_mode is True, so the arm path is unchanged."""
+    "tray,nut,fix"; "none" turns it off). On the real cell real_mode is True, so the arm path is unchanged."""
     if TASK_SCOPE.get("task_id", "") not in PUBLIC_TASK_IDS or TASK_SCOPE.get("sim_cam") is not True:
         return False
     return kind in {x.strip() for x in os.environ.get("RC_SIM_PUBLIC", "tray,nut,fix").split(",")}
@@ -96,7 +96,7 @@ def _public_sim_here(kind: str) -> bool:
 def _fix_sim(knob: str) -> str | None:
     """bolt_and_nut_to_fixture in SIMULATION only: the value of env `knob`, or None. None unless the task is the
     public fixture task, the episode is not the real cell (_public_sim_here) and "fix" is in RC_SIM_PUBLIC (the
-    default "tray,nut" leaves it out), so the real arm, bolt_to_tray and the hidden tasks keep their timing.
+    "fix" is in RC_SIM_PUBLIC (default "tray,nut,fix")), so the real arm, bolt_to_tray and the hidden tasks keep their timing.
     Unset, "", "off" or "none" also give None (off)."""
     if TASK_SCOPE.get("task_id", "") != "bolt_and_nut_to_fixture" or not _public_sim_here("fix"):
         return None
