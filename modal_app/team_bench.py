@@ -154,7 +154,7 @@ POLICIES = {
     "nutx": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
              "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "7015773"},
     "b1226x": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
-               "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "ac394b0"},
+               "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "aa787593bd5967d41de8193383363acd9fdf193e"},
     "h4last": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
                "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "1de2430"},
 }
