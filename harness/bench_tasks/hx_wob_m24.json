@@ -1,0 +1,69 @@
+{
+ "task_id": "hx_wob_m24",
+ "description": "H3 proxy: washer_m33 onto a standing bolt_m24x70 (var_washer_on_bolt with the bolt swapped).",
+ "kind": "tabletop",
+ "visibility": "hidden",
+ "wire_id": "3",
+ "instructions": [
+  "Put the washer on the bolt.",
+  "Slide the washer over the bolt.",
+  "Drop the washer onto the standing bolt.",
+  "Thread the washer onto the bolt.",
+  "Place the washer over the bolt so it rests on the head."
+ ],
+ "clutter": [
+  {
+   "part": "nut_m12"
+  },
+  {
+   "part": "nut_m16"
+  },
+  {
+   "part": "nut_m20"
+  }
+ ],
+ "ordered": false,
+ "goals": [
+  {
+   "part": "washer",
+   "on": "bolt"
+  }
+ ],
+ "parts": [
+  {
+   "id": "bolt",
+   "part": "bolt_m24x70",
+   "spawn": {
+    "xy": [
+     0.7,
+     -0.15
+    ],
+    "jitter": [
+     0.03,
+     0.015
+    ],
+    "yaw_deg": 0,
+    "yaw_jitter_deg": 30.0,
+    "pose": {
+     "standing": 1
+    }
+   }
+  },
+  {
+   "id": "washer",
+   "part": "washer_m33",
+   "spawn": {
+    "xy": [
+     0.7,
+     -0.34
+    ],
+    "jitter": [
+     0.03,
+     0.015
+    ],
+    "yaw_deg": 0,
+    "yaw_jitter_deg": 30.0
+   }
+  }
+ ]
+}

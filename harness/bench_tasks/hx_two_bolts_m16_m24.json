@@ -1,0 +1,78 @@
+{
+ "task_id": "hx_two_bolts_m16_m24",
+ "kind": "tabletop",
+ "visibility": "hidden",
+ "wire_id": "4",
+ "description": "H4 identity proxy (fresh-eyes h4id): two bolts, each into its own hole.",
+ "instructions": [
+  "Put each bolt in the hole that matches its size.",
+  "Insert the smaller bolt into its matching hole and the larger bolt into its matching hole.",
+  "Seat both bolts in the holes that match their sizes.",
+  "Put the two bolts in their matching holes."
+ ],
+ "clutter": [
+  {
+   "part": "washer_m12"
+  },
+  {
+   "part": "washer_m16"
+  },
+  {
+   "part": "washer_m20"
+  }
+ ],
+ "ordered": false,
+ "spawn_swap": true,
+ "parts": [
+  {
+   "id": "small_bolt",
+   "part": "bolt_m16x50",
+   "spawn": {
+    "xy": [
+     0.7,
+     -0.15
+    ],
+    "jitter": [
+     0.045,
+     0.028
+    ],
+    "yaw_deg": 0,
+    "yaw_jitter_deg": 30,
+    "pose": {
+     "lying": 7,
+     "leaning": 3
+    }
+   }
+  },
+  {
+   "id": "large_bolt",
+   "part": "bolt_m24x70",
+   "spawn": {
+    "xy": [
+     0.7,
+     -0.34
+    ],
+    "jitter": [
+     0.045,
+     0.028
+    ],
+    "yaw_deg": 0,
+    "yaw_jitter_deg": 30,
+    "pose": {
+     "lying": 7,
+     "leaning": 3
+    }
+   }
+  }
+ ],
+ "goals": [
+  {
+   "part": "small_bolt",
+   "seat": "bore_m16"
+  },
+  {
+   "part": "large_bolt",
+   "seat": "bore_m24"
+  }
+ ]
+}
