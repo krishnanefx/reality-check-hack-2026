@@ -90,7 +90,7 @@ def _public_sim_here(kind: str) -> bool:
     "tray,nut"; "none" turns it off). On the real cell real_mode is True, so the arm path is unchanged."""
     if TASK_SCOPE.get("task_id", "") not in PUBLIC_TASK_IDS or TASK_SCOPE.get("sim_cam") is not True:
         return False
-    return kind in {x.strip() for x in os.environ.get("RC_SIM_PUBLIC", "tray,nut").split(",")}
+    return kind in {x.strip() for x in os.environ.get("RC_SIM_PUBLIC", "tray,nut,fix").split(",")}
 
 
 def _fix_sim(knob: str) -> str | None:
@@ -100,8 +100,14 @@ def _fix_sim(knob: str) -> str | None:
     Unset, "", "off" or "none" also give None (off)."""
     if TASK_SCOPE.get("task_id", "") != "bolt_and_nut_to_fixture" or not _public_sim_here("fix"):
         return None
-    v = os.environ.get(knob, "").strip().lower()
+    v = os.environ.get(knob, _FIX_DEFAULTS.get(knob, "")).strip().lower()
     return None if v in ("", "off", "none") else v
+
+
+# Default fix-sim knobs: only the look hold. Paired camera A/B, bolt_and_nut_to_fixture s0-15, sim: LOOK_HOLD=0
+# +0.52 (se 0.15), -12.8 steps, Q 0.973 -> 0.978, 0 unfinished/stops. TOPPLE_FAST=place -0.03, SETTLE_SYNC=1 -0.04,
+# PREGRIP=0 -0.07 and FOLD_CORR -0.29 save steps but re-roll the nut_m30 precision, so they stay off.
+_FIX_DEFAULTS = {"RC_FIX_LOOK_HOLD": "0"}
 
 
 def _nut_inhand_shift(env, name: str, part) -> None:
