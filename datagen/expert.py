@@ -157,13 +157,13 @@ def _btw_inhand_shift(env, name: str) -> None:
 
 
 def _m24_head_press(part, goal, env=None) -> bool:
-    """RC_M24_HPRESS=1 (default off): an M24 bolt going straight into its bore (no washer), as the only goal
+    """RC_M24_HPRESS (default 1; 0 = off): an M24 bolt going straight into its bore (no washer), as the only goal
     of a hidden task, is carried by its head, let go just above its seat, and pressed home with the closed pads
     before the success hold can complete (see Expert._head_drop_press). Hidden tasks only (_speedups_here).
     Not when the scene also holds a bigger bolt (RC_M24_HP_NO_BIGGER, default 1): camera A/B,
     var_small_of_m24_m30_hole s0-15, the head grasp slipped on 2/16 and the recovery then seated the M30 decoy
     (0 pts), while the scenes without one gained +4.2 / +6.4 / +4.6 with 48/48 finished."""
-    if not (os.environ.get("RC_M24_HPRESS", "0") == "1" and _speedups_here()
+    if not (os.environ.get("RC_M24_HPRESS", "1") == "1" and _speedups_here()
             and part.part_id.split("_")[1].split("x")[0] == "m24" and not getattr(goal, "on", "")):
         return False
     if env is not None and os.environ.get("RC_M24_HP_NO_BIGGER", "1") == "1":
