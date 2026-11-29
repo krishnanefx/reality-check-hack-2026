@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 07:24 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 07:31 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -73,6 +73,25 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **H1 87.72, H2 100.50, H3 98.98.**
 - **H4 84.71, IDENTICAL:** the bigger-bolt press didn't fire. This fits the two-bolt family (see the H4 family ID below).
 - **Fresh-eyes round 3 launched 06:28** (wf_830979b5-5ed): H4, hidden measure-mode savings, public sim, real-arm risk audit of b0721c.
+
+## 07:21 RESULT: 96.11, NEW TEAM BEST (214fc13; was 94.15; DAVE last seen 94.88)
+
+| Task | Score | Change | Notes |
+|---|---|---|---|
+| tray | 107.24 | same | |
+| fixture | 88.87 | +0.77 | reps 330/508/444/501 steps; rep 2 Q 0.993 (nut_m30 height), rep 4 Q 0.866 (nut_m30 position) |
+| H1 | 92.80 | +5.08 | **H1 = BTW confirmed** |
+| H2 | 101.36 | +0.86 | tray task; the carry helped |
+| H3 | 98.98 | same | most likely the M30 washer-on-bolt; the 08:21 thread targets it |
+| H4 | 88.68 | +3.97 | **H4 = M16-then-M24 two-bolt confirmed** |
+
+- **09:21+ levers:**
+  - H4 steps: the head-grip carry transit is about +20 of the press's +27 steps (Stanley's oracle);
+  - H1 long reps (31% at ~526 steps);
+  - fixture nut_m30 Q on reps 2 and 4;
+  - H3 beyond the thread;
+  - H2 steps.
+- Fresh-eyes round 4 was launched at 07:30.
 
 ## 07:21 FINAL = stanley/clean-h4multi2 214fc13698c78779087c53638fe0b9e8fd15e0e3 (+ rc-scripted@976dad6). Bowen submits (07:04).
 
