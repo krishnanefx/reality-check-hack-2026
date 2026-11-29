@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 05:49 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 06:01 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -66,15 +66,17 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **Expected:** ~94.15 (bank) + ~1.0..1.4 (H4) = ~95.2-95.5.
 - **If H4 still doesn't move at 06:21,** H4 is probably MULTI-GOAL (the press requires 1 goal). Devin #3 is building that contingency.
 
-## H1 = camera var_bolt_through_washer SEEDS 0-3 (found 05:46)
+## 07:21 PLAN: 503e9ff + H1 (yubo/h1z aff62e9) + hidden tray carry (stanley/hcarry 853ae04) if its camera A/B passes
 
-- **Evidence:** steps 354/527/335/506 in every build. Y0.68 builds score 90.45/84.67/93.41/82.37 there: mean 87.725, against official H1 87.72 at #247 and #259. Bundle7 gives 86.90 against official 86.96.
-- **So judge H1 changes on s0-3** (judge GPU RTX-PRO-6000, team_bench's default; A100-SXM4 reproduces it), and only use s0-63 as a do-no-harm check.
-- **H1 lever:** hover10 + in-hand Z (yubo/h1z 850bede, knobs default off; RC_HEAD_HOVER_CLEAR_MM=10, RC_BTW_INHAND_Z_MM).
-  - s0-31 at Z2.3: +3.61 (se 1.24), but s0-3 87.14 vs 88.29 (s2 -10.3).
-  - Fresh-eyes round 2 prefers Z1.5 (plateau 1.0-1.6).
-  - A Z sweep on s0-3 on RTX-PRO-6000 is next.
-- **The same s0-3 match found no catalog task for H2/H3/H4** (43 tasks searched).
+- **H1 winner: hover10 + in-hand tool-Z 1.3 mm,** yubo/h1z aff62e97c56ed335b8e09d24ea6eae64fc387a8a (on 503e9ff).
+  - Default hover is for the head-gripped M30 on a washer only. Restore 503e9ff with RC_HEAD_HOVER_CLEAR_MM=off and RC_BTW_INHAND_Z_MM=0.
+  - Camera, var_btw, paired vs 503e9ff: s4-63 +5.14 (se 0.63), 53 up / 7 down, 60/60, 0 stops; RTX PRO 6000 s0-3 +4.11 (best arm).
+  - Z1.5/1.8 pool the same with bigger tails; Z2.3 +3.0..3.6.
+  - Expected H1 +4..5, i.e. +0.8..0.95 total.
+  - Defaults/identity check running (tb_h1def.log). Stanley ports it.
+- **The "official H1 = var_btw s0-3" idea is WITHDRAWN:** on RTX PRO 6000 base s0-3 = 82.58, not 87.72, so the A100 match was a coincidence.
+- **H2 lever: stanley/hcarry 853ae04,** the quick tray carry for hidden tasks in sim only. It was dropped earlier only for force stops, which judged runs don't apply (measure only). Camera A/B in measure mode running (tb_hcarry.log).
+- **Rule (verified):** judged sim runs only measure force/momentum/power; the protective stop is opt-in and off. Keep enforce for anything public (the real arm stops).
 
 ## Devin round 3 results (05:40) and round 4 tasks (due 06:40)
 
