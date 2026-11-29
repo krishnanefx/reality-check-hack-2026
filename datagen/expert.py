@@ -1790,8 +1790,9 @@ class Expert:
             yield from self._move(p_t, R_t, speed=0.20, fine=True)
         elif self.fast and self._tray_goal and _tray_knob("RC_TRAY_DESCENT", "0") == "1":
             # no 2 cm up-and-back when the hover is at or under 2 cm (a washer lets go from the hover itself)
-            if float(self.tcp()[0][2] - p_t[2]) > 0.021:
-                yield from self._move(p_t + UP * 0.02, R_t, speed=0.20, fine=True)
+            dz = float(os.environ.get("RC_PUB_TRAY_DROP", "0.05")) if (tray is not None and _pub_tray_sim()) else 0.02
+            if float(self.tcp()[0][2] - p_t[2]) > dz + 0.001:
+                yield from self._move(p_t + UP * dz, R_t, speed=0.20, fine=True)
             # public/hidden tray in sim: let non-standing, non-M30 bolts and washers go 2 cm over the tray pose
             h_tray_airdrop = (
                 tray is not None
