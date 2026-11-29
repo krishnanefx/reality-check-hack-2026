@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 03:33 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 03:36 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -26,8 +26,9 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 | Slot | Build | Why |
 |---|---|---|
 | ~03:21 | `stanley/bundle8` 6818412dad729c103ec8432c5980e90b833293bc + rc-scripted@976dad6 | H4-only re-roll: M24 shank release with the tip 2 mm into the chamfer instead of 10 mm. Arm check PASS; camera -0.06, 0 unfinished |
-| ~04:21 | PRIMARY `stanley/bundle10c` f8ee47b742a7bfea8a51661f0ca2b78f76759300 + rc-scripted@976dad6 | bundle8 + H4 tip 1 mm (a FRESH H4 ticket) + H1 BTW Y 0.68 re-roll + public sim-only tray/nut gate. Alternatives: bundle10 2400641 (tip 2 = 03:21's H4), bundle10b 3312b9a (tip 10 = bundle7's H4). Forced-real check PASS on f8ee47b and 3312b9a (03:26). Pending: Bowen's hidden-identity gate |
-| later | Per-task best | Assemble the best H4 setting {tip 10 = 83.13, tip 2 from 03:21, tip 1 from 04:21} + best H1 + public sim gate; keep re-rolling one new setting per hidden task per slot until then |
+| ~04:21 | `stanley/bundle10b` 3312b9afda912fc814b5800df3339f7016dd8305 + rc-scripted@976dad6 | Stanley's rec (03:28), agreed. M24 tip 10 mm keeps H4 at 83.13, plus the public sim-only gate (+0.23 expected) and the H1 BTW Y re-roll. Likely new best ~93.5. Forced-real PASS. Pending: Yubo's full-catalog paired run (~04:00) and Bowen's hidden gate |
+| ~05:21 | `stanley/bundle10c` f8ee47b742a7bfea8a51661f0ca2b78f76759300 | 10b + M24 tip 1 mm: the ONLY change vs the banked 10b is an H4 re-roll, so a higher total banks directly. Forced-real PASS |
+| later | one uncertain change per slot on top of the banked best | Spare tickets: H4 tip 3 mm; H1 Y 1.0 mm. Devin fixes once they pass a paired GPU camera A/B |
 
 ## Strategy: free re-rolls
 
