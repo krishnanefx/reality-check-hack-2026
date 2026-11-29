@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 04:11 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 04:18 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -30,6 +30,18 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 | ~05:21 | `stanley/bundle11` **e56f3ff739edae197ddf8bf8c448387fea59b4a6** (replaces f1f882b) + rc-scripted@976dad6 | bundle10b + H4 tip 1 mm (fresh H4 draw) + H2 tray-pick step package (hidden only, now skipping STANDING tray goals, which have a tilt measure). Camera on f1f882b: +0.45..+0.57 on flat tray tasks, 0 unfinished / 0 stops in 128 pairs. Camera check of e56f3ff PASS (04:00): standing tray goals now bit-identical, flat tray tasks +0.52..+0.57, 0 unfinished / 0 stops. Forced-real PASS on e56f3ff (krishnan-claude 04:02): FULLY CLEARED. RULE: if 04:21's H1 < 86.96, use bundle11 with the BTW shift off instead. Fallback: bundle10c f8ee47b. Afterwards, revert whichever of the H4/H2 changes lost |
 | ~06:21+ | stack onto the banked best | Candidate: `stanley/bundle12` 506f89d634bc0a24b1697cd635720dc99248803c (same tree as `yubo/bundle11-fixsim` a3dbe0c). Gate stress test PASS: every fix knob forced on in real mode is identical to e56f3ff. Plain forced-real pending. = e56f3ff + public FIXTURE sim-only look hold 0 (paired camera +0.46, se 0.16, -12.8 steps, 0 unfinished / 0 stops; bolt_to_tray bit-identical). Needs a forced-real check, then a Stanley no-trailer commit. Of the other fix-sim knobs, place / settle-sync / pregrip / fold-corr save steps but re-roll the nut Q (net <= 0), so they are off |
 | later | one uncertain change per slot on top of the banked best | Spare tickets: H4 tip 3 mm; H1 Y 1.0 mm. Devin fixes once they pass a paired GPU camera A/B |
+
+## REAL-ARM risk found 04:15 (krishnan-claude), fixes in progress
+
+- **The risk:** in real mode, estimator.refine_part returns None. So after every TOPPLE on the public fixture, the expert's hover look fails ("lost track of X after putting it down"), and the policy spends one of MAX_RETRIES=2 going home to re-plan.
+  - Forced-real s32-127: 6/96 fixture reps used BOTH retries this way. One more miss = "giving up" = 0 on the arm's single fixture run.
+- **(B) Yubo, ships first:** `yubo/bundle12-real-retry` f06ae4f, on bundle12.
+  - That failure gets its own budget, RC_REAL_TOPPLE_RETRIES=4 (0 = old behaviour). The recovery is unchanged.
+  - Sim and every finishing rep are bit-identical; only would-be give-ups continue.
+  - Tests: Yubo's forced-real fixture s32-79 (~04:45), then krishnan-claude's s0-127.
+- **(A) Stanley:** in real mode, don't mark a toppled part as a fresh topple. Re-observe from the side views at HOME instead (the pre-65880c5 path), so the failure never happens.
+  - It changes every real topple rep, so it needs its own evidence. (B) rebases onto it later.
+- Arm path changes are Krishnan's call.
 
 ## Strategy: free re-rolls
 
