@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 08:12 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 08:17 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -96,8 +96,13 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 | Hidden traystep (sim) | camera s0-15: nut to tray +2.05, rt_17 +1.27, M16 standing +1.13, rt_09 +0.72; 64/64 up, 0 stops. H2 +1.1..2.0 = +0.21..0.38 total | READY: yubo/traystep 367eace (on 038c410) |
 | H3 wobstep (sim): washer last 2 cm onto the M30 shank at 0.20 m/s | oracle +14.9/rep, but CAMERA s0-47 -3.36 (se 2.21), 1 unfinished, one -23 | **DEAD** |
 | steplim flange peak | substep tool0 peak (the judge's SafetyBox.speed), 9 families s0-7: max 0.4485 with vs 0.4479 without; force/momentum/power unchanged | **CLEAR** (fixture rows pending) |
-| H4 settle trim A/B | hx_two_bolts_m16_m24 + M24-first s0-31, RC_M24_HP_MULTI_FAST=0 vs default | running (tb_h4settle), ~08:35 |
-| nut bias 0.6 A/B | fixture s0-27 + official seeds | running (tb_nutbias); stays off unless clearly up |
+| H4 settle trim A/B | camera s0-31: two-bolt +0.08 (se 0.36), 30 up / 2 down, median +0.13, -4.1 steps; M24-first unchanged; 0 stops | **PASS**, stays on in 367eace |
+| nut bias 0.6 A/B | camera s0-27 + official seeds: fixture +0.22 (se 0.12), 9 up / 2 down, worst -0.14; nut_m30-position Q limits 6/32 -> 0 | default ON in the 10:22 branch `yubo/b1022cand` 1c3c495 (= 367eace + this) |
+| hidden RC_CLOSE_STEPS 8 (Bowen: +0.47 over 12 hidden families on 8a085d4; H3 +2.0, H1 +1.0, H4 +0.8) | stacked on 367eace, camera s0-31, 6 hidden families | running (tb_close8), 10:22 add-on |
+
+- **realgrip v3 and forced-real:** forced-real (RC_PERCEPTION_REAL=1) turns v3 OFF by design (sim-scale readings), so forced-real identity says nothing about v3. On the real arm (auto perception) v3 is ON. Its evidence is the emulated real gripper only. Devin #1 is stress-testing it against a wrong fit, due 09:15.
+- **Devin round 6 verdicts:** #1 H1 direct grasp: no ship; the guard never fired on camera, and H1 stays frozen. #2 nut bias: above. #3 H4 settle trim: above, plus grasp yaw no gain. #4 H2 dwell cuts (tray look wait 3->0, post-lift dwell 3->1): +0.49 H2 on 9 camera proxies, Q=1 on all, 0 stops; to be ported onto 367eace.
+- **Devin round 7 (sent 08:14, due 09:15 UTC, all on 367eace):** #1 real-arm v3 stress test; #2 port round-4's fixture step package (press retime / no rise / topple no-settle / quick16); #3 H4 steps profile + cut; #4 port the H2 dwell cuts on top of traystep. Briefs: ~/rc-work/devin/r7/.
 
 ## 07:55 additions
 
