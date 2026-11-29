@@ -248,6 +248,13 @@ class RCScriptedPolicy(Policy):
         if (getattr(self.estimator, "real_mode", False) is True
                 and os.environ.get("RC_REAL_FRESH_CLEAR", "1") == "1"):
             self.expert._fresh_topple = set()  # real cell: nothing carried over from an earlier episode
+        ik = getattr(self.expert, "ik", None)
+        if ik is not None and os.environ.get("RC_IK_SCRATCH_RESET", "1") == "1":
+            # the IK's scratch MjData keeps the finger qpos the last TrayClearance.set_pose wrote (tray goals), and
+            # IK.fk's mj_comPos/mj_jacSite see it: ~1e-11 rad action differences that depend on the previous
+            # episode, which contact physics amplifies. Start every episode from qpos0, as a fresh process does.
+            import mujoco
+            mujoco.mj_resetData(ik.m, ik.d)
         self.expert.reset()
         self._done = False
 
