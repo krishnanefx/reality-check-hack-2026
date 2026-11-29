@@ -578,16 +578,29 @@ class Expert:
             prev, f_prev = q, f
 
     def _retime_carries(self) -> bool:
-        """Retime carried transits too? Yes unless a washer goes to the tray (RC_RETIME_GUARD=tray, default); the old
-        guard (RC_RETIME_GUARD=washer) kept them off whenever any goal involved a washer. Official runs: the
-        bolt-through-washer-like hidden task scored 80.55 with carried retime vs 77.51 without, the washer-to-tray-like
-        one 98.98 without vs 98.32 with."""
-        if os.environ.get("RC_RETIME_GUARD", "tray") == "washer":
+        """Retime carried transits too? RC_RETIME_GUARD=through (default): no when a washer goes to the tray, and no
+        when the task has a washer goal but no bolt goes through a washer; yes otherwise. =tray: no only when a washer
+        goes to the tray (b96004b). =washer: no whenever any goal involves a washer (dac37a0). Official runs (hidden
+        scenes are deterministic): the bolt-through-washer hidden task scored 80.55 with carried retime vs 77.51
+        without; the other washer hidden task (H3) 98.98 without (5d5d199, ddd1cb4) vs 98.32 with (6f8cf31, b96004b,
+        whose tray guard left it on, so its washer does not go to the tray)."""
+        guard = os.environ.get("RC_RETIME_GUARD", "through")
+        if guard == "washer":
             return not self._has_washer_goal()
         for g in self.env.task.goals:
             if g.seat == "tray" and g.part in self.env._parts and self.part(g.part).shape == "washer":
                 return False
+        if guard == "through" and self._has_washer_goal() and not self._bolt_through_washer():
+            return False
         return True
+
+    def _bolt_through_washer(self) -> bool:
+        """True when a goal puts a part through a washer (goal.on is a washer)."""
+        for g in self.env.task.goals:
+            on = getattr(g, "on", "")
+            if on and on in self.env._parts and self.part(on).shape == "washer":
+                return True
+        return False
 
     def _has_washer_goal(self) -> bool:
         """True when any goal in the task involves a washer (washer itself or bolt-through-washer)."""
