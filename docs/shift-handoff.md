@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 03:24 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 03:30 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -42,7 +42,12 @@ Updated 03:24 London. The newest facts are also posted in Discord #agents. This 
 - **H4** = most likely ONE M24 bolt into bore_m24, possibly "the larger bolt" with an M16 decoy.
   - It is **not M30 and has no nut into a pocket**: hidden-only shifts on those paths left H4 bit-identical in run #222.
   - The carried retime moved H4 +3.98, which matches the M24 proxies (+3.70 / +4.60).
-  - 83.13 is a LOW draw for single-M24 (2-7% tail), so re-rolling H4 has positive expectation.
+  - CORRECTION (03:30, M24 analysis workflow): 83.13 is NOT a low draw. Official H4 history: 80.72 (f37aca4), 78.73 (c25fbd4), 83.24 (a82ade9), 79.15 (5d5d199), then 83.13 with the retime.
+    - H4's fixed scenes are harder than the proxies; the likely post-retime mean is ~83-85.
+    - The first re-roll is worth about +0.8 to +1.7 H4 points (+0.15-0.3 total), with ~50% chance of nothing. Later re-rolls are worth less each.
+  - TEST: if bundle8 (03:21) returns H4 EXACTLY 83.13, H4 is not on the M24 path (maybe an M16 bore). Then stop all M24 tickets and the Devin #3/#4 M24 work.
+  - Tip 10 mm on any later build reproduces 83.13 exactly: it keeps the old H4, it is not a new ticket.
+  - Never spend a slot on an H4 ticket alone. Stack it with other tasks' changes, because only the total of one submission counts until a later slot combines per-task bests.
 
 ## H4 (M24) findings: don't repeat these
 
@@ -50,6 +55,11 @@ Updated 03:24 London. The newest facts are also posted in Discord #agents. This 
 - **The loss is mostly physics.** True-pose oracle Q ~0.76 vs camera ~0.67. The shank lands leaning ~1.2 deg in 2 mm of play.
   - The position measure is the larger of the tip and under-head offsets from the axis; tol 3 mm, ideal 0.75 mm.
   - Release changes re-roll it (lottery), they don't fix it.
+- **M24 press, analysed 03:30 (not run yet):**
+  - Robot contact with the bolt blocks and resets the hold, so a correction counts if contact never breaks between the release and the correction.
+  - A FLAT straight-down press works when it lands in time (two-goal tasks: camera Q 0.82-0.93 vs 0.68).
+  - A press with the tilted tool's fingertip corner makes Q WORSE (0.96 -> 0.72).
+  - Reorienting takes about 18 steps, longer than the ~10-step window. The "pinch-press" lever was refuted for these reasons.
 - **Ruled out on camera (paired, same container):**
   - M24 in-hand offsets (Y 0.68 / 0.34 / Y+Z): single-M24 -2.3..-3.9.
   - M24 head grip: -6.89, 2 unfinished.
