@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 05:19 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 05:36 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -55,6 +55,17 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **Guard:** the press is off when the scene has a bigger bolt. Without it, var_small had 2/16 unfinished: the head grip slipped and the recovery seated the M30 decoy.
 - **Still needed:** a Stanley no-trailer commit and a krishnan-claude forced-real check.
 - **Fallbacks:** press only, aee593131175d1497977f623b2631c8c397b92a3; or bundle11 e56f3ff as planned.
+
+## #259 (05:21, bundle14) = 93.95, NEW BEST; gap to DAVE 0.93
+
+- **Per task:** tray 105.95 (same), fixture 87.81 (-0.29), H1 87.72, H2 100.50 (the pick package didn't touch it), H3 98.98, H4 84.71 (+1.58).
+- **Read:** the H4 press did NOT fire, so H4 holds a BIGGER bolt (the NO_BIGGER guard). The +1.58 is the tip-1 mm draw.
+- **Bank of per-task bests** = 93.99: fixture 88.10 from #247, H4 84.71 from #259.
+- **06:21 = bundle16** (option A, krishnan-claude): tray carry +~1.3 deterministic, plus the fixture and hidden-topple re-rolls.
+- **H4 lever now:** the press with a bigger bolt present, made safe.
+  - Devin #3: the failures come from the pads touching the M30. Its patch: a clearance check plus a HOME re-find of the original M24.
+  - Built as `yubo/h4-safe` abefc98 (on dc3ce98).
+  - GPU camera A/B (var_small, hx_m24, var_bolt_m24, s0-23; guard / nb0 / safe / safe-no-washer-skip) running ~05:36-05:55. A 07:21 H4 candidate.
 
 ## 06:21 CANDIDATE: stanley/bundle16 ba199fc49dc991f1f446ec070298981e7b4d3538 + rc-scripted@976dad6570f98183ce76411530520d5a1fc3dfcf
 
