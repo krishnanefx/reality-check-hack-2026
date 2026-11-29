@@ -71,6 +71,186 @@ class Oracle:
         return self._jitter(*env.part_pose(name))
 
 
+def _survey_part(name, part_id, xy, views=("left", "right"), confidence=0.9):
+    kind, size = part_id.split("_m")
+    return SimpleNamespace(name=name, part_id=part_id, kind=kind, size=int(size[:2]), position=np.array((*xy, 0.02)),
+                           rotation=np.eye(3), confidence=confidence, views=views)
+
+
+def _survey_policy(initial, wrist):
+    from datagen.expert import JointDelta
+    from policy.scripted_policy import RCScriptedPolicy
+
+    seen = []
+
+    def observe_wrist(image, _joint_pos):
+        seen.append(int(image[0, 0]))
+        return [], wrist[len(seen) - 1], None
+
+    p = RCScriptedPolicy()
+    p.world = SimpleNamespace(target=np.zeros(6), reset_episode=lambda *a, **kw: None, update=lambda _: None,
+                              set_fixture=lambda *a: None, set_parts=lambda _: None, apply=lambda _: None,
+                              seats={"tray": SimpleNamespace(xy=(0.6, 0.1))}, task=SimpleNamespace())
+    p.estimator = SimpleNamespace(estimate=lambda *a: SimpleNamespace(parts=initial, fixture=(0.6, 0, 0)),
+                                  observe_wrist=observe_wrist, _part_from_cluster=lambda parts, _: parts[0])
+    p.safety = SimpleNamespace(safe_step=lambda _q, values: values)
+    wait = JointDelta((0.0,) * 6, 1.0)
+    picked = []
+
+    def pick(*, sync):
+        picked.append([(g.part, g.seat) for g in p.goals])
+        return wait
+
+    move = JointDelta((0.01, 0.0, 0.0, 0.0, 0.0, 0.0), 1.0)
+    p.expert = SimpleNamespace(reset=lambda: None, _transit=lambda *_: iter([move]),
+                               _hold=lambda _: iter([wait]), act=pick)
+    p.chunk, p._episode = 16, None
+    obs = {"episode_id": "four", "step": 0, "proprio": {"joint_pos": [0.0] * 6},
+           "instruction": "Seat the short bolt and the large nut in their matching hole and pocket. "
+                          "Put the longer bolt and the washer in the tray."}
+    return p, obs, seen, picked
+
+
+def test_wrist_survey_replans_before_the_first_pick():
+    part = _survey_part
+    initial = [part("short", "bolt_m16x50", (0.65, -0.43)), part("nut", "nut_m30", (0.72, 0.26)),
+               part("washer", "washer_m33", (0.87, 0.04))]
+    wrist = [[part("", "bolt_m16x50", (0.651, -0.43), ("wrist",)),
+              part("", "bolt_m24x70", (0.86, -0.47), ("wrist",))],
+             [part("", "nut_m36", (0.72, 0.26), ("wrist",), confidence=0.95)]]
+    p, obs, seen, picked = _survey_policy(initial, wrist)
+    for i in range(3):
+        p.act({**obs, "step": i * 2, "images": {"wrist": [[i]]}})
+    assert seen == [1, 2]
+    assert picked[0] == [("short", "bore_m16"), ("nut", "hex_m36"),
+                         ("wrist3_bolt_m24x70", "tray"), ("washer", "tray")]
+    assert not p._needs_survey("Insert the M24 bolt and seat the M36 nut.", initial)
+
+
+def test_wrist_survey_does_not_drop_confirmed_short_bolt_goal():
+    part = _survey_part
+    initial = [part("short", "bolt_m16x50", (0.65, -0.43)), part("long", "bolt_m24x70", (0.86, -0.47)),
+               part("nut", "nut_m30", (0.72, 0.26)), part("washer", "washer_m33", (0.87, 0.04))]
+    wrist = [[part("", "bolt_m24x70", (0.651, -0.43), ("wrist",), confidence=0.46)], []]
+    p, obs, seen, picked = _survey_policy(initial, wrist)
+    obs["instruction"] = obs["instruction"].replace("large nut", "M36 nut")
+    for i in range(3):
+        p.act({**obs, "step": i * 2, "images": {"wrist": [[i]]}})
+    assert seen == [1, 2]
+    assert picked[0] == [("short", "bore_m16"), ("nut", "hex_m30"), ("long", "tray"), ("washer", "tray")]
+
+
+def test_wrist_survey_replaces_a_clutter_fallback_with_the_requested_nut():
+    part = _survey_part
+    initial = [part("short", "bolt_m16x50", (0.65, -0.43)), part("long", "bolt_m24x70", (0.86, -0.47)),
+               part("clutter", "nut_m12", (0.72, 0.26)), part("washer", "washer_m33", (0.87, 0.04))]
+    wrist = [[part("", "nut_m36", (0.79, 0.4), ("wrist",))], []]
+    p, obs, seen, picked = _survey_policy(initial, wrist)
+    obs["instruction"] = obs["instruction"].replace("large nut", "M36 nut")
+    p.act({**obs, "images": {"wrist": [[0]]}})
+    assert any(g.part == "clutter" for g in p.goals)
+    for i in (1, 2):
+        p.act({**obs, "step": i * 2, "images": {"wrist": [[i]]}})
+    assert seen == [1, 2]
+    assert picked[0] == [("short", "bore_m16"), ("wrist4_nut_m36", "hex_m36"),
+                         ("long", "tray"), ("washer", "tray")]
+
+
+def test_wrist_survey_corrects_a_nut_when_pose_estimates_differ():
+    part = _survey_part
+    initial = [part("short", "bolt_m16x50", (0.65, -0.43)), part("long", "bolt_m24x70", (0.86, -0.47)),
+               part("nut", "nut_m30", (0.75, 0.4)), part("washer", "washer_m33", (0.87, 0.04))]
+    wrist = [[part("", "nut_m36", (0.79, 0.4), ("wrist",), confidence=0.95)], []]
+    p, obs, seen, picked = _survey_policy(initial, wrist)
+    obs["instruction"] = obs["instruction"].replace("large nut", "M36 nut")
+    for i in range(3):
+        p.act({**obs, "step": i * 2, "images": {"wrist": [[i]]}})
+    assert seen == [1, 2]
+    assert picked[0] == [("short", "bore_m16"), ("nut", "hex_m36"), ("long", "tray"), ("washer", "tray")]
+
+
+def test_wrist_survey_keeps_both_nuts_named_by_relative_size():
+    part = _survey_part
+    initial = [part("nut", "nut_m30", (0.75, 0.4)), part("bolt", "bolt_m24x70", (0.86, -0.47)),
+               part("washer", "washer_m33", (0.87, 0.04))]
+    wrist = [[part("", "nut_m36", (0.79, 0.4), ("wrist",), confidence=0.95)], []]
+    p, obs, seen, picked = _survey_policy(initial, wrist)
+    obs["instruction"] = "Seat the smaller nut and the larger nut in their matching pockets. Put the bolt and washer in the tray."
+    for i in range(3):
+        p.act({**obs, "step": i * 2, "images": {"wrist": [[i]]}})
+    assert seen == [1, 2]
+    assert picked[0] == [("nut", "hex_m30"), ("wrist3_nut_m36", "hex_m36"),
+                         ("bolt", "tray"), ("washer", "tray")]
+
+
+def test_complete_relative_size_plan_does_not_survey():
+    part = _survey_part
+    initial = [part("short", "bolt_m16x50", (0.65, -0.43)), part("long", "bolt_m24x70", (0.86, -0.47)),
+               part("nut", "nut_m30", (0.72, 0.26)), part("washer", "washer_m33", (0.87, 0.04))]
+    p, obs, seen, picked = _survey_policy(initial, [])
+    p.act({**obs, "images": {"wrist": [[0]]}})
+    assert p._survey is None
+    assert seen == []
+    assert picked[0] == [("short", "bore_m16"), ("nut", "hex_m30"), ("long", "tray"), ("washer", "tray")]
+
+
+def test_wrist_survey_adds_a_distinct_nearby_bolt():
+    part = _survey_part
+    initial = [part("short", "bolt_m16x50", (0.65, -0.43)), part("nut", "nut_m36", (0.72, 0.26)),
+               part("washer", "washer_m33", (0.87, 0.04))]
+    wrist = [[part("", "bolt_m24x70", (0.665, -0.43), ("wrist",))], []]
+    p, obs, seen, picked = _survey_policy(initial, wrist)
+    for i in range(3):
+        p.act({**obs, "step": i * 2, "images": {"wrist": [[i]]}})
+    assert seen == [1, 2]
+    assert picked[0] == [("short", "bore_m16"), ("nut", "hex_m36"),
+                         ("wrist3_bolt_m24x70", "tray"), ("washer", "tray")]
+
+
+def test_real_mode_actions_match_the_non_survey_path():
+    import json
+
+    initial = [_survey_part("short", "bolt_m16x50", (0.65, -0.43))]
+    real, obs, seen, picked = _survey_policy(initial, [])
+    baseline, _, _, baseline_picked = _survey_policy(initial, [])
+    del baseline.estimator.observe_wrist
+    estimate = real.estimator.estimate
+
+    def estimate_real(*args):
+        real.estimator.real_mode = True
+        return estimate(*args)
+
+    real.estimator.estimate = estimate_real
+    for step in (0, 16):
+        obs = {**obs, "step": step, "images": {"wrist": [[step]]}}
+        assert json.dumps(real.act(obs)).encode() == json.dumps(baseline.act(obs)).encode()
+    assert seen == []
+    assert picked == baseline_picked
+
+
+def test_retry_surveys_for_a_bolt_the_home_view_still_misses():
+    part = _survey_part
+    initial = [part("short", "bolt_m16x50", (0.65, -0.43)), part("nut", "nut_m36", (0.72, 0.26)),
+               part("washer", "washer_m33", (0.87, 0.04))]
+    missing = part("", "bolt_m24x70", (0.86, -0.47), ("wrist",))
+    p, obs, seen, picked = _survey_policy(initial, [[missing], [], [missing], []])
+    p._satisfied = lambda goal: False
+    for i in range(3):
+        p.act({**obs, "step": i * 16, "images": {"wrist": [[i]]}})
+    first_plan = picked[0]
+    pick = p.expert.act
+    p.expert.failed, p.expert.reason = True, "grasp missed"
+    p.expert.act = lambda **kw: None
+    p.expert.start_recovery = lambda: None
+    p.act({**obs, "step": 48, "images": {"wrist": [[3]]}})
+    p.expert.act = pick
+    for i in (4, 5):
+        p.act({**obs, "step": i * 16, "images": {"wrist": [[i]]}})
+    assert seen == [1, 2, 4, 5]
+    assert picked[-1] == first_plan
+    assert len(first_plan) == 4
+
+
 PROFILE = {"profile": "public"}
 
 

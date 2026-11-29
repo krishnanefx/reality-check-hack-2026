@@ -27,6 +27,7 @@ from rc_sdk.policy import Policy
 
 CHUNK = int(os.environ.get("RC_CHUNK", "16"))
 MAX_RETRIES = int(os.environ.get("RC_RETRIES", "2"))
+_WRIST_SURVEY = ((0.86, -0.38, 0.34), (0.73, 0.275, 0.255))
 
 
 def weights_dir() -> Path:
@@ -156,7 +157,6 @@ class RCScriptedPolicy(Policy):
         return {k: (decode_jpeg(v) if isinstance(v, str) else np.asarray(v)) for k, v in imgs.items()}
 
     def _start(self, obs: dict) -> None:
-
         from datagen import expert as _expert
         _expert.TASK_SCOPE["task_id"] = str(obs.get("task_id", "") or "")  # speed-ups: hidden tasks only
         w = self.world
@@ -165,28 +165,44 @@ class RCScriptedPolicy(Policy):
         w.update(proprio)
         self.retries = 0
         self._phase = "plan"
-        self._plan_scene(obs)
+        parts = self._plan_scene(obs)
         self.expert.reset()
+        self._survey = None
+        self._surveyed = self._begin_survey(obs, parts)
         self._done = False
 
-    def _plan_scene(self, obs: dict, only_unmet: bool = False) -> None:
+    def _begin_survey(self, obs: dict, parts: list, only_unmet: bool = False) -> bool:
+        if (getattr(self.estimator, "real_mode", False) or "wrist" not in (obs.get("images") or {})
+                or not callable(getattr(self.estimator, "observe_wrist", None))):
+            return False
+        count = len(self._scene_plan(obs, parts)[0]) if only_unmet else len(self.goals)
+        if not self._needs_survey(obs.get("instruction", ""), parts, goal_count=count):
+            return False
+        self._survey = self._survey_parts(parts, only_unmet)
+        return True
+
+    def _plan_scene(self, obs: dict, only_unmet: bool = False) -> list:
         """Estimate the scene from obs's images, parse the instruction into goals over it."""
+        proprio = obs["proprio"]
+        scene = self.estimator.estimate(self._images(obs), proprio, obs)
+        self.world.set_fixture(*scene.fixture)
+        _apply_task_size_prior(scene.parts, str(obs.get("task_id", "")))
+        self._set_scene_plan(obs, scene.parts, only_unmet)
+        return scene.parts
+
+    def _scene_plan(self, obs: dict, parts: list) -> tuple[list, dict[str, str]]:
         from policy.planner.instructions import ScenePart, parse
 
         w = self.world
-        proprio = obs["proprio"]
-        scene = self.estimator.estimate(self._images(obs), proprio, obs)
-        w.set_fixture(*scene.fixture)
-        _apply_task_size_prior(scene.parts, str(obs.get("task_id", "")))
-        part_ids = {p.name: p.part_id for p in scene.parts}
+        part_ids = {p.name: p.part_id for p in parts}
 
         def parse_goals():
-            parts = [ScenePart(p.name, part_ids[p.name].split("_")[0], part_size(part_ids[p.name]),
-                               (float(p.position[0]), float(p.position[1]))) for p in scene.parts]
-            return parse(obs.get("instruction", ""), parts, w.seats["tray"].xy)
+            scene_parts = [ScenePart(p.name, part_ids[p.name].split("_")[0], part_size(part_ids[p.name]),
+                                     (float(p.position[0]), float(p.position[1]))) for p in parts]
+            return parse(obs.get("instruction", ""), scene_parts, w.seats["tray"].xy)
 
         goals = parse_goals()
-        conflict = _bolt_size_conflict(scene.parts, goals)
+        conflict = _bolt_size_conflict(parts, goals)
         if conflict is not None:
             name, new_id = conflict
             old_id = part_ids[name]
@@ -198,15 +214,136 @@ class RCScriptedPolicy(Policy):
                 goals = revised
             else:
                 part_ids[name] = old_id
-        w.set_parts([(p.name, part_ids[p.name], p.position, p.rotation) for p in scene.parts])
+        return goals, part_ids
+
+    def _set_scene_plan(self, obs: dict, parts: list, only_unmet: bool = False,
+                        plan: tuple[list, dict[str, str]] | None = None) -> None:
+        w = self.world
+        goals, part_ids = self._scene_plan(obs, parts) if plan is None else plan
+        w.set_parts([(p.name, part_ids[p.name], p.position, p.rotation) for p in parts])
         if not only_unmet:
             goals = _public_fixture_bolt_first(obs.get("task_id"), goals)
         if only_unmet:
             goals = [g for g in goals if not self._satisfied(g)]
         w.task.goals = goals
         self.goals = goals
-        print(f"[rc-scripted] episode {obs['episode_id']} step {obs['step']}: {len(scene.parts)} parts, goals "
+        print(f"[rc-scripted] episode {obs['episode_id']} step {obs['step']}: {len(parts)} parts, goals "
               f"{[(g.part, g.seat, g.on) for g in goals]}", flush=True)
+
+    def _needs_survey(self, instruction: str, parts: list, goal_count: int | None = None) -> bool:
+        from policy.planner.instructions import named_parts
+
+        named = named_parts(instruction)
+        expected = sum(map(len, named.values()))
+        if expected < 4:
+            return False
+        if (len(self.goals) if goal_count is None else goal_count) < expected:
+            return True
+        for kind, selectors in named.items():
+            sizes = {part_size(p.part_id) for p in parts if p.part_id.startswith(kind + "_")}
+            exact = {int(s[1:]) for s in selectors if s.startswith("m") and s[1:].isdigit()}
+            if exact - sizes:
+                return True
+        return False
+
+    @staticmethod
+    def _requested_sizes(selectors: set[str], catalogue: tuple[int, ...], visible: list[int]) -> set[int]:
+        sizes = sorted(visible)
+        middle = catalogue[len(catalogue) // 2]
+        relative = {"min": sizes[0], "max": sizes[-1], "mid": middle if middle in visible else sizes[len(sizes) // 2]}
+        return {int(s[1:]) if s.startswith("m") and s[1:].isdigit() else relative[s]
+                for s in selectors if s in relative or (s.startswith("m") and s[1:].isdigit())}
+
+    def _survey_parts(self, parts: list, only_unmet: bool = False):
+        from datagen.expert import ExpertFail, SYNC, topdown
+        from policy.planner.instructions import MAIN_SIZES, named_parts
+
+        named = named_parts(self._last_obs.get("instruction", ""))
+        original_ids = {p.name: p.part_id for p in parts}
+        parts = list(parts)
+        print("[rc-scripted] surveying table with wrist camera before picking", flush=True)
+        for target in _WRIST_SURVEY:
+            try:
+                yield from self.expert._transit(np.asarray(target), topdown(np.array([0.0, 1.0, 0.0])))
+            except ExpertFail as exc:
+                print(f"[rc-scripted] skipped wrist survey view: {exc}", flush=True)
+                continue
+            yield from self.expert._hold(8)
+            yield SYNC
+            obs = self._last_obs
+            if "wrist" not in (obs.get("images") or {}):
+                continue
+            try:
+                wrist = self._images({"images": {"wrist": obs["images"]["wrist"]}})["wrist"]
+                _, detections, camera = self.estimator.observe_wrist(wrist, obs["proprio"]["joint_pos"])
+                estimates = [self.estimator._part_from_cluster([d], {"wrist": camera}) for d in detections]
+            except Exception as exc:
+                print(f"[rc-scripted] wrist survey observation failed: {exc}", flush=True)
+                continue
+            self._merge_survey(parts, estimates, named, MAIN_SIZES)
+        plan = self._scene_plan(self._last_obs, parts)
+        goals, part_ids = plan
+        previous_names = {g.part for g in self.goals}
+        revised_names = {g.part for g in goals}
+        replacements = revised_names - previous_names
+        for name in previous_names - revised_names:
+            old_id = original_ids[name]
+            kind = old_id.split("_")[0]
+            if kind not in named or part_size(old_id) in MAIN_SIZES[kind]:
+                return
+            visible = [part_size(pid) for pid in part_ids.values()
+                       if pid.startswith(kind + "_") and part_size(pid) in MAIN_SIZES[kind]]
+            if not visible:
+                return
+            requested = self._requested_sizes(named[kind], MAIN_SIZES[kind], visible)
+            replacement = next((candidate for candidate in sorted(replacements)
+                                if part_ids[candidate].startswith(kind + "_")
+                                and part_size(part_ids[candidate]) in requested), None)
+            if replacement is None or part_size(old_id) in requested:
+                return
+            replacements.remove(replacement)
+        if len(self.goals) >= sum(map(len, named.values())):
+            corrected = {p.name for p in parts if p.name in original_ids and p.part_id != original_ids[p.name]}
+            if any(g not in goals for g in self.goals if g.part in revised_names and g.part not in corrected):
+                return
+        self._set_scene_plan(self._last_obs, parts, only_unmet, plan=plan)
+
+    @staticmethod
+    def _merge_survey(parts: list, estimates: list, named: dict, main_sizes: dict) -> None:
+        for p in sorted(estimates, key=lambda p: -p.confidence):
+            if p.kind not in named or p.size not in main_sizes[p.kind] or p.confidence < 0.45:
+                continue
+            peers = [i for i, q in enumerate(parts) if q.part_id.startswith(p.kind + "_")]
+            distances = {i: np.linalg.norm(parts[i].position[:2] - p.position[:2]) for i in peers}
+            same_class = [i for i in peers if parts[i].part_id == p.part_id and distances[i] < 0.05]
+            if same_class:
+                index = min(same_class, key=distances.__getitem__)
+                if len(parts[index].views) == 1:
+                    p.name = parts[index].name
+                    parts[index] = p
+                continue
+            index = min(distances, key=distances.__getitem__, default=None)
+            if index is not None and distances[index] < 0.05:
+                old = parts[index]
+                close = distances[index] < 0.02
+                old_size = part_size(old.part_id)
+                visible = [part_size(parts[i].part_id) for i in peers
+                           if part_size(parts[i].part_id) in main_sizes[p.kind]] + [p.size]
+                requested = RCScriptedPolicy._requested_sizes(named[p.kind], main_sizes[p.kind], visible)
+                if ((close or (p.kind == "nut" and old_size in main_sizes[p.kind]))
+                        and p.size in requested and old_size not in requested
+                        and not any(parts[i].part_id == p.part_id for i in peers)):
+                    p_score = getattr(p, "class_probs", {}).get(p.part_id, p.confidence)
+                    old_score = getattr(old, "class_probs", {}).get(old.part_id, old.confidence)
+                    if p_score > old_score or (close and len(old.views) == 1):
+                        p.name = old.name
+                        parts[index] = p
+                        continue
+                    if close:
+                        continue
+            if sum(part_size(parts[i].part_id) in main_sizes[p.kind] for i in peers) < len(named[p.kind]):
+                p.name = f"wrist{len(parts)}_{p.part_id}"
+                parts.append(p)
 
     def _satisfied(self, g) -> bool:
         """Does the estimated scene already show this goal met? (Used when re-planning.)"""
@@ -293,12 +430,22 @@ class RCScriptedPolicy(Policy):
         self.world.step_count = int(obs.get("step", 0))  # the planner skips optional extras late in the episode
         actions: list[dict] = []
         while len(actions) < self.chunk and not self._done:
-            a = self.expert.act(sync=True)
+            if self._survey is not None:
+                a = next(self._survey, None)
+                if a is None:
+                    self._survey = None
+                    self.expert.reset()
+                    continue
+            else:
+                a = self.expert.act(sync=True)
             if a is None:
                 if self._phase == "recover":  # back home: look again and plan what is left
                     self._phase = "plan"
                     try:
-                        self._plan_scene(self._last_obs, only_unmet=True)
+                        parts = self._plan_scene(self._last_obs, only_unmet=True)
+                        if self._surveyed and self._begin_survey(self._last_obs, parts, only_unmet=True):
+                            self.expert.reset()
+                            continue
                     except Exception as exc:
                         print(f"[rc-scripted] re-plan failed: {exc}", flush=True)
                         self._done = True

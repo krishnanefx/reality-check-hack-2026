@@ -350,6 +350,19 @@ def _select(m: _Mention, parts: list[ScenePart], used: set[str], tray_xy, robot_
     return rest[-count:]
 
 
+def named_parts(instruction: str) -> dict[str, set[str]]:
+    """Distinct, explicitly named selectors, independent of which parts are visible."""
+    mentions, _ = _mentions(instruction)
+    named: dict[str, set[str]] = {}
+    for m in mentions:
+        if m.kind != "part" or m.data["kind"] not in MAIN_SIZES or m.data["plural"]:
+            continue
+        adj = m.data["adj"]
+        selector = _SIZE_WORDS.get(adj, "remaining" if adj in ("other", "next") else adj)
+        named.setdefault(m.data["kind"], set()).add(selector)
+    return named
+
+
 def parse(instruction: str, parts: list[ScenePart], tray_xy=(0.0, 0.0), robot_xy=(0.0, 0.0)) -> list[Goal]:
     ms, t_n = _mentions(instruction)
     text_n = _norm(instruction)
