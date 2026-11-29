@@ -74,6 +74,28 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **H4 84.71, IDENTICAL:** the bigger-bolt press didn't fire. This fits the two-bolt family (see the H4 family ID below).
 - **Fresh-eyes round 3 launched 06:28** (wf_830979b5-5ed): H4, hidden measure-mode savings, public sim, real-arm risk audit of b0721c.
 
+## 12:40 FINAL (last submission goes in at 12:50 London)
+
+- **Best: 99.12** (12:08 slot, `stanley/b1208` 521040b, run #393): tray 109.03, fixture 90.69 (rep 2 = s196, Q 0.861 at 443 steps: the M16-position lottery, which shows up with the topple cuts on or off), H1 92.79, H2 106.58 (+0.90: trayj6), H3 104.38 (+1.23: thread 12 + world-x aim 0.3), H4 91.74 (+0.33: pressmerge/rel4/hddesc, which matched the RTX forecast of +0.30 exactly).
+- **FINAL = `stanley/b1238max2` 9a3e83ee68a3cba9662475578f086a552501dfb4** + rc-scripted@976dad6. It is 521040b plus four changes:
+  - public tray cuts: +0.75 over 384 reps;
+  - H4 `pressqmove`: +0.23 on RTX, 31 up / 1 down;
+  - fixture topple cuts plus `RC_FIX_LATE=nut`: +0.27 over 256 fresh seeds, 0 lost finishes; s196 goes from 450 to 435 steps at Q 1.0.
+  - H1/H2/H3 run the same code as 521040b. H3 is back on thread 12 / WX 0.3, the officially scored setting.
+  - Commits: 8, all by Stanley, 0 trailers.
+  - Gates passed: forced-real PASS, judged gate PASS (public 100.85), and catalog do-no-harm PASS for pressqmove.
+  - Complete-build RTX camera run, s0-15 on all 6 tasks: 96/96 finished, 0 stops.
+- **Dropped:**
+  - `pressnoup` (M24 position regressions);
+  - H1 close8-btw (+0.04 se 0.44, a coin flip; s53 -2.88);
+  - H1/H2/H4 env knob sweeps (nothing cleared);
+  - free-yaw press (-2.7 per rep: the press yaw matters).
+- **Lessons:**
+  - Step levers on H4 transfer 1:1 from the judge-GPU A/B to the official score.
+  - Washer tasks swing by about ±1 per rep from history and camera noise, so only wide means count.
+  - The 4-seed "quartets" did not predict the official H3 score; a wide eval-like mean did.
+- **Qualitative submission:** draft sections are in `docs/writeup-drafts/` (perception, planner, how to run). Project name suggestion: "Bolt Upright".
+
 ## 12:00 UPDATE (newest first; LAST submission 13:00 London)
 
 - **Best: 98.72** (11:38 slot, `stanley/b1138` 350c1a6): tray 109.03, fixture 91.22, H1 92.79, H2 105.68 (+1.91: CoS traypick + yubo standpick), H3 103.15 (thread 10 did nothing officially), H4 91.41.
