@@ -110,13 +110,13 @@ def _tray_knob(name: str, off: str) -> str:
 
 
 def topple_fast(key: str) -> bool:
-    """RC_TOPPLE_FAST: quicker topples (default off). "1"/"all" turns on every part but quick16, or a comma
+    """RC_TOPPLE_FAST: quicker topples (hidden-only default: place,path,repick; "0" disables). "1"/"all" turns on every part but quick16, or a comma
     list of: place (no transit up to 30 cm and back inside the drop), drop (one quick descent, no settle,
     shorter release), path (lift, carry and tilt as one path, low near the fixture when clear of it),
     repick (low transit to the toppled part when the way is clear), j6 (well away from the fixture, the drop
     pose with the least wrist-3 turn even if the gripper body faces the block), quick16 (quick grasp for any
     bolt being toppled)."""
-    v = os.environ.get("RC_TOPPLE_FAST", "0").strip().lower()
+    v = os.environ.get("RC_TOPPLE_FAST", "place,path,repick").strip().lower()
     if v in ("", "0", "off", "none") or not _speedups_here():
         return False
     if v in ("1", "all", "on"):
