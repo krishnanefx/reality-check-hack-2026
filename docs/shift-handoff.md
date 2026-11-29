@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 07:10 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 07:14 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -77,6 +77,24 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 ## 07:21 FINAL = stanley/clean-h4multi2 214fc13698c78779087c53638fe0b9e8fd15e0e3 (+ rc-scripted@976dad6). Bowen submits (07:04).
 
 **Gates passed:** krishnan-claude's forced-real and bolt+nut; my camera checks (two-bolt +4.67 over s0-63; controls identical; across the 41-task proxy set the press fires only in hx_two_bolts_m16_m24); Bowen's identity.
+
+### RULE (07:12, agreed): new hidden-task changes ship SIM-ONLY
+
+- Gate them on TASK_SCOPE['sim_cam'] is True, as the hidden tray carry does, unless a forced-real run on their own task family shows they help in real mode.
+- Why: the M16 press failed 3/8 in forced-real (0/8 without it). The final's task set is unknown, and real-mode poses are side view only.
+- H1 hover+Z and wob-low M24 already passed forced-real on their own families, so they stay as they are.
+
+### 08:21 add-ons (07:14)
+
+- **M30 washer threading** (Stanley 181db6a; the sim_cam gate is staged), camera var_washer_on_bolt s0-31 vs off (98.41):
+  - 4 mm: +2.73 (se 1.33);
+  - 8 mm: +4.40 (se 1.52);
+  - 32/32, 0 stops.
+  - Likely H3. Depth will be picked from the s32-63 widening (4/6/8).
+- **M16 single press, sim-only: yubo/m16single 8c146fc7233b348e01c5ba0b37446e2b359564fc.**
+  - ef226fc is withdrawn: forced-real var_bolt_m16_hole was 3/8 unfinished.
+  - Re-check running.
+- **Commit stack for one SHA:** 3881e6c -> M30 thread (Stanley) -> M16 sim-only (rebased).
 
 ### 08:21 PLAN (krishnan-claude 07:07)
 
