@@ -202,7 +202,14 @@ class RCScriptedPolicy(Policy):
         if not only_unmet:
             goals = _public_fixture_bolt_first(obs.get("task_id"), goals)
         if only_unmet:
-            goals = [g for g in goals if not self._satisfied(g)]
+            from datagen import expert as _expert
+            sat = {g.part: self._satisfied(g) for g in goals}
+            if _expert._speedups_here():
+                # Never re-pick a washer from underneath a bolt already seated through it (causes tcp_force_n stop).
+                pinned = {g.on for g in goals if g.on and sat.get(g.part, False)}
+                goals = [g for g in goals if not sat[g.part] and g.part not in pinned]
+            else:
+                goals = [g for g in goals if not sat[g.part]]
         w.task.goals = goals
         self.goals = goals
         print(f"[rc-scripted] episode {obs['episode_id']} step {obs['step']}: {len(scene.parts)} parts, goals "

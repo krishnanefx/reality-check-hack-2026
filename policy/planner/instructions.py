@@ -377,7 +377,13 @@ def parse(instruction: str, parts: list[ScenePart], tray_xy=(0.0, 0.0), robot_xy
             # A bolt through the washer: into the hole the washer covers, its head resting on it.
             washer = next((q for q in parts if q.kind == "washer" and q.size in MAIN_SIZES["washer"]), None)
             for p in targets:
-                if p.kind != "bolt" or washer is None:
+                if p.kind != "bolt":
+                    continue
+                if washer is None:
+                    # Washer already seated/occluded on retry: still emit the bolt-into-bore goal instead of [].
+                    if not any(x.part == p.name for x in goals):
+                        goals.append(Goal(p.name, f"bore_m{p.size}"))
+                        used.add(p.name)
                     continue
                 if washer_goal is None and not any(x.part == washer.name for x in goals):
                     # "the bolt through the washer into its hole": the washer goes over that hole first
