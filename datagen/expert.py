@@ -76,6 +76,27 @@ PUBLIC_TASK_IDS = ("bolt_to_tray", "bolt_and_nut_to_fixture")
 TASK_SCOPE = {"task_id": ""}
 
 
+def _real_grip() -> bool:
+    """The real 2F-140 reports its opening on a smaller scale than the sim (Reality Check dataset, closed on
+    nothing 0.009 vs sim 0.07, M30 shank 0.203 vs 0.255, M30 nut 0.308 vs 0.357, quantised in 0.0044 counts), so
+    an M16 shank reads ~0.110-0.115 against the sim-tuned grasp_ok 0.11 and the washer ring ~0.135 against the
+    0.15 re-grip check. On the real cell only (perception real_mode, not forced by RC_PERCEPTION_REAL),
+    thresholds that hold on both scales are used. RC_REAL_GRIP=0 restores the sim thresholds."""
+    return TASK_SCOPE.get("real_grip") is True and os.environ.get("RC_REAL_GRIP", "1") == "1"
+
+
+def grasp_ok_min() -> float:
+    """Measured opening above which something is held: 0.09 on the real cell (empty 0.009 real / 0.07 sim; M16
+    shank 0.113 real / 0.144 sim), else 0.11."""
+    return float(os.environ.get("RC_REAL_GRASP_OK", "0.09")) if _real_grip() else 0.11
+
+
+def regrip_below() -> float:
+    """Washer pick: re-grip when the opening reads below this: 0.12 on the real cell (ring 0.135 real / 0.175
+    sim; empty 0.009 / 0.07), else 0.15."""
+    return float(os.environ.get("RC_REAL_REGRIP", "0.12")) if _real_grip() else 0.15
+
+
 def _speedups_here() -> bool:
     if os.environ.get("RC_SPEEDUP_SCOPE", "hidden") == "all":
         return True
@@ -1229,7 +1250,7 @@ class Expert:
                 yield from self._set_grip(target, steps=int(os.environ.get("RC_CLOSE_QUICK", "9")) if quick
                                           else int(os.environ.get("RC_CLOSE_STEPS", "14")))
             yield SYNC
-            if attempt + 1 < attempts and opening is not None and opening() < 0.15:
+            if attempt + 1 < attempts and opening is not None and opening() < regrip_below():
                 continue
             break
         hook = getattr(self.env, "on_grasp", None)

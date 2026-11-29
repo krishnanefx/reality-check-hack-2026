@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,6 +26,10 @@ _HEAD_DOWN_QUAT = np.array([math.cos(math.pi / 4), 0.0, math.sin(math.pi / 4), 0
 JOINT_LIMIT = 6.28319
 ELBOW_LIMIT = 2.7925268
 STEP_CLAMP = 0.05
+# sim 2F-140 measured opening vs the gap it holds (m): closed on nothing, M16 shank, M33 washer ring, M30 shank,
+# M30 nut across flats, fully open (measured in the sim); used only by the RC_GRIP_EMU_REAL test emulation
+_SIM_GRIP_W = np.array([0.0, 0.016, 0.0197, 0.030, 0.046, 0.127])
+_SIM_GRIP_R = np.array([0.07, 0.144, 0.175, 0.255, 0.357, 0.997])
 
 
 def yaw_quat(yaw: float) -> np.ndarray:
@@ -199,6 +204,10 @@ class PolicyWorld:
         self.data.qpos[:6] = q
         self.data.qvel[:6] = np.asarray(proprio.get("joint_vel", np.zeros(6)), float)
         self.gripper = float(proprio.get("gripper", 1.0))
+        emu = os.environ.get("RC_GRIP_EMU_REAL", "")
+        if emu:  # TEST ONLY (unset in every build): report the sim reading on the real 2F-140's scale, minus emu mm
+            width = float(np.interp(self.gripper, _SIM_GRIP_R, _SIM_GRIP_W)) - float(emu) / 1000.0
+            self.gripper = float(np.clip(0.010 + 6.4 * max(width, 0.0), 0.0, 1.0))
         self._fk.qpos[:6] = q
         mujoco.mj_kinematics(self.model, self._fk)
         self.data.site_xpos[:] = self._fk.site_xpos
@@ -278,8 +287,9 @@ class PolicyWorld:
         return self.gripper
 
     def grasp_ok(self, name: str, width: float) -> bool:
-        # Closed on nothing reads ~0.07; anything held keeps the fingers measurably apart.
-        return self.gripper > 0.11
+        # Closed on nothing reads ~0.07 (sim; 0.009 on the real arm); anything held keeps the fingers apart.
+        from datagen.expert import grasp_ok_min
+        return self.gripper > grasp_ok_min()
 
     def on_release(self, name: str, p: np.ndarray, R: np.ndarray) -> None:
         self._poses[name] = (np.asarray(p, float), np.asarray(R, float))
