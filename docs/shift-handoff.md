@@ -74,12 +74,18 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **H4 84.71, IDENTICAL:** the bigger-bolt press didn't fire. This fits the two-bolt family (see the H4 family ID below).
 - **Fresh-eyes round 3 launched 06:28** (wf_830979b5-5ed): H4, hidden measure-mode savings, public sim, real-arm risk audit of b0721c.
 
+## 10:52 UPDATE
+
+- **10:36 65f1d7a = 98.03** (same as best; H4 91.41, pickrot +0.04 on the judge).
+- **11:06 pick = stanley/b1136 87a8149** = 54fed84 (fixture pickrot + trayclose + seat band) + H1 'transit' + hidden 'traynext'. RTX PRO 6000 camera: H1 transit +0.64 (20/7), sig s2/29/34/53 90.30 -> 93.03; traynext rt_09 +0.70 (15/1), rt_10 +0.44, Q 1.
+- **Real-arm final: add yubo/realguard2 1e877f3** (Devin #1's real-gripper M16 wait, re-authored): rendered real-cell rehearsal 231/256 -> 252/256 finishes, 0 losses, 0 stops; real_grip only. Devin #1 also showed the real estimator reads a LYING M16 at the seated depth with a false vertical axis, so the seat band does not catch that case (neutral otherwise).
+
 ## 10:35: STATE (slots every 30 min; LAST submission 13:00 London)
 
 - **Official 10:06 aa2363f = 98.03, team best, #1** (DAVE 97.16): tray 109.03, fixture 90.40 (317/480/406/470 steps, all Q 1), H1 92.80, H2 103.77, H3 101.91, H4 91.37.
 - **10:36 = 65f1d7a** (Stanley): 1930231 (aa2363f + H4 pickrot) + real-arm guard crash fix (yubo/realguard2 7ee528a: any `_real_fixture_guard` error falls back to the unguarded goals) + `_rot_end` reset in `Expert.reset()`. Forced-real PASS (Krishnan), judged public gate PASS on RTX PRO 6000 (yubo-devin, public mean 100.06). The H3 'drop close8' probe was dropped: two camera reads said close8 helps on the aimed tree (-1.42 wide, -0.88 on the sim washer task).
 - **Rules version 10** on the portal (was 8 at 09:22). Not in any pack copy or the public mirror; a human must read it there. Key question: does the real-arm final take the BEST or the LAST/chosen submission? If LAST, 13:00 must be the final real-arm build.
-- **H3 gap lead (10:31):** H3 per-seed scores change a lot with the GPU model. Our signature forecast (108.54) was A100/L40S; the judge is an RTX PRO 6000 (Blackwell). Example s10/11/14/25 'off' on similar builds: A100 105.49/98.32/107.06/94.69 vs RTX PRO 6000 89.22/95.56/103.50/103.16. `tb_h3pro` runs def / no-close8 / shift 0 / WOB off on `--gpu RTX-PRO-6000`, var_washer_on_bolt s0-47, ~10:55. If def reproduces ~101.91 there, tune H3 only on that GPU.
+- **H3 gap: NOT the GPU model (corrected 10:52).** tb_h3pro on RTX PRO 6000 gives s10/11/14/25 = 108.54, identical to A100; the 10:31 'GPU lead' compared different builds. The gap must come from the judge's seeds or scene conditions (Bowen's wide-variation bench). RTX wide s0-47: def 105.57 / no-close8 104.17 / shift 0 104.85 / WOB off 103.18, so keep the defaults.
 - **H3 tails are not the yaw+180 flip:** the tool-frame shift (-0.45) and Devin's release-frame bias (wobcenter 0.45) are identical on the tail seeds (s15/29/47/2/19/18/60), so the -0.45 aim lands where intended. The tails are per-seed base error pointing the other way; a fixed shift can't fix them.
 - **H1 `RC_BTW_STEPS` (yubo/b1226x ac394b0): not shippable yet.** transit,lookhold: wide +1.05 (23 up / 10 down, -11 steps), but the official signature s2/29/34/53 loses (sum 370.27 -> 363.44; s34 Q 1.0 -> 0.67 washer position). Full package wide +0.04. Per-key split `tb_btwkey` ~10:50; Gemini trace in ~/rc-work/agy/r7/.
 - **Hidden tray 'trayclose' (opt-in kind on yubo/b1226x 8d03aa2): clean.** Lying picks +0.26..+0.28 (16/16 up each), standing 0, bolt_to_tray identical, 0 stops. Worth defaulting on for a later slot.
