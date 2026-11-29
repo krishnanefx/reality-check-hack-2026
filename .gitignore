@@ -21,19 +21,18 @@ runs/
 checkpoints/
 *.pt
 *.ckpt
-__pycache__/
-*.pyc
-build/
-*.egg-info/
-.venv/
-venv/
 
-# NEVER commit weights to this repo — they live on Hugging Face.
+pack/
+
+# Policy weights live on Hugging Face, never in git
 weights/
-*.pt
+weights_out/
+ckpt/
 *.safetensors
-*.ckpt
-
-# Recorded datasets live on Hugging Face, not in git
-data/
+*.bin
+training/logs/
 !.env.example
+
+# Local policy videos (scripts/watch_policy.py)
+videos/
+*.mp4
