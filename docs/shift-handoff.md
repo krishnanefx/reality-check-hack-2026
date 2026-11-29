@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 10:10 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 11:25 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -73,6 +73,25 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **H1 87.72, H2 100.50, H3 98.98.**
 - **H4 84.71, IDENTICAL:** the bigger-bolt press didn't fire. This fits the two-bolt family (see the H4 family ID below).
 - **Fresh-eyes round 3 launched 06:28** (wf_830979b5-5ed): H4, hidden measure-mode savings, public sim, real-arm risk audit of b0721c.
+
+## 11:25 UPDATE (newest first; LAST submission 13:00 London)
+
+- **Best: 98.31** (11:06 slot, 04ded09 = 54fed84 + H3 aim -0.6): tray 109.03, fixture 90.58, H1 92.80, H2 103.77, H3 103.25 (+1.34), H4 91.41.
+- **11:36 frozen:** `stanley/b1136b` ab51ff5. It is 54fed84 plus:
+  - H1 'transit';
+  - real-only M16 wait;
+  - fixture grasp combo (sim-gated);
+  - traynext OFF;
+  - H2 CoS traypick (RTX s0-31 +0.82, 31 up / 0 down);
+  - H3 aim -0.7.
+- **12:06 prep:** `stanley/b1206` df45cdb = ab51ff5 + aim -0.8. My RTX run on the official H3 quartet s25/37/61/126 gave aim -0.45 101.92 (matches official), -0.6 102.51, -0.7 102.75, -0.8 103.16.
+- **H3 s61 washer-height hang appears only on RTX**: on RTX it hangs at every aim (94.3); on A100 it doesn't (108.9). So test any s61 fix on RTX only.
+- **H2 = x_bolt_standing_tray. Candidate for 12:06:** `yubo/h2standpick` 4c34dc1 = ab51ff5 + 'standpick'.
+  - The lying pick of a bolt stood on its head ran at slow timing because _tray_pkg excludes 'standing'.
+  - Oracle: -19 steps, +2.2/rep (~+0.4 total).
+  - RTX camera A/B (tb_h2sp) is running. It needs a Stanley re-author onto df45cdb.
+- **Arm build:** `stanley/arm` 3453450 (87a8149 + exact port of the real M16 wait). Optional hardening is `yubo/arm-harden` f668f59 (no speed-ups when sim_cam is False).
+- **Dead:** the judge-order replay (state carry-over between reps) doesn't explain the fixture gap; the GPU model doesn't change H3 apart from the s61 hang; tilt 45 for the fixture topple drop (Bowen).
 
 ## 10:52 UPDATE
 
