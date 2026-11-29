@@ -153,6 +153,8 @@ POLICIES = {
                 "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "ef585a4"},
     "nutx": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
              "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "7015773"},
+    "b1226x": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+               "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "ac394b0"},
     "h4last": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
                "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "1de2430"},
 }

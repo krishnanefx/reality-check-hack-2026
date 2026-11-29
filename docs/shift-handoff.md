@@ -74,6 +74,19 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **H4 84.71, IDENTICAL:** the bigger-bolt press didn't fire. This fits the two-bolt family (see the H4 family ID below).
 - **Fresh-eyes round 3 launched 06:28** (wf_830979b5-5ed): H4, hidden measure-mode savings, public sim, real-arm risk audit of b0721c.
 
+## 10:35: STATE (slots every 30 min; LAST submission 13:00 London)
+
+- **Official 10:06 aa2363f = 98.03, team best, #1** (DAVE 97.16): tray 109.03, fixture 90.40 (317/480/406/470 steps, all Q 1), H1 92.80, H2 103.77, H3 101.91, H4 91.37.
+- **10:36 = 65f1d7a** (Stanley): 1930231 (aa2363f + H4 pickrot) + real-arm guard crash fix (yubo/realguard2 7ee528a: any `_real_fixture_guard` error falls back to the unguarded goals) + `_rot_end` reset in `Expert.reset()`. Forced-real PASS (Krishnan), judged public gate PASS on RTX PRO 6000 (yubo-devin, public mean 100.06). The H3 'drop close8' probe was dropped: two camera reads said close8 helps on the aimed tree (-1.42 wide, -0.88 on the sim washer task).
+- **Rules version 10** on the portal (was 8 at 09:22). Not in any pack copy or the public mirror; a human must read it there. Key question: does the real-arm final take the BEST or the LAST/chosen submission? If LAST, 13:00 must be the final real-arm build.
+- **H3 gap lead (10:31):** H3 per-seed scores change a lot with the GPU model. Our signature forecast (108.54) was A100/L40S; the judge is an RTX PRO 6000 (Blackwell). Example s10/11/14/25 'off' on similar builds: A100 105.49/98.32/107.06/94.69 vs RTX PRO 6000 89.22/95.56/103.50/103.16. `tb_h3pro` runs def / no-close8 / shift 0 / WOB off on `--gpu RTX-PRO-6000`, var_washer_on_bolt s0-47, ~10:55. If def reproduces ~101.91 there, tune H3 only on that GPU.
+- **H3 tails are not the yaw+180 flip:** the tool-frame shift (-0.45) and Devin's release-frame bias (wobcenter 0.45) are identical on the tail seeds (s15/29/47/2/19/18/60), so the -0.45 aim lands where intended. The tails are per-seed base error pointing the other way; a fixed shift can't fix them.
+- **H1 `RC_BTW_STEPS` (yubo/b1226x ac394b0): not shippable yet.** transit,lookhold: wide +1.05 (23 up / 10 down, -11 steps), but the official signature s2/29/34/53 loses (sum 370.27 -> 363.44; s34 Q 1.0 -> 0.67 washer position). Full package wide +0.04. Per-key split `tb_btwkey` ~10:50; Gemini trace in ~/rc-work/agy/r7/.
+- **Hidden tray 'trayclose' (opt-in kind on yubo/b1226x 8d03aa2): clean.** Lying picks +0.26..+0.28 (16/16 up each), standing 0, bolt_to_tray identical, 0 stops. Worth defaulting on for a later slot.
+- **Fixture RC_FIX_PICK nohold (8d03aa2, off):** +0.29 wide (35 up / 1 down, s17 -3.2), official-like seeds all slightly up. But official fixture is all Q 1 now, so any fixture change re-rolls a perfect Q: low priority.
+- **Real-arm guard open item:** the 'M16 already seated' check has no height band, so an M16 lying across the bore could count as done. Devin #1 is measuring the real estimator's z for seated vs lying (due 10:50).
+- **Gemini audit of the final diff (84b54a2 -> ef585a4 + guards): no blockers.** All new knobs are sim_cam-gated.
+
 ## 10:10: STATE FOR THE LAST SLOTS (slots now every 30 min, next ~10:20)
 
 - **Official 09:22 (9cb3e67) = 96.62, team best** (#2; DAVE 97.16): tray 109.03, fixture 89.35 (rep 4 Q 0.899 nut_m30 position), H1 92.80, H2 102.44, H3 98.98, H4 88.81.
