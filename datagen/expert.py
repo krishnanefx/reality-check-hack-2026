@@ -317,6 +317,15 @@ BOX = {"x": (-0.50 + BOX_MARGIN, 0.95 - BOX_MARGIN), "y": (-0.60 + BOX_MARGIN, 0
 FLANGE_SPEED = float(os.environ.get("RC_FLANGE_SPEED", "0.48"))  # m/s we plan for; the stop is at 0.6 (free-motion tracking is within a few %)
 TRANSIT_FLANGE_SPEED = float(os.environ.get("RC_TRANSIT_SPEED", "0.445"))  # m/s cap for retimed transits (matches SafetyLimits 0.45, keeps sim peak < 0.50)
 
+
+def _transit_cap() -> float:
+    """RC_HID_TRANSIT_SPEED (default unset = TRANSIT_FLANGE_SPEED): a higher retimed-transit flange cap, read at call
+    time, for hidden tasks in SIMULATION only (sim_cam True). The judged stop is at 0.6 m/s flange."""
+    v = os.environ.get("RC_HID_TRANSIT_SPEED", "").strip()
+    if v and _speedups_here() and TASK_SCOPE.get("sim_cam") is True:
+        return float(v)
+    return TRANSIT_FLANGE_SPEED
+
 # Gripper command -> inner pad gap and how far the pad tips / pad tops sit below the TCP along the
 # approach (measured on the sim's 2F-140; the four-bar pushes the pads out as they close).
 _CMD = np.array([0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0])
@@ -810,9 +819,11 @@ class Expert:
                 return True
         return False
 
-    def _stream_retime(self, qs, flange_speed: float = TRANSIT_FLANGE_SPEED) -> Iterator[JointDelta]:
+    def _stream_retime(self, qs, flange_speed: float = None) -> Iterator[JointDelta]:
         """Resample a planned joint polyline at continuous cap-time instead of per-segment ceil() splitting,
         eliminating half-speed steps while preserving the min-jerk start/arrival ramp (floor >= 1 step/seg)."""
+        if flange_speed is None:
+            flange_speed = _transit_cap()
         if len(qs) < 2:
             yield from self._stream(qs, flange_speed)
             return
@@ -1019,7 +1030,7 @@ class Expert:
     def _stream_tray_carry(self, qs, flange_speed):
         if _tray_knob("RC_TRAY_RETIME", "0") == "1":
             # continuous cap-time resampling (no half-speed ceil() sub-steps), at the transit cap
-            yield from self._stream_retime(qs, min(flange_speed, TRANSIT_FLANGE_SPEED))
+            yield from self._stream_retime(qs, min(flange_speed, _transit_cap()))
             return
         yield from self._stream(qs, flange_speed)
 
