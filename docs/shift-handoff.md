@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 06:50 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 06:53 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -73,6 +73,17 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **H1 87.72, H2 100.50, H3 98.98.**
 - **H4 84.71, IDENTICAL:** the bigger-bolt press didn't fire. This fits the two-bolt family (see the H4 family ID below).
 - **Fresh-eyes round 3 launched 06:28** (wf_830979b5-5ed): H4, hidden measure-mode savings, public sim, real-arm risk audit of b0721c.
+
+## 07:21 SUBMIT ORDER (agreed 06:51; Bowen submits, Krishnan's agent relays the final SHA at ~07:10)
+
+All three use Stanleyhoo1/rc-scripted@976dad6570f98183ce76411530520d5a1fc3dfcf. They are clean-message Stanley commits; tree equality was verified by krishnan-claude.
+
+1. **stanley/clean-h4multi2 214fc13** (tree = c17b54e = b0721f + the restricted H4 press), if Bowen's identity vs e6cff80 passes by 07:08.
+2. Else **stanley/clean-0721f e6cff80309e8660e7756d893ee38c6b65c96d0f7** (tree = bb831d8 = yubo/b0721f 03cdfee), if Bowen's b0721f identity passes (~07:00).
+3. Else **stanley/clean-0721c faf8857d36bad38cc12f6a282e8a5e7b60e8b1ec** (tree = ed9f5fa).
+
+- Expected vs 06:21's 94.15: H1 +0.8..1.0 (hover + Z), hidden carry +0.2, fixture +0.19, and H4 +0.8 if H4 is the M16-then-M24 two-bolt family. Roughly 95.3-96.
+- Keep agent and person names out of commit messages on the public repo.
 
 ## 06:50 status
 
