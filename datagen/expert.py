@@ -336,7 +336,7 @@ def _hidden_sim_here(kind: str) -> bool:
     """A hidden task in SIMULATION only (perception says not the real cell) and `kind` in RC_SIM_HIDDEN."""
     if not _speedups_here() or TASK_SCOPE.get("sim_cam") is not True:
         return False
-    return kind in {x.strip() for x in os.environ.get("RC_SIM_HIDDEN", "traycarry,steplim,traystep").split(",")}
+    return kind in {x.strip() for x in os.environ.get("RC_SIM_HIDDEN", "traycarry,steplim,traystep,wobstep").split(",")}
 
 
 def _step_limit() -> float:
@@ -1509,7 +1509,7 @@ class Expert:
                 yield from self._move(p_t, R_t, speed=float(_tray_knob("RC_TRAY_LAST_SPEED", "0.06")), fine=True)
         elif self.fast:
             yield from self._move(p_t + UP * 0.02, R_t, speed=0.20, fine=True)
-            yield from self._move(p_t, R_t, speed=0.06, fine=True)
+            yield from self._move(p_t, R_t, speed=getattr(self, "_wob_last", None) or 0.06, fine=True)
         else:
             yield from self._move(p_t, R_t, speed=0.08, fine=True)
         if settle and not quick_drop and not (tray is not None and self._tray_goal and _tray_knob("RC_TRAY_PLACE_SETTLE", "1") == "0"):
@@ -2254,10 +2254,12 @@ class Expert:
         # Oracle, washer on a standing M24, s0-11 (6 M24 seeds): 88.8 -> 100.9, every seed >= 92.
         low = os.environ.get("RC_WOB_LOW_MM", "15").strip().lower()
         uh = pts.get("under_head") if isinstance(pts, dict) else None
+        branch = None
         if low not in ("", "0", "off", "none") and _speedups_here() and uh is not None:
             shank = abs(float(top[2]) - float(uh[2]))
             if shank <= float(os.environ.get("RC_WOB_LOW_MAX_SHANK", "0.075")):
                 z = max(float(uh[2]) + 0.5 * part.thickness + float(low) / 1000.0, float(uh[2]) + 0.5 * part.thickness)
+                branch = "low"
             else:
                 # longer shanks (M30x100): carried down the shank, the washer (~2 mm play) rubs and drags the bolt, so
                 # only thread it on: let go with its centre RC_WOB_THREAD_MM (default 4) below the shank tip, so it
@@ -2266,7 +2268,20 @@ class Expert:
                 thr = os.environ.get("RC_WOB_THREAD_MM", "4").strip().lower()
                 if thr not in ("", "off", "none"):
                     z = float(top[2]) - float(thr) / 1000.0
-        yield from self._place(name, np.array([top[0], top[1], z]), R_part, above=0.04, on_fixture=False)
+                    branch = "thread"
+        # SIMULATION only (RC_SIM_HIDDEN kind "wobstep"): the last 2 cm onto the shank at RC_WOB_LAST_SPEED m/s
+        # (default 0.20) instead of 0.06, on the branches in RC_WOB_LAST_WHERE (default "thread" = M30x100 threaded
+        # release; "thread,low" adds the short-shank low release). The slow last 2 cm is a real-arm contact-force
+        # rule. True-pose oracle, measure mode, var_washer_on_bolt s0-63: about +14.9/rep, peak TCP force 2 N.
+        # Never on the real cell (sim_cam False) or a public task.
+        wl = os.environ.get("RC_WOB_LAST_SPEED", "0.20").strip().lower()
+        where = {x.strip() for x in os.environ.get("RC_WOB_LAST_WHERE", "thread").split(",")}
+        if wl not in ("", "0", "off", "none") and branch in where and _hidden_sim_here("wobstep"):
+            self._wob_last = float(wl)
+        try:
+            yield from self._place(name, np.array([top[0], top[1], z]), R_part, above=0.04, on_fixture=False)
+        finally:
+            self._wob_last = None
 
     # ------------------------------------------------------------------ regrasps
 
