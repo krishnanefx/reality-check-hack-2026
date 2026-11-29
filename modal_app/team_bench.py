@@ -101,6 +101,10 @@ POLICIES = {
                "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "03cdfee"},
     "h4multi2": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
                  "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "c17b54e"},
+    "m16last": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+                "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "de1fef5"},
+    "wob": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "3881e6c"},
     "h4last": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
                "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "1de2430"},
 }

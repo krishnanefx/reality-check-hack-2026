@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 06:53 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 07:06 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -73,6 +73,24 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **H1 87.72, H2 100.50, H3 98.98.**
 - **H4 84.71, IDENTICAL:** the bigger-bolt press didn't fire. This fits the two-bolt family (see the H4 family ID below).
 - **Fresh-eyes round 3 launched 06:28** (wf_830979b5-5ed): H4, hidden measure-mode savings, public sim, real-arm risk audit of b0721c.
+
+## 07:21 FINAL = stanley/clean-h4multi2 214fc13698c78779087c53638fe0b9e8fd15e0e3 (+ rc-scripted@976dad6). Bowen submits (07:04).
+
+**Gates passed:** krishnan-claude's forced-real and bolt+nut; my camera checks (two-bolt +4.67 over s0-63; controls identical; across the 41-task proxy set the press fires only in hx_two_bolts_m16_m24); Bowen's identity.
+
+### 08:21 candidates (07:05)
+
+- **H3 washer low release: stanley/wob-low 3881e6c5f6b54e081dc9dc635bb50c3a8414e3df** (on 214fc13).
+  - The washer is let go 15 mm above the head's bearing face; shanks <= 75 mm only.
+  - Camera MEASURE s0-23:
+    - hx_wob_m24 (new proxy, washer_m33 on a standing M24): **+13.0** (Q 0.65 -> 0.90, -41 steps), 0 stops;
+    - var_washer_on_bolt (M30): IDENTICAL 24/24.
+  - Forced-real (krishnan-claude): public + M30 identical.
+  - Still running: forced-real hx_wob_m24 (yubo) and the 35-task identity (Bowen).
+  - Caveat: camera M30 100.35 is near official H3 98.98, while M24 base is 89.96, so H3 is more likely the M30 (gain 0).
+  - M30 partial-descent heights (35-65 mm) are being tested.
+- **M16 last-goal press: yubo/m16last** (on c17b54e, default off, RC_M16_HP=last|single). For the case where H4 is the M24-first two-bolt family; camera M24-first base 83.9 ~ official 84.7, Q limited by the last M16. A/B running.
+- **H1 profile on the 07:21 build** (camera MEASURE s0-63): 88.46. 31% long reps at ~526 steps (83.9) vs ~355 (90.6). Fixing them would be worth ~+0.4 total; Devin #1 is on the cause.
 
 ## 07:21 SUBMIT ORDER (agreed 06:51; Bowen submits, Krishnan's agent relays the final SHA at ~07:10)
 
