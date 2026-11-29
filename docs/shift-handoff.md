@@ -76,6 +76,8 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 
 ## 12:40 FINAL (last submission goes in at 12:50 London)
 
+- **OFFICIAL FINAL 32acea7 = 99.21, NEW BEST (+0.09)**: tray 109.95 (+0.92; forecast +0.91 = tray cuts +0.75 + 5 cm drop +0.16), fixture 90.03 (-0.66, M16/nut position lottery on reps 2 and 4), H1 92.79 =, H2 106.58 =, H3 104.38 =, H4 92.08 (+0.34; pressqmove forecast +0.23). main = 7d0d2e9.
+
 - **Best: 99.12** (12:08 slot, `stanley/b1208` 521040b, run #393): tray 109.03, fixture 90.69 (rep 2 = s196, Q 0.861 at 443 steps: the M16-position lottery, which shows up with the topple cuts on or off), H1 92.79, H2 106.58 (+0.90: trayj6), H3 104.38 (+1.23: thread 12 + world-x aim 0.3), H4 91.74 (+0.33: pressmerge/rel4/hddesc, which matched the RTX forecast of +0.30 exactly).
 - **FINAL = `stanley/b1238max2` 9a3e83ee68a3cba9662475578f086a552501dfb4** + rc-scripted@976dad6. It is 521040b plus four changes:
   - public tray cuts: +0.75 over 384 reps;
