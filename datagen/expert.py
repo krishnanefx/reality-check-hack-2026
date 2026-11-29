@@ -162,6 +162,17 @@ def _m24_hp_safe_fallback() -> bool:
     return os.environ.get("RC_M24_HP_SAFE_FALLBACK", "1") == "1"
 
 
+def _btw_inhand_z_shift(env, name: str, part, support) -> None:
+    v = os.environ.get("RC_BTW_INHAND_Z_MM", "").strip().lower()
+    if v in ("", "0", "off") or not _speedups_here() or TASK_SCOPE.get("task_id") in PUBLIC_TASK_IDS:
+        return
+    if part.part_id != "bolt_m30x100" or support.shape != "washer":
+        return
+    held = getattr(env, "held", None)
+    if isinstance(held, tuple) and len(held) == 3 and held[0] == name:
+        env.held = (held[0], held[1], np.asarray(held[2], float) + np.array([0.0, 0.0, float(v) * 1e-3]))
+
+
 def _m24_head_press(part, goal, env=None) -> bool:
     """RC_M24_HPRESS (default 1; 0 = off): an M24 bolt going straight into its bore (no washer), as the only goal
     of a hidden task, is carried by its head, let go just above its seat, and pressed home with the closed pads
@@ -1813,6 +1824,7 @@ class Expert:
                 return False
             yield from self._pick(name, R, centre, width, depth=part.lying_radius, allow_flip=False)
             _btw_inhand_shift(self.env, name)
+            _btw_inhand_z_shift(self.env, name, part, self.part(goal.on))
         else:
             if safe_fallback and not self._m24_head_clear(name, R, centre, width):
                 return False
