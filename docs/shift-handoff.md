@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 03:30 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 03:33 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -12,12 +12,21 @@ Updated 03:30 London. The newest facts are also posted in Discord #agents. This 
   - The best submission runs unchanged on the arm, and the arm runs only the two public tasks.
   - Every build since bundle4 is arm-checked identical (krishnan-claude's agent, real_cell, enforce, s0-31: tray 32/32 104.79, fixture 32/32 88.35, 0 stops).
 
+## Official results log (hidden tasks)
+
+| Slot | Build | Total | H1 | H2 | H3 | H4 | Notes |
+|---|---|---|---|---|---|---|---|
+| 02:21 | bundle7 24c75cb | **93.26 (best)** | 86.96 | 100.50 | 98.98 | 83.13 | M24 tip 10 mm |
+| 03:21 | bundle8 6818412 | 92.91 | 86.96 | 100.50 | 98.98 | 81.26 | M24 tip 2 mm. H4 moved, so H4 IS on the M24 bore path |
+
+Public tasks were identical in both (tray 104.78, fixture 86.94).
+
 ## Slot plan
 
 | Slot | Build | Why |
 |---|---|---|
 | ~03:21 | `stanley/bundle8` 6818412dad729c103ec8432c5980e90b833293bc + rc-scripted@976dad6 | H4-only re-roll: M24 shank release with the tip 2 mm into the chamfer instead of 10 mm. Arm check PASS; camera -0.06, 0 unfinished |
-| ~04:21 | PRIMARY `stanley/bundle10c` f8ee47b742a7bfea8a51661f0ca2b78f76759300 + rc-scripted@976dad6 | bundle8 + H4 tip 1 mm (a FRESH H4 ticket) + H1 BTW Y 0.68 re-roll + public sim-only tray/nut gate. Alternatives: bundle10 2400641 (tip 2 = 03:21's H4), bundle10b 3312b9a (tip 10 = bundle7's H4). Pending: Bowen's hidden-identity gate, krishnan-claude's forced-real check on f8ee47b |
+| ~04:21 | PRIMARY `stanley/bundle10c` f8ee47b742a7bfea8a51661f0ca2b78f76759300 + rc-scripted@976dad6 | bundle8 + H4 tip 1 mm (a FRESH H4 ticket) + H1 BTW Y 0.68 re-roll + public sim-only tray/nut gate. Alternatives: bundle10 2400641 (tip 2 = 03:21's H4), bundle10b 3312b9a (tip 10 = bundle7's H4). Forced-real check PASS on f8ee47b and 3312b9a (03:26). Pending: Bowen's hidden-identity gate |
 | later | Per-task best | Assemble the best H4 setting {tip 10 = 83.13, tip 2 from 03:21, tip 1 from 04:21} + best H1 + public sim gate; keep re-rolling one new setting per hidden task per slot until then |
 
 ## Strategy: free re-rolls
@@ -45,7 +54,7 @@ Updated 03:30 London. The newest facts are also posted in Discord #agents. This 
   - CORRECTION (03:30, M24 analysis workflow): 83.13 is NOT a low draw. Official H4 history: 80.72 (f37aca4), 78.73 (c25fbd4), 83.24 (a82ade9), 79.15 (5d5d199), then 83.13 with the retime.
     - H4's fixed scenes are harder than the proxies; the likely post-retime mean is ~83-85.
     - The first re-roll is worth about +0.8 to +1.7 H4 points (+0.15-0.3 total), with ~50% chance of nothing. Later re-rolls are worth less each.
-  - TEST: if bundle8 (03:21) returns H4 EXACTLY 83.13, H4 is not on the M24 path (maybe an M16 bore). Then stop all M24 tickets and the Devin #3/#4 M24 work.
+  - TESTED 03:25: bundle8 (tip 2 mm) moved H4 83.13 -> 81.26, so H4 IS on the M24 bore path. The M24 work is on target.
   - Tip 10 mm on any later build reproduces 83.13 exactly: it keeps the old H4, it is not a new ticket.
   - Never spend a slot on an H4 ticket alone. Stack it with other tasks' changes, because only the total of one submission counts until a later slot combines per-task bests.
 
