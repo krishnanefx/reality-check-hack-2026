@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 06:01 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 06:11 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -66,7 +66,16 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **Expected:** ~94.15 (bank) + ~1.0..1.4 (H4) = ~95.2-95.5.
 - **If H4 still doesn't move at 06:21,** H4 is probably MULTI-GOAL (the press requires 1 goal). Devin #3 is building that contingency.
 
-## 07:21 PLAN: 503e9ff + H1 (yubo/h1z aff62e9) + hidden tray carry (stanley/hcarry 853ae04) if its camera A/B passes
+## 07:21 PLAN: 503e9ff + H1 (yubo/h1z aff62e9) + hidden tray carry (stanley/hcarry 853ae04) + classifier (yubo/classifier-rule 8caf0f8)
+
+- **Hidden carry 853ae04:** camera in measure mode, 8 tray proxies s0-7: +1.10/rep (se 0.08), 63 up / 0 down, 0 stops. Forced-real PASS (krishnan-claude 06:03).
+- **H1 aff62e9 defaults check:** defaults == explicit on var_btw; tray, fixture, washer_on_bolt, m24_hole and var_small identical, 4/4 each.
+- **Classifier 8caf0f8, cleared by Bowen's replays:**
+  - real: 0/2250 real->SIM (today's rule: 646/2250);
+  - sim: 0/1536 sim->REAL in all 4 rooms, max P(real) 0.00066 vs the 0.05 trigger.
+  - So sim scores can't change, and the real arm becomes robust. It should be in every build from now on, so the eventual best build (the one the arm runs) carries it.
+- **Fixture nut push (yubo/fixpush):** 0/12 official-like seeds move at margins 0.02/0.03; 3/32 of s0-31 at 0.02. 0.01/0.005 being tried; likely dead.
+- **Note:** the bank's RC_SIM_PUBLIC default drops 'fix', so every _fix_sim knob is off on 503e9ff.
 
 - **H1 winner: hover10 + in-hand tool-Z 1.3 mm,** yubo/h1z aff62e97c56ed335b8e09d24ea6eae64fc387a8a (on 503e9ff).
   - Default hover is for the head-gripped M30 on a washer only. Restore 503e9ff with RC_HEAD_HOVER_CLEAR_MM=off and RC_BTW_INHAND_Z_MM=0.
