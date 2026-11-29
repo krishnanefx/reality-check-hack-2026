@@ -6,9 +6,9 @@ A UR12e arm with a Robotiq 2F-140 gripper has to put fasteners (bolts, nuts, was
 - the network tells the planner where everything is;
 - the planner decides how to pick, carry and place each part, and plans every motion on a model of the robot.
 
-- **Best official simulation score:** 98.72, run #378, commit `350c1a6`, 29 Nov.
-  - Public tasks: tray 109.03, fixture 91.22.
-  - Hidden tasks H1-H4: 92.79 / 105.68 / 103.15 / 91.41.
+- **Best official simulation score:** 99.12, run #393, commit `521040b`, 29 Nov.
+  - Public tasks: tray 109.03, fixture 90.69.
+  - Hidden tasks H1-H4: 92.79 / 106.58 / 104.38 / 91.74.
 - **Model weights:** [huggingface.co/Stanleyhoo1/rc-scripted](https://huggingface.co/Stanleyhoo1/rc-scripted), revision `976dad6570f98183ce76411530520d5a1fc3dfcf`.
 - **Entry point:** `manifest.json` → `policy.scripted_policy:RCScriptedPolicy` (contract v0, schema 3).
 
@@ -78,7 +78,7 @@ How we tested changes:
 - **Paired A/B runs.** We ran the judged loader on Modal, in the same container, with camera perception, on the judge's GPU type (RTX PRO 6000).
 - **Per-task deltas.** We read each hidden task's score after every official run. Hidden scenes are deterministic per build, so the deltas show which change moved which task.
 
-Official score over the day: 94.15 → 96.11 → 95.83 → 96.62 → 98.03 → 98.03 → 98.31 → 98.72.
+Official score over the day: 94.15 → 96.11 → 95.83 → 96.62 → 98.03 → 98.03 → 98.31 → 98.72 → 99.12.
 
 **What worked:**
 - **Step cuts on tasks that already finish precisely.** These landed close to forecast. For example, tray-pick changes for the standing-bolt hidden task added +1.91 on H2.
