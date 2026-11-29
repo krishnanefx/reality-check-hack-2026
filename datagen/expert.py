@@ -85,6 +85,18 @@ def _real_grip() -> bool:
     return TASK_SCOPE.get("real_grip") is True and os.environ.get("RC_REAL_GRIP", "1") == "1"
 
 
+# Measured opening vs the gap the pads hold (m), sim 2F-140: closed on nothing, M16 shank, M33 washer ring, M30
+# shank, M30 nut across flats, fully open. The real arm reads ~REAL_GRIP_0 + REAL_GRIP_K x gap (dataset counts).
+SIM_GRIP_W = np.array([0.0, 0.016, 0.0197, 0.030, 0.046, 0.127])
+SIM_GRIP_R = np.array([0.07, 0.144, 0.175, 0.255, 0.357, 0.997])
+REAL_GRIP_0, REAL_GRIP_K = 0.0088, 6.46
+
+
+def real_to_sim_opening(x: float) -> float:
+    """A real 2F-140 reading on the sim's scale (same pad gap), for the finger geometry of the clearance checks."""
+    return float(np.interp(max(0.0, (float(x) - REAL_GRIP_0) / REAL_GRIP_K), SIM_GRIP_W, SIM_GRIP_R))
+
+
 def grasp_ok_min() -> float:
     """Measured opening above which something is held: 0.09 on the real cell (empty 0.009 real / 0.07 sim; M16
     shank 0.113 real / 0.144 sim), else 0.11."""
@@ -937,6 +949,10 @@ class Expert:
         if opening is None:
             q_grip = self.env.data.qpos[self.env.grip_qadr]
             opening = (q_grip - self.env.grip_closed_q) / (self.env.grip_open_q - self.env.grip_closed_q)
+        elif _real_grip() and os.environ.get("RC_REAL_GRIP_GEOM", "1") == "1":
+            # real cell: the clearance model's fingers are on the sim's scale (a raw real reading would draw
+            # them up to ~1 cm narrower than they are)
+            return real_to_sim_opening(opening)
         return float(opening)
 
     def _tray_clearance(self, start, qs):
@@ -955,10 +971,7 @@ class Expert:
         centre = np.array([fp.x, fp.y, 0.0])
         if not len(self.ik.gripper_geoms):
             return None
-        opening = getattr(self.env, "gripper", None)
-        if opening is None:
-            q_grip = self.env.data.qpos[self.env.grip_qadr]
-            opening = (q_grip - self.env.grip_closed_q) / (self.env.grip_open_q - self.env.grip_closed_q)
+        opening = self._grip_opening()
         self.ik.set_gripper_clearance_pose(opening, fp)
         clearance = self.ik.gripper_tray_clearance
         initial_gap = clearance([self.q])
