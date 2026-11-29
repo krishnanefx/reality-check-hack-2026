@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 05:37 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 05:38 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -69,7 +69,8 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
     - var_small: nb0 -0.57 with 2/24 unfinished; safe +0.63; **safenw +6.02 (se 1.59), 24/24, 0 stops, 0 decoys**;
     - hx_m24 and var_bolt_m24: safenw identical (the press still fires); safe -4/-6.7 (its washer skip turns the press off).
   - **Winner:** `yubo/h4-safe` 9b5ea17cf3816688ab757407c32dba475fd55b8e. Defaults SAFE_FALLBACK=1, WASHER_SKIP=0, NO_BIGGER=0, on dc3ce98 (with the seat guard).
-  - Stanley ports it onto bank 143ef54 for 07:21. A wider-seed check s24-47 is running (~05:50).
+  - **Wide check s24-47 (05:37):** var_small +8.93 (se 1.32), 24/24, 0 stops, 0 decoys. hx_m24, var_bolt_m24, large_of and bolt_to_tray identical 24/24.
+  - Stanley ports it onto bank 143ef54 for 07:21. Expected H4 ~91-92 (+1.2..1.4 total).
 - **06:21 alternatives:** bundle16 ba199fc (option A), or bank krishnan/bank-0621 143ef54 (= bundle16 with the fixture back to #247 and hidden topples off; predicted 94.15). Krishnan's call; gates are running.
 
 ## 06:21 CANDIDATE: stanley/bundle16 ba199fc49dc991f1f446ec070298981e7b4d3538 + rc-scripted@976dad6570f98183ce76411530520d5a1fc3dfcf
