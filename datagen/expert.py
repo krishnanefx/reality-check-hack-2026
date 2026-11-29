@@ -352,7 +352,7 @@ def _wob_key(key: str) -> bool:
 
 
 def _btw_key(key: str) -> bool:
-    """RC_BTW_STEPS (comma list, 'all', or 'off'; default 'wlift,wliftfast,transit,lookhold'): step savings for the
+    """RC_BTW_STEPS (comma list, 'all', or 'off'; default 'transit': the other keys cost Q on camera): step savings for the
     bolt through a washer (H1) only, hidden tasks in SIMULATION only, active while TASK_SCOPE["btwleg"] is set (the
     washer pick in _washer_to_hole: 'washer'; the bolt's head pick in _bolt_to_hole_by_head: 'bolt'). Nothing after
     the bolt's fingers close changes (the bolt lift, carry, hover, insertion and release keep their timing). Keys:
@@ -362,7 +362,7 @@ def _btw_key(key: str) -> bool:
     leg = TASK_SCOPE.get("btwleg")
     if not leg or not _speedups_here() or TASK_SCOPE.get("sim_cam") is not True:
         return False
-    v = os.environ.get("RC_BTW_STEPS", "wlift,wliftfast,transit,lookhold").strip().lower()
+    v = os.environ.get("RC_BTW_STEPS", "transit").strip().lower()
     if v in ("", "0", "off", "none"):
         return False
     keys = {"wlift", "wliftfast", "transit", "lookhold"} if v in ("1", "all") else {x.strip() for x in v.split(",")}
