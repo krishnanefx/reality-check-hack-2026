@@ -2558,12 +2558,22 @@ class Expert:
         above = p_touch + UP * 0.025
         z_up = max(float(p0[2]), float(above[2]) - 0.02)
         try:
-            if z_up > p0[2] + 0.005:
-                yield from self._move(np.array([p0[0], p0[1], z_up]), R0, speed=0.40)
-            if _h4fast(self.env, "pressretime") or _fix_has("RC_FIX_PRESS", "retime"):
-                yield from self._stream_retime(self._plan_move(self.q, above, R, 0.40), FLANGE_SPEED)
+            if _h4fast(self.env, "pressqmove") and os.environ.get("RC_H4_PRESS_QMOVE", "1") == "1":
+                qc, ok = self.ik.solve(self.q, above, R)
+                if ok:
+                    qs = [self.q + (qc - self.q) * t for t in np.linspace(0.0, 1.0, 10)[1:]]
+                    yield from self._stream_retime(qs, FLANGE_SPEED)
+                else:
+                    if z_up > p0[2] + 0.005:
+                        yield from self._move(np.array([p0[0], p0[1], z_up]), R0, speed=0.40)
+                    yield from self._stream_retime(self._plan_move(self.q, above, R, 0.40), FLANGE_SPEED)
             else:
-                yield from self._move(above, R, speed=0.40)
+                if z_up > p0[2] + 0.005:
+                    yield from self._move(np.array([p0[0], p0[1], z_up]), R0, speed=0.40)
+                if _h4fast(self.env, "pressretime") or _fix_has("RC_FIX_PRESS", "retime"):
+                    yield from self._stream_retime(self._plan_move(self.q, above, R, 0.40), FLANGE_SPEED)
+                else:
+                    yield from self._move(above, R, speed=0.40)
         except ExpertFail:
             yield from self._transit(above, R)
         yield from self._move(p_touch + UP * 0.003, R, speed=0.12, fine=True)
@@ -2571,7 +2581,8 @@ class Expert:
         yield from self._move(p_touch - UP * press, R, speed=float(os.environ.get("RC_BOLT_PRESS_SPEED", "0.015")),
                               fine=True)
         yield from self._hold(4)
-        if not _fix_has("RC_FIX_PRESS", "noup"):
+        if not (_fix_has("RC_FIX_PRESS", "noup")
+                or (_h4fast(self.env, "pressnoup") and os.environ.get("RC_H4_PRESS_NOUP", "1") == "1")):
             yield from self._move(p_touch + UP * 0.03, R, speed=0.15, fine=True)
 
     def _bolt_lying_to_standing(self, name, goal, slot, slots, tilt: float = math.radians(15)):
