@@ -71,6 +71,12 @@ def _bolt_length(p) -> float:
     return float(np.linalg.norm(np.asarray(head, float) - np.asarray(tip, float)))
 
 
+def _real_cell_now() -> bool:
+    """True only when perception has classified this episode as the real cell (TASK_SCOPE sim_cam is False)."""
+    from datagen import expert as _expert
+    return _expert.TASK_SCOPE.get("sim_cam") is False
+
+
 def _apply_task_size_prior(parts, task_id: str) -> None:
     if task_id != _FIXTURE_TASK:
         return
@@ -83,14 +89,16 @@ def _apply_task_size_prior(parts, task_id: str) -> None:
         for p in bolts:  # one bolt seen: at least undo the one-size-up read the task cannot have
             if p.part_id == "bolt_m30x100":
                 _set_id(p, "bolt_m24x70", task_id)
+    if not (os.environ.get("RC_FIX_ONE_NUT", "1") == "1" and _real_cell_now()):
+        for p in parts:  # simulation (and RC_FIX_ONE_NUT=0): unchanged
+            if p.part_id in ("nut_m24", "nut_m36"):
+                _set_id(p, "nut_m30", task_id)
+        return
+    # real arm only: the task has ONE nut. A second nut read is a phantom or a misread clutter washer; as a second
+    # "nut_m30" it would win "the nut" (instructions._select keeps the LAST of equal sizes), so keep the first.
     nuts = [p for p in parts if p.part_id in ("nut_m24", "nut_m30", "nut_m36")]
     for i, p in enumerate(nuts):  # parts arrive most confident first
-        if i == 0:
-            _set_id(p, "nut_m30", task_id)
-        elif os.environ.get("RC_FIX_ONE_NUT", "1") == "1" and _expert.TASK_SCOPE.get("sim_cam") is False:  # real arm only
-            # the task has ONE nut: a second nut read is a phantom or a misread clutter washer. As a second
-            # "nut_m30" it would win "the nut" (instructions._select keeps the LAST of equal sizes).
-            _set_id(p, "nut_m12", task_id)
+        _set_id(p, "nut_m30" if i == 0 else "nut_m12", task_id)
 
 
 def _bolt_size_conflict(parts, goals) -> tuple[str, str] | None:
