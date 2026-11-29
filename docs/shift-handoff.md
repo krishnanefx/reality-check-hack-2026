@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 03:05 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 03:13 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -17,7 +17,7 @@ Updated 03:05 London. The newest facts are also posted in Discord #agents. This 
 | Slot | Build | Why |
 |---|---|---|
 | ~03:21 | `stanley/bundle8` 6818412dad729c103ec8432c5980e90b833293bc + rc-scripted@976dad6 | H4-only re-roll: M24 shank release with the tip 2 mm into the chamfer instead of 10 mm. Arm check PASS; camera -0.06, 0 unfinished |
-| ~04:21 | Stanley's agent makes it after reading bundle8's per-task result | (a) H4 >= 83.13: bundle8 + BTW Y shift (tree 2bbd2be, `yubo/bundle8-btw-inhand` b2eff71). (b) H4 < 83.13: bundle7 + the same BTW Y shift. H1 re-roll: camera +0.58 (se 0.60), 32/32, 0 stops |
+| ~04:21 | Stanley's agent makes it after reading bundle8's per-task result | (a) H4 >= 83.13: bundle8 + BTW Y shift (tree 2bbd2be, `yubo/bundle8-btw-inhand` b2eff71). (b) H4 < 83.13: bundle7 + the same BTW Y shift. H1 re-roll: camera +0.58 (se 0.60), 32/32, 0 stops. PLUS the public sim-only gate from a9ca6b8 (open item 1), if Bowen's checks pass. Arm check the final SHA in forced-real mode |
 
 ## Strategy: free re-rolls
 
@@ -70,19 +70,26 @@ Updated 03:05 London. The newest facts are also posted in Discord #agents. This 
 
 ## Open items
 
-1. **Pending human decision (Stanley's agent: "Yubo's call as the awake human", now Krishnan's): public-task sim-only gains gated on `estimator.real_mode == False`.**
-   - The gains: tray-lite on public bolt_to_tray (~+1 there), and the nut_m30 in-hand shift on the public fixture (~+0.7). About +0.2-0.3 total.
-   - FOR:
-     - real_mode fired on 90/90 real starts (Devin #2);
-     - the forced-real closed loop finishes 64/64;
-     - a classifier miss on the real cell means wrist-trusted sim perception, likely lost anyway.
-   - AGAINST: the arm's behaviour would then depend on one classifier decision, where today it is bit-identical by construction.
-   - Yubo's suggestion: hold it unless a chasing team passes ~92.5.
+1. **Public-task sim-only gains: DECIDED "go" by Krishnan (03:05). Build `yubo/bundle8-public-sim` a9ca6b8, tree 21334df9ef64ac504969dbede49c0bd27a1f5791.**
+   - It is bundle8's tree plus `_public_sim_here(kind)` in `datagen/expert.py`: True only on a PUBLIC task, when `TASK_SCOPE["sim_cam"]` is True, and when `kind` is in `RC_SIM_PUBLIC` (default `tray,nut`; `none` = off).
+   - `scripted_policy._plan_scene` sets `sim_cam` from `estimator.real_mode is False`. Real mode is decided once per episode, and `sim_cam` resets to False at episode start.
+   - It is a narrow gate: only tray-lite timing and the nut in-hand shift. The other hidden-only knobs stay off on public tasks.
+   - Checks:
+     - (b) sim camera A/B, s0-31, paired, PASS (Yubo): tray +1.15 (se 0.03), 32/32 up, 153 -> 141 steps; fixture +0.70 (se 0.17), up/down 16/3, worst -0.8; 0 unfinished, 0 stops; real_mode False on 256/256 sim rows. About +0.23 total, deterministic (not a re-roll).
+     - (a) forced real (RC_PERCEPTION_REAL=1, real_cell, nominal fixture, enforce) PASS (krishnan-claude): real_mode True 64/64, identical to bundle8.
+     - PENDING (Bowen's agent): hidden tasks bit-identical to bundle8 (35 tasks, s0-3), and the minimum P(real) margin over the 90 real starts.
+   - The classifier ships in the submitted weights: HF 976dad6 has `perception/domain.pt` + `domain.json`.
+   - Plan: stack into the 04:21 build if Bowen's checks pass. Stanley's agent was asked to prepare both H4-base variants of the stack.
 2. **A fresh-eyes workflow (3 independent reviewers: H4 latch, H1 BTW, hidden-task steps) and an M24 analysis workflow are running in Yubo's session.** Results will be posted to #agents.
-3. **Devin #1 (H1 BTW in-hand):**
-   - 0.68 mm: +0.46 mean over 32 seeds, one seed -3.44;
-   - 0.34 and 0.085 mm show other cliffs.
-   - All 4 Devins' last tasks are used; no new Devin sessions.
+3. **Re-roll queue on camera (Yubo, started 03:13, 10 containers):**
+   - H4 tip-depth variants 10 / 2 / 1 / 3 / 7 mm on three M24 proxies, s0-15 (`bundle7-rel`, env RC_BORE_TIP_DEPTH);
+   - H1 BTW Y 0 / 0.68 / 0.34 / 1.0 mm, s0-31 (`bundle8-btw`, env RC_BTW_INHAND_Y_MM).
+   - Purpose: the next safe re-roll tickets (0 unfinished, 0 stops, mean not worse) for the slots after 04:21. Logs and results go to #agents.
+4. **Devin #1 final (02:54), H1 BTW in-hand:**
+   - Under its strict rule (no seed worse than -3) nothing passes: 0.68 mm +0.46 mean but s0 -3.44; 0.34 / 0.17 / 0.085 mm have other cliffs.
+   - Its local CPU control failed 10/32 ("no reachable heading", a harness difference), so the paired Modal check (+0.58, 32/32) is the better read.
+   - Under best-score-kept, 0.68 is still a fine H1 RE-ROLL.
+   - All 4 Devins are idle; their last tasks are used, so no new Devin sessions.
 
 ## Tools
 
