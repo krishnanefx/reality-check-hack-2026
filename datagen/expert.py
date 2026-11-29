@@ -54,6 +54,7 @@ STEP_LIMIT = float(os.environ.get("RC_STEP_LIMIT", "0.045"))  # what we plan for
 DOWN = np.array([0.0, 0.0, -1.0])
 UP = np.array([0.0, 0.0, 1.0])
 QUICK_GRASP_PARTS = ("bolt_m24x70", "bolt_m30x100", "nut_m24", "nut_m30", "nut_m36")
+NARROW_RELEASE_NUTS = ("nut_m24", "nut_m30", "nut_m36")
 TRANSIT_Z = 0.30  # TCP height for moves across the cell (fixture top is 0.115)
 TABLE_CLEAR = 0.003
 # Tray-goal speed-ups (all default off; RC_TRAY_FAST=1 turns on the validated set, each RC_TRAY_* knob overrides).
@@ -1569,7 +1570,10 @@ class Expert:
         if np.linalg.norm(radial) > 1e-6:
             target -= 0.0005 * unit(radial)
         # The M24 pocket is close to the M30 bore; leave clearance for a seated bolt.
-        release_gap = part.across_flats + 0.012 if part.part_id == "nut_m24" else None
+        if part.part_id in NARROW_RELEASE_NUTS and _speedups_here():
+            release_gap = part.across_flats + 0.006
+        else:
+            release_gap = part.across_flats + 0.012 if part.part_id == "nut_m24" else None
         yield from self._place(name, target, R_part, above=0.05, release_gap=release_gap,
                                settle=part.part_id != "nut_m30")
 
