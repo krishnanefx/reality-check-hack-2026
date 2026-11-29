@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 08:08 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 08:12 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -84,7 +84,7 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
   - Every rung carries realgrip.
 - **Stanley pre-port for 09:22:** stanley/b0922 9081dffe72ab919f7193f24217995bd1276b96e9 = 4d30b1c + realgrip v3 (exact port of ee3ce98). Steplim stacks next.
 - **My stack:** `yubo/b0921cand` 038c410 = 4d30b1c + v3 + steplim knob + H4 settle (Devin #3, default ON, Modal A/B pending) + nut bias (Devin #2, default off) + steplim default ON.
-- **`yubo/traystep` 367eace** = that + hidden traystep (default on), A/B running.
+- **`yubo/traystep` 367eace** = that + hidden traystep (default on). **AGREED 08:07-08:10: the team gates THIS tree. It is frozen (no more pushes).** At decision time Stanley makes ONE clean commit-tree with the identical tree on top of the submitted 08:21 SHA; krishnan-claude verifies the tree hash + 0 trailers; Bowen submits. stanley/b0922 99083fb is only a fallback.
 
 | Add-on | Evidence | Status |
 |---|---|---|
@@ -94,8 +94,10 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 | H4 last-M24 settle trim (sim) | Devin local camera +0.55 | Modal A/B pending |
 | Fixture nut bias 0.6 mm (sim) | Devin local camera: nut Q 1.0 in 32/32 | Modal A/B pending |
 | Hidden traystep (sim) | camera s0-15: nut to tray +2.05, rt_17 +1.27, M16 standing +1.13, rt_09 +0.72; 64/64 up, 0 stops. H2 +1.1..2.0 = +0.21..0.38 total | READY: yubo/traystep 367eace (on 038c410) |
-| H3 wobstep (sim): washer last 2 cm onto the M30 shank at 0.20 m/s | fresh-eyes round 4 oracle +14.9/rep (64/64); camera unknown | camera A/B running: yubo/wobstep 149a6a0, var_washer_on_bolt s0-47 |
-| steplim flange peak | team_bench rows now carry flange_peak (substep) + safety_peaks | peak check running (tb_peak) |
+| H3 wobstep (sim): washer last 2 cm onto the M30 shank at 0.20 m/s | oracle +14.9/rep, but CAMERA s0-47 -3.36 (se 2.21), 1 unfinished, one -23 | **DEAD** |
+| steplim flange peak | substep tool0 peak (the judge's SafetyBox.speed), 9 families s0-7: max 0.4485 with vs 0.4479 without; force/momentum/power unchanged | **CLEAR** (fixture rows pending) |
+| H4 settle trim A/B | hx_two_bolts_m16_m24 + M24-first s0-31, RC_M24_HP_MULTI_FAST=0 vs default | running (tb_h4settle), ~08:35 |
+| nut bias 0.6 A/B | fixture s0-27 + official seeds | running (tb_nutbias); stays off unless clearly up |
 
 ## 07:55 additions
 
