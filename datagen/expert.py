@@ -335,7 +335,7 @@ def _wob_key(key: str) -> bool:
     checks (M30 -20), a two-stage pick descent (M30 -0.7), the carried transit retimed (M24 -12.9 tail)."""
     if TASK_SCOPE.get("wob") is not True or not _speedups_here() or TASK_SCOPE.get("sim_cam") is not True:
         return False
-    v = os.environ.get("RC_WOB_STEPS", "close8,liftfast,lift,transit").strip().lower()
+    v = os.environ.get("RC_WOB_STEPS", "liftfast,lift,transit").strip().lower()
     if v in ("", "0", "off", "none"):
         return False
     return v in ("1", "all") or key in {x.strip() for x in v.split(",")}
