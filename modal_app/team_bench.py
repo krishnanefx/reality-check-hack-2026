@@ -153,6 +153,8 @@ POLICIES = {
                 "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "ef585a4"},
     "nutx": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
              "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "7015773"},
+    "j19": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+            "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "65f1d7a"},
     "b1226x": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
                "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "aa787593bd5967d41de8193383363acd9fdf193e"},
     "h4last": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
@@ -346,8 +348,20 @@ def bench(name: str, tasks: list, seeds: list, profile: str = "public", room: st
     from rc_engine.tasks import tabletop as tt
 
     rows = []
-    for task_id, spec in specs.items():
+    # judge emulation (--fresh / --warmup N): the judge restarts the policy before each task, then sends N untimed
+    # /act calls on the task's seed-0 reset observation (episode id 'warmup-...'), then runs reps 1-4 in one process
+    fresh, warm = os.environ.get("RCB_FRESH") == "1", int(os.environ.get("RCB_WARMUP", "0") or 0)
+    for ti, (task_id, spec) in enumerate(specs.items()):
+        if fresh and ti > 0:
+            policy = _load_policy(name)
         env = tt.TabletopEnv(spec)
+        if warm:
+            from rc_engine.schema import encode_obs
+            env.render, env.profile = True, profile
+            wobs = encode_obs(env.spec, 0, env.reset(0), 90)
+            wobs["episode_id"] = f"warmup-{task_id}"
+            for _ in range(warm):
+                _safe(lambda: policy.act(dict(wobs)))
         for seed in seeds:
             # paired arms: same container (same GPU), env flags swapped per episode (the policy reads them at call time)
             for arm, kv in (arms or {"": {}}).items():
@@ -388,7 +402,7 @@ ALL_TASKS = (
 @app.local_entrypoint()
 def main(policy: str = "stanley", tasks: str = "all", seeds: str = "0-3", profile: str = "public", per: int = 2,
          gpu: str = "RTX-PRO-6000", room: str = "", nominal: bool = False, env: str = "", split: int = 1,
-         tag: str = "", arms: str = ""):
+         tag: str = "", arms: str = "", fresh: bool = False, warmup: int = 0):
     """`--gpu` pins one GPU type (default: the judge's), because the same seed can score differently on
     different GPU types; `--gpu any` allows the old fallback list (faster to schedule, noisier A/Bs).
     Real-arm proxy: `--room real_cell --nominal --env RC_PERCEPTION_REAL=1` (forced real-mode perception,
@@ -396,6 +410,10 @@ def main(policy: str = "stanley", tasks: str = "all", seeds: str = "0-3", profil
     names = ALL_TASKS if tasks == "all" else tasks.split(",")
     groups = [names[i:i + per] for i in range(0, len(names), per)]
     env_kv = dict(kv.split("=", 1) for kv in env.split(",") if kv)
+    if fresh:
+        env_kv["RCB_FRESH"] = "1"
+    if warmup:
+        env_kv["RCB_WARMUP"] = str(warmup)
     # --arms "A:;B:RC_BOLT_HEAD=0;C:RC_X=0|0.68|0" -> paired arms run in the same container ("|" stands for ",")
     arm_map = {}
     for spec in [a for a in arms.split(";") if a]:
