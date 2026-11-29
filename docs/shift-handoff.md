@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 05:36 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 05:37 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -65,7 +65,12 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **H4 lever now:** the press with a bigger bolt present, made safe.
   - Devin #3: the failures come from the pads touching the M30. Its patch: a clearance check plus a HOME re-find of the original M24.
   - Built as `yubo/h4-safe` abefc98 (on dc3ce98).
-  - GPU camera A/B (var_small, hx_m24, var_bolt_m24, s0-23; guard / nb0 / safe / safe-no-washer-skip) running ~05:36-05:55. A 07:21 H4 candidate.
+  - **Camera A/B (05:34), s0-23, vs guard:**
+    - var_small: nb0 -0.57 with 2/24 unfinished; safe +0.63; **safenw +6.02 (se 1.59), 24/24, 0 stops, 0 decoys**;
+    - hx_m24 and var_bolt_m24: safenw identical (the press still fires); safe -4/-6.7 (its washer skip turns the press off).
+  - **Winner:** `yubo/h4-safe` 9b5ea17cf3816688ab757407c32dba475fd55b8e. Defaults SAFE_FALLBACK=1, WASHER_SKIP=0, NO_BIGGER=0, on dc3ce98 (with the seat guard).
+  - Stanley ports it onto bank 143ef54 for 07:21. A wider-seed check s24-47 is running (~05:50).
+- **06:21 alternatives:** bundle16 ba199fc (option A), or bank krishnan/bank-0621 143ef54 (= bundle16 with the fixture back to #247 and hidden topples off; predicted 94.15). Krishnan's call; gates are running.
 
 ## 06:21 CANDIDATE: stanley/bundle16 ba199fc49dc991f1f446ec070298981e7b4d3538 + rc-scripted@976dad6570f98183ce76411530520d5a1fc3dfcf
 

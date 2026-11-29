@@ -84,7 +84,7 @@ POLICIES = {
     "bundle16": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
                  "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "ba199fc"},
     "h4-safe": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
-                "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "abefc98"},
+                "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "9b5ea17"},
 }
 PUBLIC = ["bolt_to_tray", "bolt_and_nut_to_fixture"]
 # Extra task specs as engine JSON (e.g. rt_*/hx_* hidden-style tasks), loaded with TableTask.from_json.
