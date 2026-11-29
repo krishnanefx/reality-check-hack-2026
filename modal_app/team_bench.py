@@ -51,6 +51,14 @@ POLICIES = {
                     "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "e38ee3b"},
     "bundle6n-h4": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
                     "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "111ef85"},
+    "bundle7": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+                "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "596e627"},  # same tree as stanley/bundle7 24c75cb
+    "bundle7-rel": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+                    "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "7a6fc40"},
+    "bundle9": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+                "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "6c5ad78"},
+    "bundle8-btw": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+                    "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "b2eff71"},
 }
 PUBLIC = ["bolt_to_tray", "bolt_and_nut_to_fixture"]
 # Extra task specs as engine JSON (e.g. rt_*/hx_* hidden-style tasks), loaded with TableTask.from_json.
@@ -152,7 +160,7 @@ def _safe(fn):
         return None
 
 
-def _episode(policy, env, task_id: str, seed: int, profile: str, room: str = "") -> dict:
+def _episode(policy, env, task_id: str, seed: int, profile: str, room: str = "", tag: str = "") -> dict:
     import time
     import traceback
 
@@ -161,7 +169,7 @@ def _episode(policy, env, task_id: str, seed: int, profile: str, room: str = "")
     env.render = True
     env.profile = profile
     raw = env.reset(seed, {"profile": profile, "room": room}) if room else env.reset(seed)
-    episode_id = f"bench-{task_id}-{seed}-{profile}"
+    episode_id = f"bench-{task_id}-{seed}-{profile}" + (f"-{tag}" if tag else "")  # a new id resets the policy
     step, act_s, calls, worst, result, error = 0, 0.0, 0, 0.0, None, None
     t_ep = time.time()
     try:
@@ -230,7 +238,7 @@ def bench(name: str, tasks: list, seeds: list, profile: str = "public", room: st
                 for k in keys:
                     os.environ.pop(k, None)
                 os.environ.update(kv)
-                row = _episode(policy, env, task_id, seed, profile, room)
+                row = _episode(policy, env, task_id, seed, profile, room, tag=arm)
                 row.update(policy=name, commit=POLICIES[name]["commit"], hf_rev=POLICIES[name]["rev"][:7], load_s=load_s,
                            gpu=gpu, nominal=nominal, env=env_kv or {}, arm=arm, arm_env=kv)
                 print(json.dumps(row), flush=True)
