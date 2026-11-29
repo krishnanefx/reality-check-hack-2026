@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 06:11 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 06:16 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -74,8 +74,13 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
   - real: 0/2250 real->SIM (today's rule: 646/2250);
   - sim: 0/1536 sim->REAL in all 4 rooms, max P(real) 0.00066 vs the 0.05 trigger.
   - So sim scores can't change, and the real arm becomes robust. It should be in every build from now on, so the eventual best build (the one the arm runs) carries it.
-- **Fixture nut push (yubo/fixpush):** 0/12 official-like seeds move at margins 0.02/0.03; 3/32 of s0-31 at 0.02. 0.01/0.005 being tried; likely dead.
 - **Note:** the bank's RC_SIM_PUBLIC default drops 'fix', so every _fix_sim knob is off on 503e9ff.
+- **TICKET BUILT: stanley/b0721c ed9f5fa6c53cdb63dc0d00c59b347b4a7bb50249** (503e9ff + 853ae04 + f738cdb H1 + ed9f5fa classifier). stanley/b0721 f738cdb is the same without the classifier.
+  - Exact ports: vs yubo/h1z only the carry hunks differ; estimator.py is identical to yubo/classifier-rule.
+  - **Camera spot-check (enforce, s0-7):** public tasks, washer_on_bolt and var_small identical 8/8; var_btw +2.49; m24 standing tray +1.18; rt_09 +0.68.
+  - **var_nut_m36_tray had 3/8 stops under ENFORCE only.** In measure mode (judged) on ed9f5fa: +1.70, 0 stops; nut m30 +0.95.
+  - Forced-real of b0721 PASS for the public tasks (krishnan-claude 06:10). GO from Yubo's side.
+- **Fixture nut push: DEAD.** Even at 5 mm the official seeds never switch; only s2/s10 do.
 
 - **H1 winner: hover10 + in-hand tool-Z 1.3 mm,** yubo/h1z aff62e97c56ed335b8e09d24ea6eae64fc387a8a (on 503e9ff).
   - Default hover is for the head-gripped M30 on a washer only. Restore 503e9ff with RC_HEAD_HOVER_CLEAR_MM=off and RC_BTW_INHAND_Z_MM=0.
