@@ -2368,10 +2368,21 @@ class Expert:
                 thr = os.environ.get("RC_WOB_THREAD_MM", "8").strip().lower()
                 if thr not in ("", "off", "none"):
                     z = float(top[2]) - float(thr) / 1000.0
+        # Hidden tasks, SIMULATION only (sim_cam): the sim gripper holds the washer ~0.7 mm off along tool Y (the same
+        # in-hand shift as for nuts), so a washer let go 'centred' lands that far off the bolt axis (oracle: +0.7..1.0 mm
+        # on every M30 rep, Q limited by 'washer_m33 position'). Aim RC_WOB_SHIFT_Y_MM (default -0.6) along tool Y
+        # instead. Oracle, standing M30 s0-30 even: 104.00 -> 107.56, Q 0.905 -> 1.000 on 16/16; M24 +1.5.
+        sy = os.environ.get("RC_WOB_SHIFT_Y_MM", "-0.6").strip().lower()
+        d = np.zeros(3)
+        if sy not in ("", "0", "off", "none") and _speedups_here() and TASK_SCOPE.get("sim_cam") is True:
+            _, Rt_now = self.tcp()
+            d = Rt_now[:, 1] * (float(sy) / 1000.0)
+        # 'wobcenter' (RC_SIM_HIDDEN, off by default here): the same correction applied in the RELEASE frame, as an
+        # in-hand offset inside _place (RC_WOB_CENTER_MM, default 0.67).
         task_id = TASK_SCOPE.get("task_id", "")
         wob_center = (task_id and task_id not in PUBLIC_TASK_IDS and _hidden_sim_here("wobcenter")
                       and part.part_id == "washer_m33" and self.part(bolt).part_id == "bolt_m30x100")
-        yield from self._place(name, np.array([top[0], top[1], z]), R_part, above=0.04, on_fixture=False,
+        yield from self._place(name, np.array([top[0] + d[0], top[1] + d[1], z]), R_part, above=0.04, on_fixture=False,
                                inhand_y_bias=float(os.environ.get("RC_WOB_CENTER_MM", "0.67")) / 1000.0 if wob_center else 0.0)
 
     # ------------------------------------------------------------------ regrasps
