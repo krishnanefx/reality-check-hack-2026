@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 07:48 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 07:55 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -73,6 +73,21 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **H1 87.72, H2 100.50, H3 98.98.**
 - **H4 84.71, IDENTICAL:** the bigger-bolt press didn't fire. This fits the two-bolt family (see the H4 family ID below).
 - **Fresh-eyes round 3 launched 06:28** (wf_830979b5-5ed): H4, hidden measure-mode savings, public sim, real-arm risk audit of b0721c.
+
+## 07:55 additions
+
+- **Cutoff rule (pack SUBMIT.md:183 / api.md:249):** "the cutoff is judged by when you press submit; accepted work may finish after it."
+  - The cooldown is a rolling hour from acceptance, when the repo and model checks pass. Remaining slots: ~08:22, 09:22, 10:22, 11:22, 12:22.
+- **PUBLIC TRAY traypick:** `yubo/traypick` dff3491b81c2b7dfa05148465980bbc4c515abd1 (on 397ebb8, expert.py only), default ON, sim-only via _public_sim_here('traypick').
+  - Camera bolt_to_tray s0-63: **+1.64 tray (se 0.03), 64/64 up**, -14 steps, 0 stops. = +0.205 total.
+  - Proposed for 09:21; needs forced-real identity + Bowen identity + Stanley port.
+- **Realgrip ported:** stanley/realgrip-port 738e57e (== 0daa350 code). stanley/b0921 2bb6ec8 = 738e57e + sim-only quick topples (place,path,drop; M30 excluded). These are the 08:21 ladder rungs 1-2.
+- **Real gripper COMMAND scale (realgrip v3, 09:21 candidate):** `yubo/realgrip` ee3ce98696fba9aacfe92ad32615e693f7474a11.
+  - Real dataset: an unblocked command c reads c+0.003, so real gap = (c-0.0058)/6.46 m. The sim's cmd_for_gap opens far less, so on the arm every pre-grasp is ~19-20 mm wider than planned.
+  - The real fingers move ~5 mm/step, so ~10.7 steps of travel against a 9-step quick close (M30 nut / M30 bolt): the lift starts before contact.
+  - Fix, real cell only: map the commands to the real scale (the planned gap is restored, ~7 steps of travel), plus RC_REAL_CLOSE_MIN 12.
+  - Test: forced-real with RC_GRIP_EMU_REAL, which now also emulates the real command scale and finger speed (tb_realgrip3).
+- **H4 transit cap** RC_HID_TRANSIT_SPEED (yubo/tcap): 0.50 pooled +0.17 (se 0.24), 0.54 -0.21. HOLD (washer Q noise).
 
 ## REAL-ARM GRIPPER SCALE FIX (realgrip): ride in EVERY build from 09:21 (or 08:21 if gated by 08:05)
 

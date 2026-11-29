@@ -119,6 +119,10 @@ POLICIES = {
                  "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "c576114"},
     "realgrip2": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
                   "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "0daa350"},
+    "traypick": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+                 "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "7be4f68"},
+    "realgrip3": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+                  "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "ee3ce98"},
     "h4last": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
                "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "1de2430"},
 }
