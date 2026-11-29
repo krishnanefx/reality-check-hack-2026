@@ -1,6 +1,6 @@
 H1 investigation, 2026-11-29, base 18fd349
 
-No submission change qualified in the first four experiments below.
+No submission change qualified in the completed experiments below.
 All evaluations ran on Modal CPUs; no local simulation was run.
 Camera: /vol/export/cnxt-v6, public profile, safety enforce.
 Off/on comparisons share seeds and run sequentially in the same container.
@@ -55,6 +55,48 @@ Experiment results (all knobs were default off)
    Baseline values can differ across independent containers; only paired values
    within the same run should be compared.
 
+5. Finish empty-handed M30 pick-transit rotation at the end of the path rather
+   than at 70%, without changing speed limits or grasp/drop/settle timing.
+   RC_H1_PICK_ROT_END, all H1 bolt picks (including the initial topple pickup).
+   Exact var oracle seeds 0-63: score 89.9367 -> 90.1180 (+.1813),
+   steps 397.0156 -> 393.2031, Q .93165 -> .93722, fails 0 -> 0.
+   Worst oracle seed 37: -3.45, Q .9272 -> .7128.
+   Exact var CAMERA seeds 0-63: score 88.5928 -> 89.0109 (+.4181),
+   steps 407.5625 -> 404.5938, Q .88798 -> .90701, fails 0 -> 0.
+   Worst camera seed 34: -11.97, Q 1 -> .4693, 357 -> 359 steps;
+   seed 53: -5.86, Q 1 -> .7408, 354 steps unchanged. REJECTED.
+   Proxy signature s2/29/34/53: scores [93.15,92.94,92.49,92.61] ->
+   [93.24,92.94,80.52,86.75], mean 92.7975 -> 88.3625.
+   Saved local patch: /tmp/astra-h1-pickrot-all.patch.
+
+6. Same rotation change, restricted to already-lying/predicted-lying head picks
+   (|axis_z| < .6). The initial leaning pickup and topple remain baseline.
+   Exact var oracle seeds 0-63: score 89.9367 -> 90.0225 (+.0858),
+   steps 397.0156 -> 395.0156, Q .93165 -> .93425, fails 0 -> 0.
+   Worst oracle seed 40: -2.34, Q 1 -> .8945.
+   Exact var CAMERA seeds 0-63: score 88.5928 -> 88.7717 (+.1789),
+   steps 407.5625 -> 405.5781, Q .88798 -> .89506, fails 0 -> 0.
+   33 scores up, 22 down, 9 tied. Worst seed 34: -11.97, Q 1 -> .4693;
+   seed 13: -8.33, Q .9409 -> .4621; seed 53: -5.86, Q 1 -> .7408.
+   Proxy signature mean 92.7975 -> 88.3625, Q 1 -> .802525,
+   steps 349.5 -> 349.5. REJECTED. Runtime restored to 18fd349.
+   Saved local patch: /tmp/astra-h1-headrot-rejected.patch.
+
+7. No-change camera A/A control, exact var seeds 2/29/34/53 and 3/13/49.
+   All seven pairs EXACT in score, steps and Q; fails 0 -> 0.
+   Mean score 90.0857, steps 421.1429, Q .98497 in both arms.
+   However, seed 34 is 91.45/Q .9539 at 357 steps in this run, versus
+   92.49/Q 1 at 357 steps in previous independent containers.
+   Thus within-run paired comparisons are repeatable in this check, while
+   absolute precision values can drift across independently launched runs.
+   This control does not establish the cause of that drift.
+
+The fresh-head experiment's proxy signature s2/29/34/53 is exactly unchanged:
+scores [93.15,92.94,92.49,92.61], steps [341,346,357,354], Q 1 throughout.
+All four are lying starts. Another team's three-build score matching suggests
+this quartet, but cross-harness precision differences remain unresolved; it
+must not be presented as confirmed official seeds.
+
 Artifacts on Modal volume rc-perception, prefix eval/:
   astra-h1-profile.json
   astra-h1-hover-camera-pilot-{0,1,2}.json
@@ -62,6 +104,11 @@ Artifacts on Modal volume rc-perception, prefix eval/:
   astra-h1-fresh-var-oracle-{0,1,2,3}.json
   astra-h1-fresh-var-camera-{0,1,2,3}.json
   astra-h1-view-camera-pilot-{0,1,2}.json
+  astra-h1-pickrot-oracle-{0,1,2,3}.json
+  astra-h1-pickrot-camera-{0,1,2,3}.json
+  astra-h1-headrot-oracle-{0,1,2,3}.json
+  astra-h1-headrot-camera-{0,1,2,3}.json
+  astra-h1-noop-camera-{0,1,2}.json
 Fresh-head camera app: ap-traMRKNiFCZPmcmmyzUgom.
 Multi-view pilot app: ap-IXSl6ElHEmUjQFcMrHOW0b.
 Rejected working diffs remain local in /tmp/astra-h1-experiments.patch and
@@ -84,3 +131,12 @@ Benchmark definition
   No claim is made that these seeds are official judge seeds.
   A mean official score of 92.80 does not exclude a leaning rep: at Q=1,
   steps [500,310,310,310] give mean 92.802793.
+
+Final status
+  No runtime change retained. The committed branch contains profiling and
+  reproduction tools plus these findings; datagen/expert.py is exactly 18fd349.
+  Candidate gate tests passed before rejection (hidden + explicit sim_cam True,
+  M30 with washer support, public exclusion, off knob), but that did not predict
+  camera precision. Rejected runtime patches are local research artifacts only.
+  Benchmark specification was structurally compared with the source definition
+  and is exactly equal. Python compilation and git diff --check passed.

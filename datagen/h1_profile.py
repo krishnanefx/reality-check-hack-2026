@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 
-def instrument():
+def instrument(knob):
     from datagen.expert import Expert, JointDelta
     names = ('_topple_bolt', '_drop_tilted', '_push_over', '_pick', '_pick_at', '_place',
              '_washer_to_hole', '_bolt_to_hole_by_head', '_transit', '_move', '_hold',
@@ -24,7 +24,7 @@ def instrument():
                 if _name == '_pick':
                     event['fresh_at_entry'] = args[0] in getattr(self, '_fresh_topple', set())
                     event['axis_at_entry'] = self.pose(args[0])[1][:, 0].tolist()
-                    event['h1_fresh_gate'] = getattr(self, '_h1_sim', lambda *_: False)(args[0], 'RC_H1_FRESH_HEAD')
+                    event['h1_gate'] = getattr(self, '_h1_sim', lambda *_: False)(args[0], knob)
             if _name in ('_move', '_transit'):
                 event['from'] = np.round(self.tcp()[0], 4).tolist()
                 event['to'] = np.round(args[0], 4).tolist()
@@ -69,7 +69,7 @@ def main():
     p.add_argument('--task', default='sim_bolt_through_washer')
     a=p.parse_args()
     os.environ['RC_SAFETY_STOP']='enforce'
-    instrument()
+    instrument(a.knob)
     if a.task.startswith('var_'):
         from datagen.h1_variants import task
         definition=task(a.task)
@@ -98,7 +98,7 @@ def main():
             with contextlib.redirect_stdout(log):
                 pol.load()
                 r=run_episode(env,pol,a.task,seed,{'profile':'public'})
-            r.update(arm=arm, bolt_id=pid, axis_z=axis, phases=sorted(pol.expert._trace_events,key=lambda e:(e['start'],e['depth'])),
+            r.update(arm=arm, knob=a.knob, bolt_id=pid, axis_z=axis, phases=sorted(pol.expert._trace_events,key=lambda e:(e['start'],e['depth'])),
                      protective_stop=getattr(env,'protective_stop',None), planner_log=log.getvalue())
             from datagen.expert import TASK_SCOPE
             r['scope']=dict(TASK_SCOPE)
