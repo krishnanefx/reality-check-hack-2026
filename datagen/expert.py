@@ -934,6 +934,10 @@ class Expert:
             self.done = True
         except ExpertFail as exc:
             self.failed, self.reason, self.done = True, str(exc), True
+        except Exception as exc:  # an unexpected error (IK, numpy, a missing key) is a plan failure, not a crash:
+            # the policy's retry path lets go, goes home, looks again and re-plans what is left
+            print(f"[rc-scripted] internal error in the plan: {exc!r}", flush=True)
+            self.failed, self.reason, self.done = True, f"internal error: {exc!r}", True
         return None
 
     # ------------------------------------------------------------------ low-level motion

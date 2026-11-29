@@ -436,13 +436,35 @@ class RCScriptedPolicy(Policy):
         return c
 
     def act(self, obs: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return self._act_inner(obs)
+        except Exception as exc:  # last resort: an error outside the plan holds this step instead of ending the run
+            print(f"[rc-scripted] act error at step {obs.get('step')}: {exc!r}", flush=True)
+            try:
+                g = float(self._grip_out(getattr(self.expert, "grip", 1.0)))
+            except Exception:
+                g = float(getattr(self.expert, "grip", 1.0))
+            return {"type": "joint_delta", "values": [0.0] * 6, "gripper": g}
+
+    def _act_inner(self, obs: dict[str, Any]) -> dict[str, Any]:
         # botanical-mews fingerprint bm-a3ee0498e43c (all rights reserved; see LICENSE)
         from datagen.expert import Sync
 
         if obs["episode_id"] != self._episode:
             self._episode = obs["episode_id"]
             self._last_obs = obs
-            self._start(obs)
+            try:
+                self._start(obs)
+            except Exception as exc:  # never let one bad step-0 frame end a run: hold still, look again next call
+                ep = obs["episode_id"]
+                if getattr(self, "_start_err_ep", None) != ep:
+                    self._start_err_ep, self._start_err = ep, 0
+                self._start_err += 1
+                print(f"[rc-scripted] start failed ({self._start_err}): {exc!r}", flush=True)
+                if self._start_err < int(os.environ.get("RC_START_TRIES", "5")):
+                    self._episode = None  # the next call runs _start again on a fresh frame
+                self._done = True
+                return {"type": "joint_delta", "values": [0.0] * 6, "gripper": 1.0}
         self._last_obs = obs
         self.world.update(obs["proprio"])
         self.world.step_count = int(obs.get("step", 0))  # the planner skips optional extras late in the episode
