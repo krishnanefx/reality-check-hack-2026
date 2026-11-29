@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 05:14 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 05:19 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -65,7 +65,10 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
   - 0 unfinished, 0 stops.
 - **Expected:** about +0.3 total over 05:21.
 - Forced-real PASS (krishnan-claude 05:14): tray 32/32 + fixture 32/32 identical, 0 stops. **FULLY CLEARED for 06:21.**
-- A 35-task catalog safety net (b14-equivalent knobs vs b16 defaults, s0-3) is running; it should finish ~05:30.
+- 35-task catalog safety net (05:18): 0 unfinished, 0 stops in both arms.
+  - 17/35 identical; tray +1.18, fixture +0.46; 16 topple tasks mostly up.
+  - Downs: var_small_of_m24_m30 -1.37 (one seed -7) and bolt_m16+nut_m36 fixture -0.23.
+  - If H4 turns out to have a bigger bolt, watch H4 at 06:21.
 
 ## 06:21 candidates (04:56; updated 05:05)
 
