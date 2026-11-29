@@ -1106,6 +1106,8 @@ class Expert:
             quick = pid.startswith("nut")
         if quick and getattr(self, "_topple_any_quick", False) and pid.startswith("bolt"):
             return os.environ.get("RC_QUICK_GRASP", "1") == "1"
+        if getattr(self, "_force_quick", False):
+            return True
         return bool(quick) and os.environ.get("RC_QUICK_GRASP", "1") == "1" and pid in QUICK_GRASP_PARTS
 
     def _place(self, name: str, p_part: np.ndarray, R_part: np.ndarray, above: float = 0.06,
@@ -1815,14 +1817,21 @@ class Expert:
         R = topdown(self.finger_choice(R0[:, 1], at=pos))
         # pads low on the 5 mm ring and closed to just under its diameter: a full close lets the pads
         # ride up and over the rim
-        yield from self._pick(name, R, pos, part.outer_diameter, depth=0.012, floor=0.0005,
-                              close_gap=part.outer_diameter - 0.003)
+        fast = _speedups_here() and os.environ.get("RC_WOB_FAST", "1") == "1"
+        self._force_quick = fast and os.environ.get("RC_WOB_QUICK", "0") == "1"  # quicker descent/close/lift (hidden only)
+        try:
+            yield from self._pick(name, R, pos, part.outer_diameter, depth=0.012, floor=0.0005,
+                                  close_gap=part.outer_diameter - 0.003,
+                                  lift=float(os.environ.get("RC_WOB_LIFT", "0.05")) if fast else 0.10)
+        finally:
+            self._force_quick = False
         pts = self.env.bolt_points(bolt)
         top = pts["tip"] if pts["tip"][2] > pts["head"][2] else pts["head"]
         _, Rp = self.pose(name)
         R_part = rot_axis(*_align(Rp[:, 2] * np.sign(Rp[2, 2]), UP)) @ Rp
         z = top[2] + 0.5 * part.thickness + 0.008
-        yield from self._place(name, np.array([top[0], top[1], z]), R_part, above=0.04, on_fixture=False)
+        yield from self._place(name, np.array([top[0], top[1], z]), R_part, above=0.04, on_fixture=False,
+                               settle=not fast)
 
     # ------------------------------------------------------------------ regrasps
 
