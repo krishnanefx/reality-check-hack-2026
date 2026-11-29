@@ -170,7 +170,8 @@ def _fix_has(knob: str, key: str) -> bool:
 _FIX_DEFAULTS = {"RC_FIX_LOOK_HOLD": "0", "RC_FIX_TOPPLE_FAST": "path,place,drop,quick16", "RC_FIX_SETTLE_SYNC": "1",
                 "RC_FIX_NUT_INHAND_X_MM": "0.6", "RC_FIX_PRESS": "retime,noup", "RC_FIX_TPICK": "nosettle,nohold,close5",
                 "RC_FIX_PICKROT": "1.0",
-                "RC_FIX_PREGRIP": "0", "RC_FIX_CLOSE": "close8,quick7", "RC_FIX_FRESH": "look", "RC_FIX_PUSH_HOLD": "6"}
+                "RC_FIX_PREGRIP": "0", "RC_FIX_CLOSE": "close8,quick7", "RC_FIX_FRESH": "look", "RC_FIX_PUSH_HOLD": "6",
+                 "RC_FIX_LATE": "nut"}
 # Topple cuts (29 Nov, A100 camera, measure mode, paired same-container s0-63 on 8d36ed2, each alone): RC_FIX_TPICK
 # "nohold,close5" (no lift hold and a 5-step close on a topple's own grasp) +0.06 (se 0.06, 23 up / 2 down, -1.8
 # steps); RC_FIX_FRESH "look" (the 0-step look hold also for a part that just toppled) with RC_FIX_PUSH_HOLD 6 (the
@@ -1473,7 +1474,9 @@ class Expert:
                     yield from self._hold(int(lh))
                 else:
                     yield from self._hold(int(_tray_knob("RC_TRAY_LOOK_HOLD", "3"))
-                                          if getattr(self, "_tray_pkg", False) and self.part(name).shape != "washer" else 3)
+                                          if getattr(self, "_tray_pkg", False) and self.part(name).shape != "washer"
+                                          else int(os.environ.get("RC_PUB_TRAY_WASHER_LOOK", "0"))
+                                          if (self._tray_goal and _pub_tray_sim()) else 3)
                 yield SYNC
                 p0, R0 = self.pose(name)
                 fresh = name in getattr(self, "_fresh_topple", set())
@@ -1534,7 +1537,8 @@ class Expert:
                 c0 = self.grip
                 for i in range(1, ramp + 1):
                     yield from self._set_grip(c0 + (target - c0) * i / ramp, steps=1)
-                yield from self._set_grip(target, steps=8)
+                yield from self._set_grip(target, steps=int(os.environ.get("RC_PUB_TRAY_WASHER_HOLD", "4"))
+                                          if (self._tray_goal and _pub_tray_sim()) else 8)
             else:
                 # hidden tasks in SIMULATION only ('close8' in RC_SIM_HIDDEN): the plain close takes 8 steps, not 14 (the
                 # sim fingers reach the part in ~6). Camera, measure mode, on the 09:22 tree, s0-31: washer onto a
@@ -1545,6 +1549,10 @@ class Expert:
                 # 7 steps, not 9 (fresh-eyes oracle, 8 tray tasks x s0-7: -2 steps per lying pick, Q 1, 0 down)
                 quick_def = "7" if ((self._tray_goal and _hidden_sim_here("trayclose"))
                                     or _fix_has("RC_FIX_CLOSE", "quick7")) else "9"
+                # public tray in SIMULATION only (no precision measure on a tray goal): the quick close takes
+                # RC_PUB_TRAY_QUICK steps (camera, paired, bolt reps s0-63: 5 vs 9 = +0.54, 32 up / 0 down, 0 fails)
+                if self._tray_goal and _pub_tray_sim():
+                    quick_def = os.environ.get("RC_PUB_TRAY_QUICK", "5")
                 steps = int(os.environ.get("RC_CLOSE_QUICK", quick_def)) if quick else int(os.environ.get("RC_CLOSE_STEPS", close_def))
                 if getattr(self, "_in_topple", False) and _fix_has("RC_FIX_TPICK", "close5"):
                     steps = min(steps, 5)
@@ -1782,8 +1790,9 @@ class Expert:
             yield from self._move(p_t, R_t, speed=0.20, fine=True)
         elif self.fast and self._tray_goal and _tray_knob("RC_TRAY_DESCENT", "0") == "1":
             # no 2 cm up-and-back when the hover is at or under 2 cm (a washer lets go from the hover itself)
-            if float(self.tcp()[0][2] - p_t[2]) > 0.021:
-                yield from self._move(p_t + UP * 0.02, R_t, speed=0.20, fine=True)
+            dz = float(os.environ.get("RC_PUB_TRAY_DROP", "0.05")) if (tray is not None and _pub_tray_sim()) else 0.02
+            if float(self.tcp()[0][2] - p_t[2]) > dz + 0.001:
+                yield from self._move(p_t + UP * dz, R_t, speed=0.20, fine=True)
             # public/hidden tray in sim: let non-standing, non-M30 bolts and washers go 2 cm over the tray pose
             h_tray_airdrop = (
                 tray is not None
@@ -1890,8 +1899,15 @@ class Expert:
         goals = list(env.task.goals)
         # Put over every part that must lie down before it can go to its seat, then look once.
         toppled = []
+        self._late_topple = set()  # per episode
         for i, goal in enumerate(goals):
             kind = self._needs_topple(goal)
+            if kind == "nut" and i > 0 and _fix_has("RC_FIX_LATE", "nut") and self._nut_push_plan(goal.part) is None:
+                # put over (pick, tilt, drop) just before its own pick in _achieve: the gripper is then next to it.
+                # A nut that can be pushed over stays up-front: the late push was 17-36 steps slower on 5 of 5
+                # seeds with no bolt topple, and after a bolt topple it cost precision on seed 1 (Q 0.89, twice).
+                self._late_topple = getattr(self, "_late_topple", set()) | {goal.part}
+                continue
             if kind == "bolt":
                 yield from self._topple_bolt(goal.part, observe=False)
             elif kind == "nut":
@@ -1918,6 +1934,15 @@ class Expert:
         p, R = self.tcp()
         yield from self._move(np.array([p[0], p[1], max(p[2], 0.32)]), R, speed=0.25)
         yield from self._hold(40)  # the env ends the episode once the success hold is met
+
+    def _topple_late(self, name, topple):
+        """A topple inside _achieve. One that _script left for here (RC_FIX_LATE, fixture task in simulation): as
+        the up-front topple does, no separate look afterwards (the pick's own hover look finds the fallen part)."""
+        if name not in getattr(self, "_late_topple", ()) or getattr(self.env, "refine_part", None) is None:
+            yield from topple(name)
+            return
+        yield from topple(name, observe=False)
+        self._fresh_topple = getattr(self, "_fresh_topple", set()) | {name}
 
     def _needs_topple(self, goal) -> str | None:
         """'bolt' / 'nut' if the goal's part must first be put down lying / flat, else None."""
@@ -1982,7 +2007,7 @@ class Expert:
                     yield from self._bolt_lying_to_tray(name, goal, slot, slots)
             elif seat.kind == "hole_vertical":
                 if state != "lying":
-                    yield from self._topple_bolt(name)
+                    yield from self._topple_late(name, self._topple_bolt)
                     pos, rot = self.pose(name)
                     if abs(rot[2, 0]) > 0.6:
                         raise ExpertFail("bolt did not fall over")
@@ -1995,7 +2020,7 @@ class Expert:
                 yield from (self._flat_to_tray(name, goal, slot, slots) if flat else self._nut_edge_to_tray(name, goal, slot, slots))
             elif seat.kind == "hex_pocket":
                 if not flat:
-                    yield from self._topple_nut(name)
+                    yield from self._topple_late(name, self._topple_nut)
                     if abs(self.pose(name)[1][2, 2]) < 0.8:
                         raise ExpertFail("nut did not fall flat")
                 yield from self._nut_to_pocket(name, seat)
@@ -2148,7 +2173,9 @@ class Expert:
         R = topdown(finger)
         if part.shape == "washer":
             Rw, cw, ww = self._washer_bore_grasp(name)
-            yield from self._pick(name, Rw, cw, ww, depth=0.004, floor=0.0015, ramp=8, attempts=2,
+            # public tray in SIMULATION only (no precision measure on a tray goal): RC_PUB_TRAY_WASHER_RAMP
+            wr = int(os.environ.get("RC_PUB_TRAY_WASHER_RAMP", "8")) if (self._tray_goal and _pub_tray_sim()) else 8
+            yield from self._pick(name, Rw, cw, ww, depth=0.004, floor=0.0015, ramp=wr, attempts=2,
                                   retry_offset=0.0015 * unit(cw - pos))
         else:
             yield from self._pick(name, R, pos, width, depth=0.010)
@@ -2549,12 +2576,22 @@ class Expert:
         above = p_touch + UP * 0.025
         z_up = max(float(p0[2]), float(above[2]) - 0.02)
         try:
-            if z_up > p0[2] + 0.005:
-                yield from self._move(np.array([p0[0], p0[1], z_up]), R0, speed=0.40)
-            if _h4fast(self.env, "pressretime") or _fix_has("RC_FIX_PRESS", "retime"):
-                yield from self._stream_retime(self._plan_move(self.q, above, R, 0.40), FLANGE_SPEED)
+            if _h4fast(self.env, "pressqmove") and os.environ.get("RC_H4_PRESS_QMOVE", "1") == "1":
+                qc, ok = self.ik.solve(self.q, above, R)
+                if ok:
+                    qs = [self.q + (qc - self.q) * t for t in np.linspace(0.0, 1.0, 10)[1:]]
+                    yield from self._stream_retime(qs, FLANGE_SPEED)
+                else:
+                    if z_up > p0[2] + 0.005:
+                        yield from self._move(np.array([p0[0], p0[1], z_up]), R0, speed=0.40)
+                    yield from self._stream_retime(self._plan_move(self.q, above, R, 0.40), FLANGE_SPEED)
             else:
-                yield from self._move(above, R, speed=0.40)
+                if z_up > p0[2] + 0.005:
+                    yield from self._move(np.array([p0[0], p0[1], z_up]), R0, speed=0.40)
+                if _h4fast(self.env, "pressretime") or _fix_has("RC_FIX_PRESS", "retime"):
+                    yield from self._stream_retime(self._plan_move(self.q, above, R, 0.40), FLANGE_SPEED)
+                else:
+                    yield from self._move(above, R, speed=0.40)
         except ExpertFail:
             yield from self._transit(above, R)
         yield from self._move(p_touch + UP * 0.003, R, speed=0.12, fine=True)
