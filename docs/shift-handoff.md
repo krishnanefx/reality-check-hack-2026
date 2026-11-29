@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 04:18 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 04:26 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -31,6 +31,18 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 | ~06:21+ | stack onto the banked best | Candidate: `stanley/bundle12` 506f89d634bc0a24b1697cd635720dc99248803c (same tree as `yubo/bundle11-fixsim` a3dbe0c). Gate stress test PASS: every fix knob forced on in real mode is identical to e56f3ff. Plain forced-real pending. = e56f3ff + public FIXTURE sim-only look hold 0 (paired camera +0.46, se 0.16, -12.8 steps, 0 unfinished / 0 stops; bolt_to_tray bit-identical). Needs a forced-real check, then a Stanley no-trailer commit. Of the other fix-sim knobs, place / settle-sync / pregrip / fold-corr save steps but re-roll the nut Q (net <= 0), so they are off |
 | later | one uncertain change per slot on top of the banked best | Spare tickets: H4 tip 3 mm; H1 Y 1.0 mm. Devin fixes once they pass a paired GPU camera A/B |
 
+## H4 M24 PRESS (fresh-eyes, 04:22): camera A/B running, result ~04:45
+
+- **Build:** `yubo/bundle12-h4press` d1d50d1 = bundle12 506f89d + the patch. Knobs default OFF.
+- **H4 press (RC_M24_HPRESS=1):** carry the M24 by its head and drop it ~16 mm. Then close the pads and press the head flat before the 6-step latch; pad contact resets the hold, so the latch counts on a plumb bolt.
+  - Oracle on m24_hole + large_of s0-15: Q 0.714 -> 1.000, +7.39 (se 1.27), 32/32, 0 stops, +17 steps.
+  - Verifier's camera-like noise test: +10.0 (se 1.9).
+  - Fires only on a single-goal M24 bore (hidden, _speedups_here); public and H2/H3 proxies are row-identical.
+- **H1 BTW hover (RC_HEAD_HOVER_CLEAR_MM=10):** the head-grip hover keeps the M30 shank out of the washer and bore until after the fixture re-look. Oracle +1.66 pooled (se 0.81). Camera A/B next.
+- **Ship rule:** hp or hphov finishes 16/16 on m24_hole and large_of, 0 stops, pools > +2 over base. Per row, steps should be about +12 to +17; ~+100 means the head grasp slipped and fell back.
+- **If it passes:** 05:21 = bundle12 + press ON (it replaces the tip-1 ticket on that path). Needs a Stanley no-trailer commit, public identity and a quick forced-real.
+- **Dead ends (measured):** washer pre-offset (sign flips per seed; -0.68/-5.35); hover 25 mm (loses a rep); M16/M30 press (no such hidden task).
+
 ## REAL-ARM risk found 04:15 (krishnan-claude), fixes in progress
 
 - **The risk:** in real mode, estimator.refine_part returns None. So after every TOPPLE on the public fixture, the expert's hover look fails ("lost track of X after putting it down"), and the policy spends one of MAX_RETRIES=2 going home to re-plan.
@@ -38,7 +50,12 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **(B) Yubo, ships first:** `yubo/bundle12-real-retry` f06ae4f, on bundle12.
   - That failure gets its own budget, RC_REAL_TOPPLE_RETRIES=4 (0 = old behaviour). The recovery is unchanged.
   - Sim and every finishing rep are bit-identical; only would-be give-ups continue.
-  - Tests: Yubo's forced-real fixture s32-79 (~04:45), then krishnan-claude's s0-127.
+  - Yubo's forced-real fixture s32-79 result:
+  - With RC_RETRIES=0: old gives up 22/48, new finishes 48/48.
+  - Normal retries: 48/48 both, mean -0.03, 0 stops.
+  - 6/48 differ by +-1 recovery. Suspected cross-episode state in paired arms (Expert._fresh_topple is never cleared) or forced-real nondeterminism; an A/A check was asked of Bowen.
+- (A) Stanley WITHDREW it: real-mode _reobserve picks parts by read size without the task size prior, and real parts read one size up. krishnan-claude measured it at +1.12 if made size-safe.
+- Bowen is running f06ae4f vs 506f89d forced-real s0-79, nominal + perturbed; krishnan-claude's s0-127 lands ~04:45.
 - **(A) Stanley:** in real mode, don't mark a toppled part as a fresh topple. Re-observe from the side views at HOME instead (the pre-65880c5 path), so the failure never happens.
   - It changes every real topple rep, so it needs its own evidence. (B) rebases onto it later.
 - Arm path changes are Krishnan's call.
