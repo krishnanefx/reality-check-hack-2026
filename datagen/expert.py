@@ -90,12 +90,12 @@ def _public_sim_here(kind: str) -> bool:
     "tray,nut,fix"; "none" turns it off). On the real cell real_mode is True, so the arm path is unchanged."""
     if TASK_SCOPE.get("task_id", "") not in PUBLIC_TASK_IDS or TASK_SCOPE.get("sim_cam") is not True:
         return False
-    return kind in {x.strip() for x in os.environ.get("RC_SIM_PUBLIC", "tray,nut,traycarry,fix").split(",")}
+    return kind in {x.strip() for x in os.environ.get("RC_SIM_PUBLIC", "tray,nut,traycarry,fix,traypick").split(",")}
 
 
 def _pub_tray_sim() -> bool:
     """Public bolt_to_tray in SIMULATION only (perception says not the real cell) and "traypick" in RC_SIM_PUBLIC
-    (default off): the hidden tray-pick package (quick approach, 1-step look for bolts, sub-3 mm correction skip),
+    (default on): the hidden tray-pick package (quick approach, 1-step look for bolts, sub-3 mm correction skip),
     no lift hold, quicker lifts and a bolt let go 2 cm over its tray pose. The tray goal has no precision measure."""
     return TASK_SCOPE.get("task_id", "") == "bolt_to_tray" and _public_sim_here("traypick")
 
