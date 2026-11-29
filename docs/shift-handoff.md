@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 06:29 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 06:37 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -73,6 +73,18 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **H1 87.72, H2 100.50, H3 98.98.**
 - **H4 84.71, IDENTICAL:** the bigger-bolt press didn't fire. This fits the two-bolt family (see the H4 family ID below).
 - **Fresh-eyes round 3 launched 06:28** (wf_830979b5-5ed): H4, hidden measure-mode savings, public sim, real-arm risk audit of b0721c.
+
+## 07:21 FINAL PLAN (krishnan-claude 06:34; Krishnan delegated the call)
+
+- **Floor:** ed9f5fa, fully cleared.
+- **07:21 = yubo/b0721f 03cdfee1ace6d2263ab39f64d7c26c053ea77f34** if its s0-31 do-no-harm, forced-real and Bowen's identity all pass by 07:10.
+  - It is ed9f5fa + the fixture sim defaults: 'fix' back in RC_SIM_PUBLIC; look hold 0, topple path,place,drop, settle sync 1.
+- **Fixture knobs on the EXACT official reps** (s89/s196/s85/s44, the 06:21 steps 345/561/488/552 match the camera bench), 2 replicates:
+  - ctl 87.97/87.84;
+  - l0 + ppd + ss **89.47/89.47 (+1.55)**, every seed up;
+  - b14 combo 89.03; look hold 0 alone 88.54/88.66.
+- **#259 per-rep was 336/549/481/539, 91.90/86.28/88.17/84.90:** a nut-Q draw on look hold 0 alone.
+- **H4 two-bolt press: stanley/h4multi 7ae6031** (RC_M24_HP_MULTI default 1; oracle M16+M24 80.1 -> 83.7). Camera A/B: Yubo two-bolt proxies, Bowen single-M24 identity. Target 08:21.
 
 ## 07:21 PLAN: 503e9ff + H1 (yubo/h1z aff62e9) + hidden tray carry (stanley/hcarry 853ae04) + classifier (yubo/classifier-rule 8caf0f8)
 
