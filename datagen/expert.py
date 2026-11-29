@@ -1674,7 +1674,8 @@ class Expert:
 
     def _bolt_to_hole(self, name, seat, tilt: float = math.radians(15), toward_head: float = 0.0):
         part = self.part(name)
-        head = os.environ.get("RC_BOLT_HEAD", "0")
+        scoped = _speedups_here()
+        head = os.environ.get("RC_BOLT_HEAD", "m30" if scoped else "0") if scoped else "0"
         goal = next((g for g in self.env.task.goals if g.part == name), None)
         size = part.part_id.split("_")[1].split("x")[0]  # "m30"
         btw_head = os.environ.get("RC_BTW_HEAD", "1") == "1" and bool(getattr(goal, "on", ""))
