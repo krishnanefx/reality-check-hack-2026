@@ -25,6 +25,17 @@ def instrument(knob):
                     event['fresh_at_entry'] = args[0] in getattr(self, '_fresh_topple', set())
                     event['axis_at_entry'] = self.pose(args[0])[1][:, 0].tolist()
                     event['h1_gate'] = getattr(self, '_h1_sim', lambda *_: False)(args[0], knob)
+                    truth = getattr(self, '_trace_truth_env', None)
+                    if truth is not None and self.part(args[0]).shape == 'bolt':
+                        event['scene_at_entry'] = {
+                            n: {'pos': truth.part_pose(n)[0].tolist(),
+                                'axis': truth.part_pose(n)[1][:, 0].tolist(),
+                                'part_id': obj.part.part_id}
+                            for n, obj in truth._parts.items()}
+                        event['contacts_at_entry'] = [
+                            (truth.model.geom(c.geom1).name, truth.model.geom(c.geom2).name, float(c.dist))
+                            for c in truth.data.contact if 'bolt' in str(truth.model.geom(c.geom1).name)
+                            or 'bolt' in str(truth.model.geom(c.geom2).name)]
             if _name in ('_move', '_transit'):
                 event['from'] = np.round(self.tcp()[0], 4).tolist()
                 event['to'] = np.round(args[0], 4).tolist()
@@ -36,6 +47,18 @@ def instrument(knob):
                 self._trace_depth = event['depth']
                 event['end'] = getattr(self, '_trace_tick', 0)
                 event['steps'] = event['end'] - start
+                if _name == '_pick' and args and self.part(args[0]).shape == 'bolt':
+                    estimate_pos, estimate_rot = self.pose(args[0])
+                    event['estimated_pos_after'] = estimate_pos.tolist()
+                    event['estimated_axis_after'] = estimate_rot[:, 0].tolist()
+                    truth = getattr(self, '_trace_truth_env', None)
+                    if truth is not None:
+                        matches = [n for n, obj in truth._parts.items()
+                                   if obj.part.part_id == self.part(args[0]).part_id]
+                        if len(matches) == 1:
+                            truth_pos, truth_rot = truth.part_pose(matches[0])
+                            event['true_pos_after'] = truth_pos.tolist()
+                            event['true_axis_after'] = truth_rot[:, 0].tolist()
                 if 'q_from' in event:
                     event['joint_travel'] = np.round(np.abs(self.q-event.pop('q_from')), 3).tolist()
                 self._trace_events.append(event)
@@ -67,7 +90,11 @@ def main():
     p.add_argument('--leaning-only', action='store_true')
     p.add_argument('--camera', default='')
     p.add_argument('--task', default='sim_bolt_through_washer')
+    p.add_argument('--set-env', action='append', default=[], metavar='KEY=VALUE')
     a=p.parse_args()
+    for entry in a.set_env:
+        key, value = entry.split('=', 1)
+        os.environ[key] = value
     os.environ['RC_SAFETY_STOP']='enforce'
     instrument(a.knob)
     if a.task.startswith('var_'):
@@ -77,6 +104,9 @@ def main():
         definition=task_catalog()[a.task]
     env=TabletopEnv(definition)
     env.render=False
+    # Diagnostic ground truth is read only by the trace wrapper, never policy logic.
+    from datagen.expert import Expert
+    Expert._trace_truth_env = env
     rows=[]
     selected=0
     for seed in parse_seeds(a.seeds):
@@ -98,7 +128,7 @@ def main():
             with contextlib.redirect_stdout(log):
                 pol.load()
                 r=run_episode(env,pol,a.task,seed,{'profile':'public'})
-            r.update(arm=arm, knob=a.knob, bolt_id=pid, axis_z=axis, phases=sorted(pol.expert._trace_events,key=lambda e:(e['start'],e['depth'])),
+            r.update(arm=arm, knob=a.knob, env_overrides=a.set_env, bolt_id=pid, axis_z=axis, phases=sorted(pol.expert._trace_events,key=lambda e:(e['start'],e['depth'])),
                      protective_stop=getattr(env,'protective_stop',None), planner_log=log.getvalue())
             from datagen.expert import TASK_SCOPE
             r['scope']=dict(TASK_SCOPE)

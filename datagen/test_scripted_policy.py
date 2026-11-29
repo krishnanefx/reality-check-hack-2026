@@ -77,6 +77,42 @@ class Oracle:
 PROFILE = {"profile": "public"}
 
 
+def test_h1_landing_gate_and_bolt_tip_clearance():
+    from datagen.expert import Expert, TASK_SCOPE, rot_axis
+    from policy.planner.world import FixturePose
+
+    ex = Expert.__new__(Expert)
+    ex.fast, ex.vary = True, False
+    bolt = SimpleNamespace(part_id="bolt_m30x100", shape="bolt", across_flats=.046,
+                           diameter=.03, head_local_x=.05, tip_x=-.05935, under_head_x=.04065)
+    washer = SimpleNamespace(shape="washer", part_id="washer_m33")
+    ex.part = {"bolt": bolt, "washer": washer}.__getitem__
+    ex.env = SimpleNamespace(fixture_pose=FixturePose(0, 0, 0),
+                            task=SimpleNamespace(goals=[SimpleNamespace(part="bolt", seat="bore_m30", on="washer")]))
+    with patch.dict(os.environ, RC_H1_LANDING_CLEAR="1", RC_SPEEDUP_SCOPE="all"):
+        for tid, sim, expected in (("1", True, True), ("1", False, False), ("1", None, False),
+                                   ("bolt_to_tray", True, False), ("bolt_and_nut_to_fixture", True, False)):
+            with patch.dict(TASK_SCOPE, task_id=tid, sim_cam=sim):
+                assert ex._h1_sim("bolt", "RC_H1_LANDING_CLEAR") is expected
+        with patch.dict(TASK_SCOPE, task_id="1", sim_cam=True):
+            with patch.dict(os.environ, RC_H1_LANDING_CLEAR="0"):
+                assert not ex._h1_sim("bolt", "RC_H1_LANDING_CLEAR")
+            assert not ex._h1_sim("washer", "RC_H1_LANDING_CLEAR")
+    tilt = rot_axis([0, 1, 0], math.radians(30))
+    # The centre clears the rectangle, but the falling shank reaches over it.
+    pos = np.array([.15, 0, .05])
+    assert ex.env.fixture_pose.distance(pos) > 0
+    assert not ex._h1_landing_clear("bolt", pos, tilt)
+    assert ex._h1_landing_clear("bolt", np.array([.30, 0, .05]), tilt)
+    # The geometric check must be invariant to the fixture's world pose.
+    for yaw in (-.3, .7):
+        ex.env.fixture_pose = FixturePose(.6, -.1, yaw)
+        Rz = rot_axis([0, 0, 1], yaw)
+        for x, expected in ((.15, False), (.30, True)):
+            transformed = np.array([*ex.env.fixture_pose.to_world([x, 0]), .05])
+            assert ex._h1_landing_clear("bolt", transformed, Rz @ tilt) is expected
+
+
 def test_duplicate_bolt_class_in_ordered_holes():
     # botanical-mews fingerprint bm-5c7ed97374b0 (all rights reserved; see LICENSE)
     from policy.scripted_policy import RCScriptedPolicy

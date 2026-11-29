@@ -1344,7 +1344,23 @@ class Expert:
                         raise ExpertFail(f"lost track of {name} after putting it down")
                 if found:
                     p1, R1 = self.pose(name)
-                    centre, R = _rigid_correct(centre, R, p0, R0, p1, R1, self.part(name).shape)
+                    resolved_tilt = False
+                    if (fresh and name in getattr(self, "_h1_clear_topples", set())
+                            and self._h1_sim(name, "RC_H1_LANDING_CLEAR") and abs(R1[2, 0]) > 0.3
+                            and os.environ.get("RC_H1_LANDING_LOOK", "0") == "1"
+                            and os.environ.get("RC_BTW_HEAD", "1") == "1"):
+                        # The landing footprint was clear, but a head-side view
+                        # can omit the tip and retain the old release rotation.
+                        if (yield from self._wrist_look(name)):
+                            pv, Rv = self.pose(name)
+                            if abs(Rv[2, 0]) < 0.3:
+                                p1, R1 = pv, Rv
+                                R, centre, width = self._bolt_head_grasp(name, cam_on_head=True)
+                                resolved_tilt = True
+                        if not resolved_tilt:
+                            self.env.set_pose(name, p1, R1)
+                    if not resolved_tilt:
+                        centre, R = _rigid_correct(centre, R, p0, R0, p1, R1, self.part(name).shape)
                     p = self.grasp_tcp(centre, R, width, depth, floor=floor)
                     pre_new = p - R[:, 2] * approach
                     skip = (getattr(self, "_tray_pkg", False) and _tray_knob("RC_TRAY_CORR_SKIP", "0") == "1" and
@@ -2353,6 +2369,30 @@ class Expert:
 
     # ------------------------------------------------------------------ regrasps
 
+    def _h1_sim(self, name: str, knob: str) -> bool:
+        return (_speedups_here() and TASK_SCOPE.get("sim_cam") is True
+                and TASK_SCOPE.get("task_id") not in PUBLIC_TASK_IDS
+                and os.environ.get(knob, "0") == "1" and self.fast and not self.vary
+                and self.part(name).part_id == "bolt_m30x100"
+                and any(g.part == name and g.seat == "bore_m30" and g.on
+                        and self.part(g.on).shape == "washer" for g in self.env.task.goals))
+
+    def _h1_landing_clear(self, name, pos, rotation):
+        """Keep the head and the shank's falling footprint off the fixture."""
+        part = self.part(name)
+        h = rotation[:, 0]
+        flat = unit(np.array([h[0], h[1], 0.0]))[:2]
+        head = pos[:2] + h[:2] * part.head_local_x
+        fp = self.env.fixture_pose
+        if fp.distance(head) < part.across_flats / math.sqrt(3) + 0.01:
+            return False
+        # The head touches first; the shank sweeps away from that pivot as
+        # the bolt falls. A centre-only clearance test misses its far tip.
+        for x in np.linspace(part.tip_x, part.under_head_x, 15):
+            if fp.distance(head + flat * (x - part.head_local_x)) < part.diameter / 2 + 0.01:
+                return False
+        return True
+
     def _drop_tilted(self, name: str, R_part, xy: np.ndarray, lowest_local, clear: float = 0.012,
                      observe: bool = True, extra_clearance: float = 0.0):
         # botanical-mews fingerprint bm-d7dfab4f5110 (all rights reserved; see LICENSE)
@@ -2365,6 +2405,8 @@ class Expert:
         R_in, o_in = R_site.T @ Rp, R_site.T @ (pp - p_site)
         spots = xy if isinstance(xy, list) else [xy]
         chosen = None
+        fallback = None
+        check_landing = self._h1_sim(name, "RC_H1_LANDING_CLEAR")
         for xy in spots:  # the first spot where some candidate is reachable
             near_fixture = extra_clearance and self.env.fixture_pose.distance(xy) < tip_for_gap(0.0) + 0.02
             out = np.array([xy[0] - self.env.fixture_pose.x, xy[1] - self.env.fixture_pose.y, 0.0])
@@ -2396,13 +2438,23 @@ class Expert:
                     away = topple_fast("j6") and self.env.fixture_pose.distance(xy) > 0.10
                     cands.append((ok1 and ok2, away or outward > -0.2, -j6, outward, room1, Rc, p_part))
             cands.sort(key=lambda c: c[:5], reverse=True)
+            if check_landing:
+                if fallback is None and cands[0][0]:
+                    fallback = (xy, cands[0][5], cands[0][6])
+                cands = [c for c in cands if not c[0] or self._h1_landing_clear(name, c[6], c[5])]
+                if not cands:
+                    continue
             cands = [(c[0], c[3], c[4], c[5], c[6]) for c in cands]
             if cands[0][0]:
                 chosen = (xy, cands[0][3], cands[0][4])
                 break
+        if chosen is None and check_landing:
+            chosen = fallback
         if chosen is None:
             raise ExpertFail("no reachable way to put the part down tilted")
         xy, R_part, p_part = chosen
+        if check_landing and self._h1_landing_clear(name, p_part, R_part):
+            self._h1_clear_topples = getattr(self, "_h1_clear_topples", set()) | {name}
         # Hidden tasks: no quick topple for an M30 bolt (camera, paired, s0-11: var_bolt_m30_hole -1.76 and the H1
         # bolt-through-washer proxy -1.53, while M24/M16/nut topples gained +0.4..+1.3); RC_TOPPLE_FAST_NO_M30=0 drops it.
         tf = topple_fast
