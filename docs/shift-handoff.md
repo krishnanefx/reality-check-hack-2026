@@ -64,7 +64,8 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
   - M24/M16/nut +0.25..1.32, pooled +0.40 (se 0.13);
   - 0 unfinished, 0 stops.
 - **Expected:** about +0.3 total over 05:21.
-- **Still needed:** forced-real on ba199fc.
+- Forced-real PASS (krishnan-claude 05:14): tray 32/32 + fixture 32/32 identical, 0 stops. **FULLY CLEARED for 06:21.**
+- A 35-task catalog safety net (b14-equivalent knobs vs b16 defaults, s0-3) is running; it should finish ~05:30.
 
 ## 06:21 candidates (04:56; updated 05:05)
 
