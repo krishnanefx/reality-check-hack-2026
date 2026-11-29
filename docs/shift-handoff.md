@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 04:45 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 04:45 London (checks to 04:44). The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -40,6 +40,10 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
   - H2 should move (tray-pick package);
   - fixture +~0.46 (sim look hold);
   - tray, H1 and H3 should equal #247.
+- Extra checks (04:41-04:44):
+  - 35-task catalog s0-3: only the single-M24 proxies move; 0 unfinished, 0 stops.
+  - Wide press check s16-47 on hx_m24 / var_bolt_m24 / var_large_of: +8.37 pooled (se 0.73), 96/96, 0 stops, 0 slips, Q 0.68 -> 1.00.
+  - Expected H4 ~90-92 if H4 is a single-M24 bore task.
 - If H4 drops below 83.13, the press didn't fit H4: 06:21 sets RC_M24_HPRESS default 0. Same for H2 vs 100.50 with the pick package (RC_TRAY_APPROACH2 etc.).
 
 ## 05:21 RECOMMENDATION (04:32): bundle12 + H4 press + real-arm retry fix
