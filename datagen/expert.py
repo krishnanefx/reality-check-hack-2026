@@ -2519,7 +2519,16 @@ class Expert:
                 # only thread it on: let go with its centre RC_WOB_THREAD_MM (default 4) below the shank tip, so it
                 # cannot pick up sideways motion before it is on the shank. Oracle, standing M30, s0-31 even:
                 # 98.57 -> 101.38 (+2.81, 13 up / 3 down, worst -0.35, 0 fails); 10 mm +3.39 but worst -7.8.
-                thr = os.environ.get("RC_WOB_THREAD_MM", "8").strip().lower()
+                # SIMULATION only (sim_cam): 12 mm. The washer falls ~90 mm and is still rocking ~50 ms after it hits
+                # the head; when the first sample after the impact sees it slow (< the engine's 0.08 m/s rest speed)
+                # the success hold starts on it and Q takes 'washer_m33 height' (0.5-1.4 mm off the face; it is
+                # flat 50 ms later). From 8 mm the impact lands just after a 50 ms sample; 4 mm less fall moves it a
+                # few ms earlier, so that first sample comes later after the impact. Camera mode, standing M30, even
+                # s0-255 (128), aim -0.6: 106.96 -> 107.74 (height-limited 8 -> 4, any height dip in the hold
+                # 15 -> 7, 0 fails both); aim -0.7: 107.16 -> 108.06; wide profile 101.51 -> 102.18 (dips 17 -> 7,
+                # same 5 unrelated fails). 10 mm: 106.86 (19 dips); 16 mm: 108.13 public, 101.85 wide.
+                thr = os.environ.get("RC_WOB_THREAD_MM",
+                                     "12" if TASK_SCOPE.get("sim_cam") is True else "8").strip().lower()
                 if thr not in ("", "off", "none"):
                     z = float(top[2]) - float(thr) / 1000.0
         # Hidden tasks, SIMULATION only (sim_cam): the sim gripper holds the washer ~0.7 mm off along tool Y (the same
