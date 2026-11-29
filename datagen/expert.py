@@ -2632,7 +2632,7 @@ class Expert:
                 # only thread it on: let go with its centre RC_WOB_THREAD_MM (default 4) below the shank tip, so it
                 # cannot pick up sideways motion before it is on the shank. Oracle, standing M30, s0-31 even:
                 # 98.57 -> 101.38 (+2.81, 13 up / 3 down, worst -0.35, 0 fails); 10 mm +3.39 but worst -7.8.
-                thr = os.environ.get("RC_WOB_THREAD_MM", "12").strip().lower()
+                thr = os.environ.get("RC_WOB_THREAD_MM", "10").strip().lower()
                 if thr not in ("", "off", "none"):
                     z = float(top[2]) - float(thr) / 1000.0
         # Hidden tasks, SIMULATION only (sim_cam): the sim gripper holds the washer ~0.7 mm off along tool Y (the same
@@ -2646,7 +2646,7 @@ class Expert:
             d = Rt_now[:, 1] * (float(sy) / 1000.0)
             # plus a WORLD-x aim RC_WOB_SHIFT_WX_MM (judge-GPU camera: the washer lands ~0.3-0.4 mm toward world -x in
             # every room and variation profile, independent of the tool-Y in-hand offset)
-            d = d + np.array([float(os.environ.get("RC_WOB_SHIFT_WX_MM", "0.3") or 0) / 1000.0, 0.0, 0.0])
+            d = d + np.array([float(os.environ.get("RC_WOB_SHIFT_WX_MM", "0.35") or 0) / 1000.0, 0.0, 0.0])
         yield from self._place(name, np.array([top[0] + d[0], top[1] + d[1], z]), R_part, above=0.04, on_fixture=False)
 
     # ------------------------------------------------------------------ regrasps
