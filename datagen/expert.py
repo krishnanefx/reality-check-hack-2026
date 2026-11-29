@@ -1296,7 +1296,7 @@ class Expert:
         pre = p - R[:, 2] * approach
         self.grip = max(self.grip, cmd_for_gap(gap))
         low = None
-        if not self.vary and self.fast and topple_fast("repick") and name in getattr(self, "_fresh_topple", set()):
+        if not self.vary and self.fast and (topple_fast("repick") or getattr(self, "_btw_fast_topple", False)) and name in getattr(self, "_fresh_topple", set()):
             low = self._low_transit(name, pre, R)
         if self.vary:  # arrive a little off, then correct at height before the straight descent
             yield from self._transit(pre + self._hover_noise(), R)
@@ -1669,6 +1669,8 @@ class Expert:
         for i, goal in enumerate(goals):
             kind = self._needs_topple(goal)
             if kind == "bolt":
+                if self._btw_defer_topple(goal):
+                    continue
                 yield from self._topple_bolt(goal.part, observe=False)
             elif kind == "nut":
                 if any(self.part(g.part).shape == "bolt" and g.seat in env.seats and
@@ -1694,6 +1696,14 @@ class Expert:
         p, R = self.tcp()
         yield from self._move(np.array([p[0], p[1], max(p[2], 0.32)]), R, speed=0.25)
         yield from self._hold(40)  # the env ends the episode once the success hold is met
+
+    def _btw_defer_topple(self, goal) -> bool:
+        return (
+            _speedups_here()
+            and TASK_SCOPE.get("sim_cam") is True
+            and os.environ.get("RC_BTW_DEFER_TOPPLE", "1") == "1"
+            and bool(getattr(goal, "on", ""))
+        )
 
     def _needs_topple(self, goal) -> str | None:
         """'bolt' / 'nut' if the goal's part must first be put down lying / flat, else None."""
@@ -1751,12 +1761,36 @@ class Expert:
                 else:
                     yield from self._bolt_lying_to_tray(name, goal, slot, slots)
             elif seat.kind == "hole_vertical":
+                defer_btw = self._btw_defer_topple(goal)
+                btw_fast = defer_btw and os.environ.get("RC_BTW_TOPPLE_FAST", "0") == "1"
                 if state != "lying":
-                    yield from self._topple_bolt(name)
+                    if defer_btw:
+                        prev_fast = getattr(self, "_btw_fast_topple", False)
+                        self._btw_fast_topple = btw_fast
+                        try:
+                            yield from self._topple_bolt(name, observe=False)
+                        finally:
+                            self._btw_fast_topple = prev_fast
+                        if os.environ.get("RC_TOPPLE_LOOK", "0") != "1" and getattr(self.env, "refine_part", None) is not None:
+                            self._fresh_topple = getattr(self, "_fresh_topple", set()) | {name}
+                        else:
+                            found = yield from self._wrist_look(name)
+                            if not found:
+                                yield from self._reobserve([name])
+                    else:
+                        yield from self._topple_bolt(name)
                     pos, rot = self.pose(name)
                     if abs(rot[2, 0]) > 0.6:
                         raise ExpertFail("bolt did not fall over")
-                yield from self._bolt_to_hole(name, seat)
+                if btw_fast:
+                    prev_fast = getattr(self, "_btw_fast_topple", False)
+                    self._btw_fast_topple = True
+                    try:
+                        yield from self._bolt_to_hole(name, seat)
+                    finally:
+                        self._btw_fast_topple = prev_fast
+                else:
+                    yield from self._bolt_to_hole(name, seat)
             else:
                 raise ExpertFail(f"bolt to {seat.kind}")
         elif part.shape == "nut":
@@ -2406,7 +2440,9 @@ class Expert:
         # Hidden tasks: no quick topple for an M30 bolt (camera, paired, s0-11: var_bolt_m30_hole -1.76 and the H1
         # bolt-through-washer proxy -1.53, while M24/M16/nut topples gained +0.4..+1.3); RC_TOPPLE_FAST_NO_M30=0 drops it.
         tf = topple_fast
-        if (_speedups_here() and os.environ.get("RC_TOPPLE_FAST_NO_M30", "1") == "1"
+        if getattr(self, "_btw_fast_topple", False):
+            tf = lambda key: key in {"place", "path", "drop", "repick"}  # noqa: E731
+        elif (_speedups_here() and os.environ.get("RC_TOPPLE_FAST_NO_M30", "1") == "1"
                 and self.part(name).part_id.startswith("bolt_m30")):
             tf = lambda key: False  # noqa: E731
         # Carry it over the drop spot first with the gripper as it is (vertical, nothing hanging low),
