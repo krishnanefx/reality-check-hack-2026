@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 06:45 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 06:50 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -73,6 +73,19 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **H1 87.72, H2 100.50, H3 98.98.**
 - **H4 84.71, IDENTICAL:** the bigger-bolt press didn't fire. This fits the two-bolt family (see the H4 family ID below).
 - **Fresh-eyes round 3 launched 06:28** (wf_830979b5-5ed): H4, hidden measure-mode savings, public sim, real-arm risk audit of b0721c.
+
+## 06:50 status
+
+- **07:21:**
+  - b0721f forced-real PASS (krishnan-claude): tray + fixture bit-identical to ed9f5fa in real mode.
+  - Stanley's same-tree commit: **stanley/b0721f bb831d86ad0cd82272e3a0d5b15511fbd3d04d49**.
+  - Only Bowen's 35-task identity is outstanding. If it passes by 07:10, Bowen submits bb831d8; otherwise ed9f5fa.
+- **Extra fixture knobs on top of b0721f** (camera, s0-15 + official): j6/repick -0.03, pregrip 0 +0.06, fold corr 0.005 -0.94. b0721f's knob set is final.
+- **H4, 08:21 candidate = stanley/h4multi2 c17b54e30f50c40323eb50b263ae154a6388ff7e** (on bb831d8, default on). It presses only when the M24 is goals[-1] and every goal is a bolt into a hole_vertical seat.
+  - Camera MEASURE, s0-23: **hx_two_bolts_m16_m24 +4.36 (se 1.28)**, 17 up / 7 down, worst -13.2, 0 stops.
+  - IDENTICAL 24/24 on two_bolts_m24_first, var_bolt_m24_nut_m30_fixture, hx_m24, var_small_of_m24_m30, var_large_of_m16_m24.
+  - s24-63 widening is running.
+  - Dropped: 7ae6031 (fails bolt+nut fixture) and yubo/h4last 1de2430 (fires on only 3/12).
 
 ## 06:45 status
 
