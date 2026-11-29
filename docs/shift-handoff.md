@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 07:17 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 07:24 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -105,6 +105,11 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
   - Stack: 214fc13 -> 3881e6c -> 181db6a -> M16.
   - Gates left: Bowen's 35-task identity vs 3881e6c and krishnan-claude's forced-real.
   - Stanley makes a clean same-tree port for submission.
+- **08:21 SUBMIT SHA = stanley/b0821 8a085d49b6aa36f676397ca84047ba2f7e1ad467** (tree verified == 397ebb8; no trailers). Never submit 397ebb8 itself; it carries a Co-Authored-By trailer.
+  - Forced-real PASS (krishnan-claude 07:22): var_bolt_m16_hole, WOB and tray identical; fixture matches; 0 stops.
+  - Stack spot-check, camera: wob_m24 +10.2, m16_hole +7.9, M30 WOB +1.2.
+  - The M16 press also fires as the LAST goal in M24-first two-bolt scenes: camera pooled 48 pairs +1.04 (se 0.74), 0 failures; M16-then-M24 identical. Kept as is.
+  - Left: Bowen's identity vs 3881e6c (~07:35). Submitter: Bowen. Final SHA posted 08:10.
 
 ### 08:21 PLAN (krishnan-claude 07:07)
 
