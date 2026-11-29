@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 07:55 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 08:00 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -73,6 +73,18 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **H1 87.72, H2 100.50, H3 98.98.**
 - **H4 84.71, IDENTICAL:** the bigger-bolt press didn't fire. This fits the two-bolt family (see the H4 family ID below).
 - **Fresh-eyes round 3 launched 06:28** (wf_830979b5-5ed): H4, hidden measure-mode savings, public sim, real-arm risk audit of b0721c.
+
+## 09:21 CANDIDATE STACK (in test, 08:00): SHA by 09:00, gates by 09:10
+
+Floor: whatever 08:21 submits (ladder: 2bb6ec8 = 8a085d4 + realgrip 738e57e + sim-only quick topples, else 738e57e, else 8a085d4). Bowen's sim identity check passed: 738e57e vs 8a085d4 140/140 bit-identical.
+
+| Add-on | Branch / SHA | Evidence | Status |
+|---|---|---|---|
+| Public tray traypick (sim) | yubo/traypick dff3491 | bolt_to_tray s0-63 +1.64 tray, 64/64 up | READY (needs port + gates) |
+| Joint step 0.0495 (sim, hidden + public) | yubo/steplim (on dff3491) | s0-15: H4 +1.23, fixture +0.54, tray +0.23, H2-like +0.36; BTW +0.05 with one -11.4 | wider s16-47 running; default not wired yet |
+| Real gripper command scale + 12-step close (real only) | yubo/realgrip ee3ce98 | full real-gripper emulation: fixture +1.95 / tray -0.15 vs 0daa350 | diagnostics running (tb_realgrip3d) |
+| H4 last-M24 settle trim (sim) | yubo/h4settle 71a9a4a (Devin #3) | Devin local camera +0.55, -3.8 steps | Modal A/B pending (GPU) |
+| Fixture M30 nut in-hand x bias 0.6 mm (sim) | yubo/nutbias 7c08219 (Devin #2), default off | Devin local camera: nut Q 1.000 in 32/32 pairs | Modal A/B pending (GPU) |
 
 ## 07:55 additions
 
