@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 06:21 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 06:29 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -65,6 +65,14 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
   - Bowen's 35-task identity vs 143ef54 pending.
 - **Expected:** ~94.15 (bank) + ~1.0..1.4 (H4) = ~95.2-95.5.
 - **If H4 still doesn't move at 06:21,** H4 is probably MULTI-GOAL (the press requires 1 goal). Devin #3 is building that contingency.
+
+## 06:21 (Bowen submitted 503e9ff) = 94.15, NEW TEAM BEST; DAVE 94.88, gap 0.73
+
+- **tray 107.24:** reps 125/125/132/132, Q 1.0.
+- **fixture 88.10:** reps 345/561/488/552, = camera s196 561, s85 488, s44 552 + a 345-step seed. Official fixture seeds confirmed.
+- **H1 87.72, H2 100.50, H3 98.98.**
+- **H4 84.71, IDENTICAL:** the bigger-bolt press didn't fire. This fits the two-bolt family (see the H4 family ID below).
+- **Fresh-eyes round 3 launched 06:28** (wf_830979b5-5ed): H4, hidden measure-mode savings, public sim, real-arm risk audit of b0721c.
 
 ## 07:21 PLAN: 503e9ff + H1 (yubo/h1z aff62e9) + hidden tray carry (stanley/hcarry 853ae04) + classifier (yubo/classifier-rule 8caf0f8)
 
