@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 06:37 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 06:45 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -73,6 +73,30 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **H1 87.72, H2 100.50, H3 98.98.**
 - **H4 84.71, IDENTICAL:** the bigger-bolt press didn't fire. This fits the two-bolt family (see the H4 family ID below).
 - **Fresh-eyes round 3 launched 06:28** (wf_830979b5-5ed): H4, hidden measure-mode savings, public sim, real-arm risk audit of b0721c.
+
+## 06:45 status
+
+- **07:21 submitter = BOWEN.** Krishnan does not submit this hour; Krishnan makes the ed9f5fa vs b0721f call at 07:10.
+- **b0721f fixture knobs, do-no-harm PASS**, camera, enforce, paired vs ed9f5fa:
+  - s0-31: +1.20 (se 0.15), 31 up / 1 down (worst -0.5), 32/32, 0 stops, -37.5 steps/rep;
+  - official reps (3rd replicate): +1.45, 4/4 up;
+  - fold corr 0.01 added: worse on s0-31 (+1.04, worst -3.7), so it stays out.
+- **H4 multi-goal press:**
+  - Stanley's unrestricted 7ae6031: camera measure two_bolts_m16_m24 +1.86 (se 0.91) but +17.6 steps; two_bolts_m24_first -10.55 with 2/16 unfinished.
+  - krishnan-claude's forced-real: var_bolt_m24_nut_m*_fixture fails 3-4/8. **DO NOT SHIP 7ae6031.**
+  - Replacement: **yubo/h4last 1de2430** (on b0721f) = Devin #3's M24-LAST patch (default off, RC_M24_HP_MULTI=1, never presses an explicit M24-first) + a bolt-only guard (every goal a bolt into a bore; RC_M24_HP_MULTI_BOLTS_ONLY).
+    - Devin oracle: two_bolts +6.5; local camera +2.25.
+    - Camera A/B running: two-bolt specs, bolt+nut fixture (must be identical), single-M24 (must be identical).
+- **Devin round 4 reports:**
+  - #1: Z 1.2-1.3 mm is the best on s0-3 locally.
+  - #2: guarded real-mode re-observe = forced-real fixture +0.48, topple retries 29 -> 0, 0 stops. Not in the arm build until a real post-topple replay.
+  - #3: the M24-last patch above.
+  - #4: H2 is probably a standing-bolt tray goal; the carry (in 07:21) is the best lever.
+- **Devin round 5 (due 07:40 UTC):**
+  - #1: H1 long reps;
+  - #2: re-observe on real frames;
+  - #3: trim M24-last steps + last-M16 seat;
+  - #4: H3 washer-on-bolt steps.
 
 ## 07:21 FINAL PLAN (krishnan-claude 06:34; Krishnan delegated the call)
 
