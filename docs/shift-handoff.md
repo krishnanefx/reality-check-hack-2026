@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 08:17 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 08:22 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -95,7 +95,8 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 | Fixture nut bias 0.6 mm (sim) | Devin local camera: nut Q 1.0 in 32/32 | Modal A/B pending |
 | Hidden traystep (sim) | camera s0-15: nut to tray +2.05, rt_17 +1.27, M16 standing +1.13, rt_09 +0.72; 64/64 up, 0 stops. H2 +1.1..2.0 = +0.21..0.38 total | READY: yubo/traystep 367eace (on 038c410) |
 | H3 wobstep (sim): washer last 2 cm onto the M30 shank at 0.20 m/s | oracle +14.9/rep, but CAMERA s0-47 -3.36 (se 2.21), 1 unfinished, one -23 | **DEAD** |
-| steplim flange peak | substep tool0 peak (the judge's SafetyBox.speed), 9 families s0-7: max 0.4485 with vs 0.4479 without; force/momentum/power unchanged | **CLEAR** (fixture rows pending) |
+| steplim flange peak | substep tool0 peak (the judge's SafetyBox.speed), 10 families s0-7 (160 eps): max 0.4485 with vs 0.4479 without; fixture 0.444, tray 0.445; force/momentum/power unchanged | **PASS** |
+| H4FAST (round-4 fresh-eyes H4 step package, hidden two-bolt sim only) | oracle +2.23 (24/24 up, -69 steps); noisy +1.0..1.7 | ported to `yubo/b1022cand` ee691da; camera A/B running (tb_h4fast: off / all / no quickhead) |
 | H4 settle trim A/B | camera s0-31: two-bolt +0.08 (se 0.36), 30 up / 2 down, median +0.13, -4.1 steps; M24-first unchanged; 0 stops | **PASS**, stays on in 367eace |
 | nut bias 0.6 A/B | camera s0-27 + official seeds: fixture +0.22 (se 0.12), 9 up / 2 down, worst -0.14; nut_m30-position Q limits 6/32 -> 0 | default ON in the 10:22 branch `yubo/b1022cand` 1c3c495 (= 367eace + this) |
 | hidden RC_CLOSE_STEPS 8 (Bowen: +0.47 over 12 hidden families on 8a085d4; H3 +2.0, H1 +1.0, H4 +0.8) | stacked on 367eace, camera s0-31, 6 hidden families | running (tb_close8), 10:22 add-on |

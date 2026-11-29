@@ -136,7 +136,7 @@ POLICIES = {
     "wobstep": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
                 "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "149a6a0"},
     "b1022cand": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
-                  "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "1c3c495"},
+                  "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "ee691da"},
     "h4last": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
                "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "1de2430"},
 }
