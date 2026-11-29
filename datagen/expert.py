@@ -94,10 +94,10 @@ def _public_sim_here(kind: str) -> bool:
 
 
 def _fix_sim(knob: str) -> str | None:
-    """bolt_and_nut_to_fixture in SIMULATION only: the value of env `knob`, or None. None unless the task is the
-    public fixture task, the episode is not the real cell (_public_sim_here) and "fix" is in RC_SIM_PUBLIC (the
-    "fix" is in RC_SIM_PUBLIC (default "tray,nut,fix")), so the real arm, bolt_to_tray and the hidden tasks keep their timing.
-    Unset, "", "off" or "none" also give None (off)."""
+    """bolt_and_nut_to_fixture in SIMULATION only: the value of env `knob` (else _FIX_DEFAULTS), or None. None
+    unless the task is the public fixture task, the episode is not the real cell (_public_sim_here) and "fix" is
+    in RC_SIM_PUBLIC (default "tray,nut,fix"), so the real arm, bolt_to_tray and the hidden tasks keep their
+    timing. "", "off" or "none" also give None (off)."""
     if TASK_SCOPE.get("task_id", "") != "bolt_and_nut_to_fixture" or not _public_sim_here("fix"):
         return None
     v = os.environ.get(knob, _FIX_DEFAULTS.get(knob, "")).strip().lower()
