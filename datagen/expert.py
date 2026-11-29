@@ -1490,6 +1490,12 @@ class Expert:
         u = unit(u) if np.linalg.norm(u) > 1e-6 else np.array([0.0, -1.0, 0.0])
         R = topdown(self.finger_choice(u, at=pos))
         centre = pos + u * 0.5 * (d_in + r_out)
+        # Real-mode retry after a missed washer grasp (RCScriptedPolicy._real_washer_retry): the policy-side
+        # world carries a clamp-centre shift for this washer in the clamp frame (along u, across u). It is
+        # empty on every first attempt, in sim mode and in datagen, so the grasp above is unchanged there.
+        shift = (getattr(self.env, "washer_retry_shift", None) or {}).get(name)
+        if shift is not None:
+            centre = centre + u * float(shift[0]) + np.cross(UP, u) * float(shift[1])
         return R, centre, r_out - d_in
 
     def _bolt_lying_to_tray(self, name, goal, slot, slots):

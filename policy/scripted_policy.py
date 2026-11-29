@@ -27,6 +27,16 @@ from rc_sdk.policy import Policy
 
 CHUNK = int(os.environ.get("RC_CHUNK", "16"))
 MAX_RETRIES = int(os.environ.get("RC_RETRIES", "2"))
+# Real mode only (side-view poses, no wrist re-look): after the k-th missed bore grasp of a washer, the next
+# grasp moves its clamp centre by the k-th (along the clamp axis, across it) shift in metres. The re-plan
+# re-reads the same side cameras (same pose to ~0.3 mm), so without this the retry repeats the same miss.
+# Across, not along: the inner pad (27 mm wide) has ~3.5-5 mm of side play in the M33 bore (34 mm) but self-
+# centres along the closing axis. Bolt_to_tray s51 (real-mode proxy) reads the washer 5.2 mm off across the
+# clamp axis (estimate minus truth -5.2 mm across, +4.2 mm along) and misses every retry; side-view errors over
+# 64 washer seeds lean the same way (across mean -1.2 mm, sd 1.2), so +4 mm comes first, then -4 mm.
+# "0" = old behaviour.
+REAL_WASHER_RETRY = os.environ.get("RC_REAL_WASHER_RETRY", "1") == "1"
+REAL_WASHER_SHIFTS = ((0.0, 0.004), (0.0, -0.004))
 
 
 def weights_dir() -> Path:
@@ -165,6 +175,8 @@ class RCScriptedPolicy(Policy):
         w.reset_episode(proprio["joint_pos"], int(obs["step"]), seed=0)
         w.update(proprio)
         self.retries = 0
+        self._washer_misses: dict[str, int] = {}
+        w.washer_retry_shift = {}  # read by Expert._washer_bore_grasp; only _real_washer_retry fills it
         self._phase = "plan"
         self._plan_scene(obs)
         self.expert.reset()
@@ -283,6 +295,27 @@ class RCScriptedPolicy(Policy):
         self.world.set_fixture(*new)
         return old, tuple(float(v) for v in new)
 
+    def _real_washer_retry(self, why: str) -> None:
+        """A washer grasp missed in real mode: shift the next bore grasp's clamp centre (REAL_WASHER_SHIFTS).
+        Never runs before a miss, in sim mode (wrist re-look on) or for any other part."""
+        if getattr(self.estimator, "real_mode", False) is not True:
+            return
+        prefix, suffix = "grasp of ", " missed"
+        if not (why.startswith(prefix) and why.endswith(suffix)):
+            return
+        name = why[len(prefix):-len(suffix)]
+        rec = self.world._parts.get(name)
+        if rec is None or getattr(rec.part, "shape", "") != "washer":
+            return
+        k = self._washer_misses.get(name, 0)
+        self._washer_misses[name] = k + 1
+        if k >= len(REAL_WASHER_SHIFTS):
+            return
+        shift = REAL_WASHER_SHIFTS[k]
+        self.world.washer_retry_shift[name] = shift
+        print(f"[rc-scripted] real-mode washer retry {k + 1}: {name} clamp shift along {shift[0] * 1e3:+.1f} mm, "
+              f"across {shift[1] * 1e3:+.1f} mm", flush=True)
+
     # ------------------------------------------------------------------ act
 
     def act(self, obs: dict[str, Any]) -> dict[str, Any]:
@@ -316,6 +349,8 @@ class RCScriptedPolicy(Policy):
                 if self.retries < MAX_RETRIES:
                     self.retries += 1
                     print(f"[rc-scripted] retry {self.retries}: {why}", flush=True)
+                    if REAL_WASHER_RETRY and self.expert.failed:
+                        self._real_washer_retry(why)
                     self.world.held = None
                     self.expert.start_recovery()
                     self._phase = "recover"
