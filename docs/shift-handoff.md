@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 04:32 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 04:42 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -40,6 +40,21 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **Guard:** the press is off when the scene has a bigger bolt. Without it, var_small had 2/16 unfinished: the head grip slipped and the recovery seated the M30 decoy.
 - **Still needed:** a Stanley no-trailer commit and a krishnan-claude forced-real check.
 - **Fallbacks:** press only, aee593131175d1497977f623b2631c8c397b92a3; or bundle11 e56f3ff as planned.
+
+## Status 04:42
+
+- **#247 (bundle10b) = 93.69, new best.** Per task: tray 105.95, fixture 88.10, H1 87.72, H2 100.50, H3 98.98, H4 83.13.
+- **Krishnan's decisions:** include the retry budget; the goal is the highest sim score.
+- **H1 hover on camera:** +0.42 (se 0.64) at 10 mm, -1.27 at 5 mm. Weak; at most an optional H1 re-roll.
+- **A/A (Bowen):** a fresh policy per episode is exact. So the paired-run differences come from cross-episode state in one policy object. Devin #4 is auditing it.
+- **Real-arm classifier risk (Devin #2):** real starts read as SIM with brightness x0.5 (84/90), a missing or black side camera (13/90) or a 20 px shift (10/90). Devin #2 is testing a "real by default" rule.
+- **Devins (due 05:40):**
+  - #1 H1 in-hand Z;
+  - #2 classifier rule;
+  - #3 H4 press slip fallback (to re-enable var_small);
+  - #4 episode-state audit and reset patch.
+- **Fresh-eyes round 2 running** (standing practice: after every submission). Lenses: an H1 BTW press, H4 identity, H2/H3 steps, public fixture sim-only.
+- **Catalog check running:** which of the 35 tasks the H4 press changes (f97ef22, off vs on, s0-3).
 
 ## H4 M24 PRESS (fresh-eyes, 04:22): camera A/B done (see above)
 
