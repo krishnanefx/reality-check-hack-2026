@@ -181,6 +181,18 @@ def _m24_hp_multi(env, goal) -> bool:
     return True
 
 
+def _m16_hp(env, goal) -> bool:
+    """RC_M16_HP (default off): the same head press for an M16 bolt into bore_m16. 'last' = only as the LAST goal of
+    a bolt-only multi-goal plan (_m24_hp_multi; the M24-first two-bolt family, where the last M16's position limits
+    Q), 'single' = also a single-goal M16 bore. Hidden tasks only (via _m24_head_press)."""
+    v = os.environ.get("RC_M16_HP", "off").strip().lower()
+    if v not in ("last", "single") or env is None or goal is None:
+        return False
+    if _m24_hp_multi(env, goal):
+        return True
+    return v == "single" and len(getattr(getattr(env, "task", None), "goals", []) or []) == 1
+
+
 def _m24_hp_safe_fallback() -> bool:
     return os.environ.get("RC_M24_HP_SAFE_FALLBACK", "1") == "1"
 
@@ -203,11 +215,12 @@ def _m24_head_press(part, goal, env=None) -> bool:
     Not when the scene also holds a bigger bolt (RC_M24_HP_NO_BIGGER, default 1): camera A/B,
     var_small_of_m24_m30_hole s0-15, the head grasp slipped on 2/16 and the recovery then seated the M30 decoy
     (0 pts), while the scenes without one gained +4.2 / +6.4 / +4.6 with 48/48 finished."""
+    size = part.part_id.split("_")[1].split("x")[0]
     if not (os.environ.get("RC_M24_HPRESS", "1") == "1" and _speedups_here()
-            and part.part_id.split("_")[1].split("x")[0] == "m24" and not getattr(goal, "on", "")):
+            and (size == "m24" or (size == "m16" and _m16_hp(env, goal))) and not getattr(goal, "on", "")):
         return False
     if _m24_hp_safe_fallback() and env is not None:
-        if goal.seat != "bore_m24" or (not _m24_hp_multi(env, goal) and (len(env.task.goals) != 1 or not getattr(env, "m24_hp_scene_eligible", True))):
+        if goal.seat != f"bore_{size}" or (not _m24_hp_multi(env, goal) and (len(env.task.goals) != 1 or not getattr(env, "m24_hp_scene_eligible", True))):
             return False
         active = getattr(env, "active_clutter", None)
         names = env._parts if active is None else {p.name for p in env.task.parts} | set(active)
