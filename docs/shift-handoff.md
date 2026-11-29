@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 05:38 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 05:45 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -55,6 +55,26 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **Guard:** the press is off when the scene has a bigger bolt. Without it, var_small had 2/16 unfinished: the head grip slipped and the recovery seated the M30 decoy.
 - **Still needed:** a Stanley no-trailer commit and a krishnan-claude forced-real check.
 - **Fallbacks:** press only, aee593131175d1497977f623b2631c8c397b92a3; or bundle11 e56f3ff as planned.
+
+## 06:21 RECOMMENDED: stanley/h4safe-0721 503e9ffc8db033b54a97043d5642707c9e9c1ca0 + rc-scripted@976dad6570f98183ce76411530520d5a1fc3dfcf
+
+- **Contents:** bank 143ef54 + seat guard + press with a bigger bolt + the safe fallback (an exact port of yubo/h4-safe 9b5ea17).
+- **Gates:**
+  - forced-real PASS (krishnan-claude 05:42);
+  - ported-tree camera PASS (Yubo 05:41: var_small +5.32, 24/24, 0 stops; hx identical);
+  - Bowen's 35-task identity vs 143ef54 pending.
+- **Expected:** ~94.15 (bank) + ~1.0..1.4 (H4) = ~95.2-95.5.
+- **If H4 still doesn't move at 06:21,** H4 is probably MULTI-GOAL (the press requires 1 goal). Devin #3 is building that contingency.
+
+## Devin round 3 results (05:40) and round 4 tasks (due 06:40)
+
+- **#1 H1 in-hand Z (RC_BTW_INHAND_Z_MM=2.3):** local camera +3.60 pooled (se 0.84), M30 +4.80, 64/64, 0 stops, worst -12.4. GPU A/B on yubo/h1z 850bede running (~05:58). Next task: make the tail safe.
+- **#2 classifier rule:** yubo/classifier-rule 8caf0f8 (on 503e9ff). Sim only if >= 2 eligible P(SIM) > 0.95, else real.
+  - Real 90/90 kept real under all perturbations; sim 64/64 unperturbed.
+  - Real-arm path change: needs Stanley's review, Bowen's replay, forced-real and a sim check. NOT for 06:21.
+  - Next task: size-safe real-mode re-observe (arm fixture +1.1).
+- **#3 H4 safe fallback:** shipped in 503e9ff. Next task: the multi-goal press contingency.
+- **#4 episode state:** the official runner shares one policy across a task's 4 reps (SUBMIT.md). _fresh_topple leaks only after an interrupted rep. The reset patch is low priority. Next task: H2 identity and step savings.
 
 ## #259 (05:21, bundle14) = 93.95, NEW BEST; gap to DAVE 0.93
 
