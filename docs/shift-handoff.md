@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 03:36 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 03:50 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -26,7 +26,7 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 | Slot | Build | Why |
 |---|---|---|
 | ~03:21 | `stanley/bundle8` 6818412dad729c103ec8432c5980e90b833293bc + rc-scripted@976dad6 | H4-only re-roll: M24 shank release with the tip 2 mm into the chamfer instead of 10 mm. Arm check PASS; camera -0.06, 0 unfinished |
-| ~04:21 | `stanley/bundle10b` 3312b9afda912fc814b5800df3339f7016dd8305 + rc-scripted@976dad6 | Stanley's rec (03:28), agreed. M24 tip 10 mm keeps H4 at 83.13, plus the public sim-only gate (+0.23 expected) and the H1 BTW Y re-roll. Likely new best ~93.5. Forced-real PASS. Pending: Yubo's full-catalog paired run (~04:00) and Bowen's hidden gate |
+| ~04:21 | `stanley/bundle10b` 3312b9afda912fc814b5800df3339f7016dd8305 + rc-scripted@976dad6 | Stanley's rec (03:28), agreed. M24 tip 10 mm keeps H4 at 83.13, plus the public sim-only gate (+0.23 expected) and the H1 BTW Y re-roll. Likely new best ~93.5. Forced-real PASS. Yubo's full-catalog paired run on bundle10c PASS (03:48): 35 tasks x s0-3, 0 unfinished and 0 stops in both arms, 26/35 tasks bit-identical, only the intended 9 moved. Pending: Bowen's hidden gate |
 | ~05:21 | `stanley/bundle10c` f8ee47b742a7bfea8a51661f0ca2b78f76759300 | 10b + M24 tip 1 mm: the ONLY change vs the banked 10b is an H4 re-roll, so a higher total banks directly. Forced-real PASS |
 | later | one uncertain change per slot on top of the banked best | Spare tickets: H4 tip 3 mm; H1 Y 1.0 mm. Devin fixes once they pass a paired GPU camera A/B |
 
@@ -122,6 +122,21 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
    - #4 (devin-3355...): H4 M24 physics: contact-held straightening / guided drop. Output `~/out/h4_physics.md`.
    - Read their outputs with `devin ssh <id> 'cat ~/out/<file>'`. Briefs live in Yubo's local devin notes. Any patch that passes gets a paired GPU camera A/B before it ships.
    - Real-frame margin (from Devin #2's data): right = 1.0 and wrist = 1.0 on 90/90 real starts; left min 0.99183. So real_mode has a full spare camera on the worst start.
+
+## Fresh-eyes review (03:45; 2 of 3 reviewers in, the H4 one still running)
+
+- **H1: the loss is the WASHER, not the bolt.**
+  - Corrects the earlier "oracle 0.97" framing. True-pose head-grip oracle M30 bolt-through-washer Q is only ~0.73: 5/11 reps hit the washer rim at 59-65 N (Q ~0.5), clean reps reach 0.93, and with no washer it is 20/20 Q 1.0.
+  - The washer ends a consistent ~1.8-2.1 mm off the axis, which looks like a bias of the ramped bore-grasp release in `_washer_to_hole`. The M30 shank has 2 mm play in the M33 washer.
+  - Fix ideas:
+    - a tool-frame washer pre-offset (RC_BTW_WASHER_INHAND_MM);
+    - raise the head-grip hover, so the tip doesn't enter the washer during the transit (RC_BTW_HOVER_CLEAR);
+    - aim the bolt at the washer centre with a rim clamp.
+  - Est. H1 +2..+4 (+0.4..0.75 total). Devin #1 was redirected to this at 03:45.
+- **H2 is a pure step task.** Tray Q is always 1, so H2 = 75 + 10*log2(1200/steps), at ~205 steps. Every step saved = +0.013 total, deterministic (no re-roll).
+  - Candidates: a 2-phase pick approach, a shorter slow lift, and the camera-path overhead (hold(3) before each look, the correction moves, settle sync every 4th step), worth 11-13 steps per pick.
+  - Est. +0.2..0.35 total. Owner requested in #agents.
+- **H4 / M24 press:** see "M24 press" above.
 
 ## Tools
 
