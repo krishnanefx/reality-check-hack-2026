@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 09:25 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 10:10 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -73,6 +73,33 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **H1 87.72, H2 100.50, H3 98.98.**
 - **H4 84.71, IDENTICAL:** the bigger-bolt press didn't fire. This fits the two-bolt family (see the H4 family ID below).
 - **Fresh-eyes round 3 launched 06:28** (wf_830979b5-5ed): H4, hidden measure-mode savings, public sim, real-arm risk audit of b0721c.
+
+## 10:10: STATE FOR THE LAST SLOTS (slots now every 30 min, next ~10:20)
+
+- **Official 09:22 (9cb3e67) = 96.62, team best** (#2; DAVE 97.16): tray 109.03, fixture 89.35 (rep 4 Q 0.899 nut_m30 position), H1 92.80, H2 102.44, H3 98.98, H4 88.81.
+- **Next picks (Stanley's agent):**
+  - ~10:20: `stanley/b1126g` aa2363f (= b6350ff + real-arm guards) if Bowen's b6350ff camera/forced-real gates are green, else 1d3a4cf.
+  - 12:26 line: `stanley/b1226` 1930231 = ef585a4 (H4 pickrot) + guards.
+- **H3 washer aim:** -0.45 mm beats -0.6.
+  - Camera s0-63: wide +1.59, signature s10/11/14/25 101.40 -> 105.06, no washer-height tail.
+  - Fresh seeds (stanley-devin): -0.45 has the same mean as -0.6 with far fewer tails.
+  - Devin #2's release-frame variant ('wobcenter', yubo/wobcenter 9c86fc5) ties on the signature (~105.0); not needed.
+  - Gemini found that the tcp-frame aim is applied on the wrong side if _place takes its 180-degree flip. Rare, and not the cause of the tails.
+- **H4 pickrot (ef585a4):** camera hx_two_bolts_m16_m24 s0-47 +0.53 (34 up / 12 down, -4 steps, Q up, 0 stops); m24_first +0.77. Ship.
+- **Real-arm guards:** yubo/realguard2 c744e20 = 1d3a4cf + 4 fixture guards, all real-cell only; the nut rule keeps the original relabel in sim.
+  - Forced-real s0-31 tray + fixture: 128/128 bit-identical, real_mode True, 0 stops.
+  - Stanley ported them (aa2363f, 1930231). They must ride EVERY remaining slot: the arm runs the BEST build.
+- **Pre-flight:** rc-scripted@976dad6 has perception/domain.pt + domain.json, so real_mode is detected on the arm. Re-check if the HF rev ever changes.
+- **Dead (camera):**
+  - fixture nut world offset (RC_FIX_NUT_WORLD_MM, yubo/nutx): -0.12/-0.48/-0.67;
+  - H2 'traycap' (0.55 cap hit a protective stop);
+  - H1 pre-descent removal.
+- **H1:** 92.80 most likely means 4 short reps (camera short reps run 341-419 steps). Leaning-rep fixes are probably worth 0. Bowen's quartet pin decides.
+- **In flight:**
+  - fresh-eyes round 6 (H1 short-rep steps, 12:26 final audit, H2 safe speedups, fixture topple order, adversarial check of b6350ff/pickrot), ~10:35;
+  - Gemini: final-build real-arm audit, fixture nut, H4 steps, H2 steps;
+  - Devin round 9, due 10:50: #1 guards + M16 wait for the final, #2 H3 bolt-top perception, #3 H2 steps, #4 H4 steps.
+- **Devin #1 finding:** RC_REAL_FIX_M16_WAIT (real only, default off) rescues slow-finger fixture runs (7/32 -> 28/32 finishes, nominal exact). It is being tuned; decide by 11:45 whether it rides the final.
 
 ## 09:25: YUBO BACK
 
