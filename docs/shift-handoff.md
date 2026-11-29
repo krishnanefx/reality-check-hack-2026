@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 04:45 London (checks to 04:44). The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 05:05 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -56,7 +56,13 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **Still needed:** a Stanley no-trailer commit and a krishnan-claude forced-real check.
 - **Fallbacks:** press only, aee593131175d1497977f623b2631c8c397b92a3; or bundle11 e56f3ff as planned.
 
-## 06:21 candidates (04:56)
+## 06:21 candidates (04:56; updated 05:05)
+
+- **Stack plan:** c720641 (fixture path,place) + krishnan/pubtray-carry 607b024 + the H4 decision after 05:21. Stanley makes the no-trailer commit.
+- **Public tray fast carry** (krishnan-claude), krishnan/pubtray-carry 607b024 on c720641. Gate: bolt_to_tray only, sim only ('traycarry' kind).
+  - Camera s0-31: +1.20/rep, 32/32 up, 130 vs 140.8 steps, peak 25.6 N.
+  - Hidden tray tasks identical; forced-real identical.
+  - Expected tray ~107.1 (+0.15 total).
 
 - **Fixture ticket:** `yubo/fixpath` c720641 = f97ef22 (bundle14 tree) + RC_FIX_TOPPLE_FAST default 'path,place'. Sim-only.
   - Camera s0-31: +0.31 (se 0.07).
