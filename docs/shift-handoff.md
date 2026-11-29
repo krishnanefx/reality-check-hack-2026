@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 08:00 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 08:06 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -74,17 +74,26 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **H4 84.71, IDENTICAL:** the bigger-bolt press didn't fire. This fits the two-bolt family (see the H4 family ID below).
 - **Fresh-eyes round 3 launched 06:28** (wf_830979b5-5ed): H4, hidden measure-mode savings, public sim, real-arm risk audit of b0721c.
 
-## 09:21 CANDIDATE STACK (in test, 08:00): SHA by 09:00, gates by 09:10
+## 09:21 CANDIDATE STACK (08:06): SHA by 09:00, gates by 09:10
 
-Floor: whatever 08:21 submits (ladder: 2bb6ec8 = 8a085d4 + realgrip 738e57e + sim-only quick topples, else 738e57e, else 8a085d4). Bowen's sim identity check passed: 738e57e vs 8a085d4 140/140 bit-identical.
+- **08:21 ladder** (krishnan-claude; Bowen submits; all stanley/b0921):
+  1. 4d30b1c = 2bb6ec8 + traypick;
+  2. 2bb6ec8 = 738e57e + sim-only quick topples;
+  3. 738e57e = 8a085d4 + realgrip;
+  4. 8a085d4.
+  - Every rung carries realgrip.
+- **Stanley pre-port for 09:22:** stanley/b0922 9081dffe72ab919f7193f24217995bd1276b96e9 = 4d30b1c + realgrip v3 (exact port of ee3ce98). Steplim stacks next.
+- **My stack:** `yubo/b0921cand` 038c410 = 4d30b1c + v3 + steplim knob + H4 settle (Devin #3, default ON, Modal A/B pending) + nut bias (Devin #2, default off) + steplim default ON.
+- **`yubo/traystep` 367eace** = that + hidden traystep (default on), A/B running.
 
-| Add-on | Branch / SHA | Evidence | Status |
-|---|---|---|---|
-| Public tray traypick (sim) | yubo/traypick dff3491 | bolt_to_tray s0-63 +1.64 tray, 64/64 up | READY (needs port + gates) |
-| Joint step 0.0495 (sim, hidden + public) | yubo/steplim (on dff3491) | s0-15: H4 +1.23, fixture +0.54, tray +0.23, H2-like +0.36; BTW +0.05 with one -11.4 | wider s16-47 running; default not wired yet |
-| Real gripper command scale + 12-step close (real only) | yubo/realgrip ee3ce98 | full real-gripper emulation: fixture +1.95 / tray -0.15 vs 0daa350 | diagnostics running (tb_realgrip3d) |
-| H4 last-M24 settle trim (sim) | yubo/h4settle 71a9a4a (Devin #3) | Devin local camera +0.55, -3.8 steps | Modal A/B pending (GPU) |
-| Fixture M30 nut in-hand x bias 0.6 mm (sim) | yubo/nutbias 7c08219 (Devin #2), default off | Devin local camera: nut Q 1.000 in 32/32 pairs | Modal A/B pending (GPU) |
+| Add-on | Evidence | Status |
+|---|---|---|
+| traypick (public tray, sim) | s0-63 +1.64 tray, 64/64 up | IN 4d30b1c |
+| realgrip v3 (real only) | emulated real gripper: v3 > today's code by +0.4 (fast fingers) / +1.9 (slow) on the fixture | IN stanley/b0922 9081dff |
+| steplim 0.0495 (sim, hidden + public) | camera s0-47 pooled: H4 +0.46, M24-first +1.00, M16 hole +0.58, M24 hole +0.21, M16 tray standing +0.36, fixture +0.31, tray +0.23, BTW +0.08, WOB =; 0 stops | READY; Stanley to port the knob + default commits |
+| H4 last-M24 settle trim (sim) | Devin local camera +0.55 | Modal A/B pending |
+| Fixture nut bias 0.6 mm (sim) | Devin local camera: nut Q 1.0 in 32/32 | Modal A/B pending |
+| Hidden traystep (sim) | fresh-eyes oracle +1.1/rep on standing tray proxies | camera A/B running (tb_traystep) |
 
 ## 07:55 additions
 
