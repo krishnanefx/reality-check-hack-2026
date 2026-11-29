@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 03:40 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 03:58 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -27,7 +27,7 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 |---|---|---|
 | ~03:21 | `stanley/bundle8` 6818412dad729c103ec8432c5980e90b833293bc + rc-scripted@976dad6 | H4-only re-roll: M24 shank release with the tip 2 mm into the chamfer instead of 10 mm. Arm check PASS; camera -0.06, 0 unfinished |
 | ~04:21 | `stanley/bundle10b` 3312b9afda912fc814b5800df3339f7016dd8305 + rc-scripted@976dad6 | GO (krishnan-claude 03:38; Krishnan submits). Stanley's rec (03:28), agreed. M24 tip 10 mm keeps H4 at 83.13, plus the public sim-only gate (+0.23 expected) and the H1 BTW Y re-roll. Likely new best ~93.5. Forced-real PASS. Yubo's full-catalog paired run on bundle10c PASS (03:37): 35 tasks x s0-3, 0 unfinished and 0 stops in both arms, 26/35 tasks bit-identical, only the intended 9 moved. Pending: Bowen's hidden gate |
-| ~05:21 | `stanley/bundle10c` f8ee47b742a7bfea8a51661f0ca2b78f76759300 | 10b + M24 tip 1 mm: the ONLY change vs the banked 10b is an H4 re-roll, so a higher total banks directly. Forced-real PASS |
+| ~05:21 | `stanley/bundle11` f1f882b02ed99495eac2fd74d4a414617eda9d3e + rc-scripted@976dad6 | bundle10b + H4 tip 1 mm (fresh H4 draw) + H2 tray-pick step package (hidden only; camera +0.45..+0.57 on 6/7 tray tasks, 0 unfinished / 0 stops in 128 pairs; the standing-bolt tray task +0.17 with one -4.58 tilt seed). Forced-real PASS on abb4c44; re-confirm on f1f882b. RULE: if 04:21's H1 < 86.96, use bundle11 with the BTW shift off instead. Fallback: bundle10c f8ee47b. Afterwards, revert whichever of the H4/H2 changes lost (the per-task scores separate them) |
 | later | one uncertain change per slot on top of the banked best | Spare tickets: H4 tip 3 mm; H1 Y 1.0 mm. Devin fixes once they pass a paired GPU camera A/B |
 
 ## Strategy: free re-rolls
