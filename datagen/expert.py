@@ -2487,9 +2487,15 @@ class Expert:
                     z = float(top[2]) - float(thr) / 1000.0
         # Hidden tasks, SIMULATION only (sim_cam): the sim gripper holds the washer ~0.7 mm off along tool Y (the same
         # in-hand shift as for nuts), so a washer let go 'centred' lands that far off the bolt axis (oracle: +0.7..1.0 mm
-        # on every M30 rep, Q limited by 'washer_m33 position'). Aim RC_WOB_SHIFT_Y_MM (default -0.45) along tool Y
-        # instead. Oracle, standing M30 s0-30 even: 104.00 -> 107.56, Q 0.905 -> 1.000 on 16/16; M24 +1.5.
-        sy = os.environ.get("RC_WOB_SHIFT_Y_MM", "-0.45").strip().lower()
+        # on every M30 rep, Q limited by 'washer_m33 position'). Aim RC_WOB_SHIFT_Y_MM (default -0.7) along tool Y
+        # instead. Oracle, standing M30 s0-30 even, at -0.45: 104.00 -> 107.56, Q 0.905 -> 1.000 on 16/16; M24 +1.5.
+        # Default -0.7 (was -0.45): with camera perception the washer still lands off along tool Y (= world +y here) by
+        # +0.46 mm on average at -0.45 (M30 s0-127, sd 0.41; s128-255 +0.35): about +0.13 mm from the step-0 bolt-top
+        # estimate (est - true, world y; x and the under-head point show no bias, no position/room trend) and +0.32 mm
+        # from the in-hand offset. Camera, paired, standing M30 s0-127 even: +1.37 (se 0.38, 28 up / 11 down, worst
+        # -8.7), s128-255 even: +0.85 (se 0.37, worst -12.0, a 'height' hold limit); M24 +0.41 / +0.20; 0 fails.
+        # -0.8 / -0.9 gain no more on M30 and add a -29 tail (washer held up high on the shank).
+        sy = os.environ.get("RC_WOB_SHIFT_Y_MM", "-0.7").strip().lower()
         d = np.zeros(3)
         if sy not in ("", "0", "off", "none") and _speedups_here() and TASK_SCOPE.get("sim_cam") is True:
             _, Rt_now = self.tcp()
