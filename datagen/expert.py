@@ -93,6 +93,17 @@ def _public_sim_here(kind: str) -> bool:
     return kind in {x.strip() for x in os.environ.get("RC_SIM_PUBLIC", "tray,nut").split(",")}
 
 
+def _fix_sim(knob: str) -> str | None:
+    """bolt_and_nut_to_fixture in SIMULATION only: the value of env `knob`, or None. None unless the task is the
+    public fixture task, the episode is not the real cell (_public_sim_here) and "fix" is in RC_SIM_PUBLIC (the
+    default "tray,nut" leaves it out), so the real arm, bolt_to_tray and the hidden tasks keep their timing.
+    Unset, "", "off" or "none" also give None (off)."""
+    if TASK_SCOPE.get("task_id", "") != "bolt_and_nut_to_fixture" or not _public_sim_here("fix"):
+        return None
+    v = os.environ.get(knob, "").strip().lower()
+    return None if v in ("", "off", "none") else v
+
+
 def _nut_inhand_shift(env, name: str, part) -> None:
     """The sim 2F-140's pads sit off the TCP along tool +Y (right pad +9.85 mm, left -8.63 mm at equal driver
     angles), so a gripped part ends about +0.68 mm along tool +Y of the pose the world model froze at the
@@ -155,7 +166,9 @@ def topple_fast(key: str) -> bool:
     pose with the least wrist-3 turn even if the gripper body faces the block), quick16 (quick grasp for any
     bolt being toppled)."""
     v = os.environ.get("RC_TOPPLE_FAST", "0").strip().lower()
-    if v in ("", "0", "off", "none") or not _speedups_here():
+    if not _speedups_here():  # public fixture task in sim only: RC_FIX_TOPPLE_FAST (same parts, e.g. "place")
+        v = _fix_sim("RC_FIX_TOPPLE_FAST") or "0"
+    if v in ("", "0", "off", "none"):
         return False
     if v in ("1", "all", "on"):
         return key != "quick16"
@@ -580,7 +593,8 @@ class Expert:
 
     def _settle(self, tol: float = 0.004, max_steps: int = 25) -> Iterator[JointDelta]:
         d = self.env.data
-        every = 1 if self._tray_goal and _tray_knob("RC_TRAY_SETTLE_SYNC", "0") == "1" else 4
+        every = 1 if ((self._tray_goal and _tray_knob("RC_TRAY_SETTLE_SYNC", "0") == "1")
+                      or _fix_sim("RC_FIX_SETTLE_SYNC") == "1") else 4
         for i in range(max_steps):
             if i % every == 0:
                 yield SYNC
@@ -1024,8 +1038,14 @@ class Expert:
                 floor = max(floor - 0.001, 0.0005)
                 p = self.grasp_tcp(centre, R, width, depth, floor=floor)
             if refine is not None:  # look again from just above with the wrist camera
-                yield from self._hold(int(_tray_knob("RC_TRAY_LOOK_HOLD", "3"))
-                                      if getattr(self, "_tray_pkg", False) and self.part(name).shape != "washer" else 3)
+                # fix-sim (RC_FIX_LOOK_HOLD = steps, e.g. 0): the sim renders the images and reports joint_pos from
+                # one state, so a still arm buys nothing; a part that just toppled, or a retry, keeps the 3 steps
+                lh = _fix_sim("RC_FIX_LOOK_HOLD")
+                if lh is not None and not (attempt or name in getattr(self, "_fresh_topple", set())):
+                    yield from self._hold(int(lh))
+                else:
+                    yield from self._hold(int(_tray_knob("RC_TRAY_LOOK_HOLD", "3"))
+                                          if getattr(self, "_tray_pkg", False) and self.part(name).shape != "washer" else 3)
                 yield SYNC
                 p0, R0 = self.pose(name)
                 fresh = name in getattr(self, "_fresh_topple", set())
@@ -1044,10 +1064,17 @@ class Expert:
                     pre_new = p - R[:, 2] * approach
                     skip = (getattr(self, "_tray_pkg", False) and _tray_knob("RC_TRAY_CORR_SKIP", "0") == "1" and
                             float(np.linalg.norm(pre_new - self.tcp()[0])) < 0.003)
+                    fold = _fix_sim("RC_FIX_FOLD_CORR")  # fix-sim: max shift in m (e.g. 0.01) that rides the descent
+                    if fold is not None:
+                        p_now, R_now = self.tcp()
+                        skip = (float(np.linalg.norm(pre_new - p_now)) <= float(fold)
+                                and rot_angle(R, R_now) <= math.radians(5))
                     if not skip:  # a sub-3 mm correction is absorbed by the descent itself
                         yield from self._move(pre_new, R, speed=0.10, fine=True)
             tray_quick = self._tray_goal and quick
-            yield from self._set_grip(cmd_for_gap(gap), steps=int(_tray_knob("RC_TRAY_PREGRIP", "2")) if tray_quick else 2)
+            pg = _fix_sim("RC_FIX_PREGRIP")  # fix-sim: pregrip steps (e.g. 0; the fingers narrow early in the descent)
+            yield from self._set_grip(cmd_for_gap(gap), steps=int(_tray_knob("RC_TRAY_PREGRIP", "2")) if tray_quick
+                                      else (2 if pg is None else int(pg)))
             # The grasp itself stays slow in every mode: small parts (the 9 g M16 bolt) are knocked or
             # dropped by a faster descent, a shorter close or a quicker lift.
             down = float(_tray_knob("RC_TRAY_GRASP_SPEED", "0.20")) if tray_quick else (0.20 if quick else 0.12)
@@ -1231,7 +1258,8 @@ class Expert:
             yield from self._transit(hover, R_t)
         refine = getattr(self.env, "refine_fixture", None)
         if refine is not None and on_fixture:  # look at the seat from just above, correct the target
-            yield from self._hold(3)
+            lh = _fix_sim("RC_FIX_LOOK_HOLD")  # fix-sim only (see _pick)
+            yield from self._hold(3 if lh is None else int(lh))
             yield SYNC
             res = refine()
             if res:
