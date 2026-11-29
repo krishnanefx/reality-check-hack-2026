@@ -383,6 +383,20 @@ def topple_fast(key: str) -> bool:
         return key != "quick16"
     return key in {x.strip() for x in v.split(",")}
 
+
+def m30_topple_fast(env, name: str, part_id: str, key: str) -> bool:
+    """Hidden sim-only quick topple for non-BTW M30 bolts (default "place,path,repick"; "0" disables)."""
+    if not _speedups_here() or TASK_SCOPE.get("sim_cam") is not True:
+        return False
+    if not part_id.startswith("bolt_m30"):
+        return False
+    if any(g.part == name and g.on for g in env.task.goals):
+        return False
+    v = os.environ.get("RC_M30_TOPPLE_FAST", "place,path,repick").strip().lower()
+    if v in ("", "0", "off", "none"):
+        return False
+    return key in {x.strip() for x in v.split(",")}
+
 # The real arm's safety configuration (contestants/SAFETY.md; the simulator protective-stops on it):
 # every UR joint origin inside a box in the robot base frame, J1 within HOME +-90 deg, J3 in [-160, -30]
 # deg, and the flange (tool0) at most 0.6 m/s. We plan with margins.
@@ -1229,7 +1243,9 @@ class Expert:
         pre = p - R[:, 2] * approach
         self.grip = max(self.grip, cmd_for_gap(gap))
         low = None
-        if not self.vary and self.fast and topple_fast("repick") and name in getattr(self, "_fresh_topple", set()):
+        if (not self.vary and self.fast
+                and (topple_fast("repick") or m30_topple_fast(self.env, name, self.part(name).part_id, "repick"))
+                and name in getattr(self, "_fresh_topple", set())):
             low = self._low_transit(name, pre, R)
         if self.vary:  # arrive a little off, then correct at height before the straight descent
             yield from self._transit(pre + self._hover_noise(), R)
@@ -2324,7 +2340,8 @@ class Expert:
         tf = topple_fast
         if (_speedups_here() and os.environ.get("RC_TOPPLE_FAST_NO_M30", "1") == "1"
                 and self.part(name).part_id.startswith("bolt_m30")):
-            tf = lambda key: False  # noqa: E731
+            pid = self.part(name).part_id
+            tf = lambda key: m30_topple_fast(self.env, name, pid, key)  # noqa: E731
         # Carry it over the drop spot first with the gripper as it is (vertical, nothing hanging low),
         # and only tilt there: tilting at the pick spot next to the fixture swings the camera and
         # bracket into the block on the way.
