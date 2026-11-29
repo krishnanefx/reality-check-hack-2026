@@ -207,6 +207,7 @@ class RCScriptedPolicy(Policy):
         _expert.TASK_SCOPE["real_grip"] = False  # real-cell gripper thresholds (_plan_scene, expert._real_grip)
         _expert.TASK_SCOPE["m30_bolt"] = False  # sticky per episode: an M30 bolt was seen (expert._step_limit)
         _expert.TASK_SCOPE["wob"] = False  # set only while a washer goes onto a standing bolt (expert._wob_key)
+        _expert.TASK_SCOPE["btw"] = False  # set only while a bolt goes through a washer (expert._btw_key)
         self._emu_gap = None
         w = self.world
         proprio = obs["proprio"]

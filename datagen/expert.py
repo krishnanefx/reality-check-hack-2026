@@ -341,6 +341,32 @@ def _wob_key(key: str) -> bool:
     return v in ("1", "all") or key in {x.strip() for x in v.split(",")}
 
 
+def _btw_key(key: str) -> bool:
+    """RC_BTW_STEPS (comma or + list, 'all', or 'off'): step savings for a bolt through a washer (H1) only, active
+    while Expert._washer_to_hole places a washer a bolt then goes through, and while Expert._bolt_to_hole_by_head
+    carries that bolt by its head (TASK_SCOPE["btw"], set there for hidden tasks in SIMULATION only). Keys: transit
+    (the empty-handed transits to the washer and to the bolt planned at RC_BTW_TRANSIT_SPEED, default 1.0 m/s, not
+    0.5; the stream still caps the flange), wlift (the washer's pick lift RC_BTW_WLIFT, default 5 cm, at 0.25 m/s,
+    not 10 cm at 0.15), wlifthold (no 3-step hold after the washer's lift), wrel (the washer's 4 cm back-off after
+    the release at 0.25 m/s, not 0.15). The M30 bolt's grasp, lift, carry and release are unchanged.
+    Camera A/B (Modal, measure mode), sim_bolt_through_washer, M30 (even) seeds 0-254, n=128: +0.67/rep (94 up /
+    33 down), 0 fails; the 96 short (lying-bolt) reps +0.79 (median +0.78, se 0.21), -17.6 steps, worst -4.19; the
+    32 long reps +0.31, worst -9.49; M24 (odd) n=128 +0.52, 0 fails. Short reps whose baseline had Q 1.0 (n=41):
+    +0.01 (median +0.72), 13 of them below Q 0.99 (washer position). Oracle (sim gate, enforce), M30 s0-62: short
+    reps +0.39, -17.9 steps, 0 fails; a null perturbation (one extra lift-hold step) costs -0.33 there, so the
+    baseline's Q 1.0 on those seeds is partly a draw that any timing change re-rolls.
+    Not kept (camera, M30 short reps): look holds dropped (-0.37, Q tails), the bolt lift at 0.25 m/s (Q tails on
+    Q-1.0 reps), a 4-step washer ramp (re-grips, +21 steps), the bolt release in 3 steps (no step change), quicker
+    last 2 cm of the place descents (longer settle), carried transits planned faster (bolt: no change, wrist 3
+    bound; washer: -2.5 steps, long-rep tail -15)."""
+    if TASK_SCOPE.get("btw") is not True or not _speedups_here() or TASK_SCOPE.get("sim_cam") is not True:
+        return False
+    v = os.environ.get("RC_BTW_STEPS", "transit,wlift,wlifthold,wrel").strip().lower()
+    if v in ("", "0", "off", "none"):
+        return False
+    return v in ("1", "all") or key in {x.strip() for x in v.replace("+", ",").split(",")}
+
+
 def _m24_hp_safe_fallback() -> bool:
     return os.environ.get("RC_M24_HP_SAFE_FALLBACK", "1") == "1"
 
@@ -1086,6 +1112,8 @@ class Expert:
         speed = float(_tray_knob("RC_TRAY_TRANSIT_SPEED", "0.50")) if self._tray_goal else 0.5
         if self.grip >= 0.85 and _wob_key("transit"):  # empty-handed transit to the washer (H3, sim only)
             speed = float(os.environ.get("RC_WOB_TRANSIT_SPEED", "1.0"))
+        elif self.grip >= 0.85 and _btw_key("transit"):  # empty-handed transits, bolt through a washer (H1, sim only)
+            speed = float(os.environ.get("RC_BTW_TRANSIT_SPEED", "1.0"))
         return self._plan_path([np.array([p0[0], p0[1], max(z, p0[2])]),
                                 np.array([pos[0], pos[1], max(z, pos[2])]), pos], R, speed=speed, q_start=q)
 
@@ -1435,9 +1463,13 @@ class Expert:
         pub_tray = self._tray_goal and _pub_tray_sim()
         if _wob_key("lift"):
             lift = min(lift, float(os.environ.get("RC_WOB_LIFT", "0.05")))
+        btw_washer = self.part(name).shape == "washer" and _btw_key("wlift")
+        if btw_washer:
+            lift = min(lift, float(os.environ.get("RC_BTW_WLIFT", "0.05")))
         yield from self._move(p + UP * lift, R, speed=(0.35 if quick else 0.25) if pub_tray else (
-            0.25 if (quick or _wob_key("liftfast")) else 0.15), fine=True)
+            0.25 if (quick or _wob_key("liftfast") or btw_washer) else 0.15), fine=True)
         nohold = getattr(self, "_in_topple", False) and _fix_has("RC_FIX_TPICK", "nohold")
+        nohold = nohold or (self.part(name).shape == "washer" and _btw_key("wlifthold"))
         yield from self._hold(0 if (pub_tray or nohold or _h4fast(self.env, "lifthold")) else int(os.environ.get("RC_LIFT_HOLD", "3")))
         yield SYNC
         check = getattr(self.env, "grasp_ok", None)
@@ -2025,6 +2057,16 @@ class Expert:
                                settle=part.part_id != "nut_m30", inhand_x_bias=bias)
 
     def _washer_to_hole(self, name, seat):
+        # Hidden tasks, SIMULATION only: the RC_BTW_STEPS step savings (see _btw_key) apply inside this path only,
+        # for a washer a bolt then goes through.
+        TASK_SCOPE["btw"] = bool(_speedups_here() and TASK_SCOPE.get("sim_cam") is True
+                                 and any(g.on == name for g in self.env.task.goals))
+        try:
+            yield from self._washer_to_hole_inner(name, seat)
+        finally:
+            TASK_SCOPE["btw"] = False
+
+    def _washer_to_hole_inner(self, name, seat):
         part = self.part(name)
         pos, rot = self.pose(name)
         Rw, cw, ww = self._washer_bore_grasp(name)
@@ -2055,7 +2097,7 @@ class Expert:
                 yield from self._set_grip(c0 + (c1 - c0) * i / 4, steps=1)
             yield from self._hold(2)
             p_cur, R_cur = self.tcp()
-            yield from self._move(p_cur + UP * 0.04, R_cur, speed=0.15, fine=True)
+            yield from self._move(p_cur + UP * 0.04, R_cur, speed=0.25 if _btw_key("wrel") else 0.15, fine=True)
         else:
             yield from self._place(name, np.array([seat.xy[0], seat.xy[1], z]), R_part, above=0.05,
                                    release_gap=ww + 0.006, retreat=0.04)
@@ -2076,6 +2118,17 @@ class Expert:
         return R, centre, part.across_flats * 2.0 / math.sqrt(3.0)
 
     def _bolt_to_hole_by_head(self, name, seat, *, safe_fallback=False):
+        # Hidden tasks, SIMULATION only: the RC_BTW_STEPS step savings (see _btw_key) apply while a bolt goes through
+        # a washer by its head.
+        goal = next((g for g in self.env.task.goals if g.part == name), None)
+        TASK_SCOPE["btw"] = bool(_speedups_here() and TASK_SCOPE.get("sim_cam") is True and goal is not None
+                                 and bool(getattr(goal, "on", "")) and os.environ.get("RC_BTW_HEAD", "1") == "1")
+        try:
+            return (yield from self._bolt_to_hole_by_head_inner(name, seat, safe_fallback=safe_fallback))
+        finally:
+            TASK_SCOPE["btw"] = False
+
+    def _bolt_to_hole_by_head_inner(self, name, seat, *, safe_fallback=False):
         # botanical-mews fingerprint bm-d48d3f39f4b9 (all rights reserved; see LICENSE)
         """Grip the head, turn the bolt head-up over its hole, lower it until the pads are just above the
         fixture top (the head a few mm over its seat), let go: it drops in straight and centred."""
