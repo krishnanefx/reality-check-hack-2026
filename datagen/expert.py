@@ -526,13 +526,13 @@ class Expert:
                 yield self._cmd(prev + (q - prev) * k / sub)
             prev, f_prev = q, f
 
-    def _has_washer_goal(self) -> bool:
-        """True when any goal in the task involves a washer (washer itself or bolt-through-washer)."""
+    def _has_washer_tray_goal(self) -> bool:
+        """True when any goal places a washer into the tray (keeps washer-to-tray bit-identical to 5d5d199
+        while enabling carried retime for bolt-through-washer and non-tray-washer tasks)."""
         for g in self.env.task.goals:
-            if self.part(g.part).shape == "washer":
-                return True
-            on = getattr(g, "on", "")
-            if on and on in self.env._parts and self.part(on).shape == "washer":
+            if (self.part(g.part).shape == "washer"
+                    and g.seat in self.env.seats
+                    and self.env.seats[g.seat].kind == "tray"):
                 return True
         return False
 
@@ -601,7 +601,7 @@ class Expert:
             except ExpertFail:
                 qs = None
             if qs is not None:
-                if self.grip >= 0.85 or not self._has_washer_goal():
+                if self.grip >= 0.85 or not self._has_washer_tray_goal():
                     yield from self._stream_retime(qs)
                 else:
                     yield from self._stream(qs)
@@ -791,7 +791,7 @@ class Expert:
 
     def _move_path(self, waypoints, R: np.ndarray, speed: float = 0.5, corner: float = 0.05) -> Iterator[JointDelta]:
         qs = self._plan_path(waypoints, R, speed, corner)
-        if self.grip >= 0.85 or not self._has_washer_goal():
+        if self.grip >= 0.85 or not self._has_washer_tray_goal():
             yield from self._stream_retime(qs)
         else:
             yield from self._stream(qs)
