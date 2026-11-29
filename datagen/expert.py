@@ -156,6 +156,12 @@ def _btw_inhand_shift(env, name: str) -> None:
         env.held = (held[0], held[1], np.asarray(held[2], float) + np.array([0.0, float(v) * 1e-3, 0.0]))
 
 
+def _real_cam() -> bool:
+    """Perception said this episode is the REAL cell (estimator.real_mode is True). There refine_part always
+    returns None, so a part that just toppled must be re-found from the side views, not by a wrist re-look."""
+    return TASK_SCOPE.get("real_cam") is True
+
+
 def _tray_knob(name: str, off: str) -> str:
     if name in os.environ:
         return os.environ[name]
@@ -1381,6 +1387,10 @@ class Expert:
                     continue
             else:
                 continue
+            if _real_cam():
+                # real cell: wrist re-looks find nothing, so re-observe toppled parts from the side views (HOME)
+                toppled.append(goal.part)
+                continue
             if os.environ.get("RC_TOPPLE_LOOK", "0") != "1" and getattr(self.env, "refine_part", None) is not None:
                 # no separate look from 19 cm: the pick's own hover look (wider search for a part that just
                 # fell) finds it on the way, saving the detour (~20-45 steps per topple)
@@ -1975,7 +1985,7 @@ class Expert:
         p, R = self.tcp()
         yield from self._move(np.array([p[0], p[1], max(p[2], 0.20)]), R, speed=0.25)
         policy_side = getattr(self.env, "refine_part", None) is not None
-        if policy_side and not observe and os.environ.get("RC_TOPPLE_LOOK", "0") != "1":
+        if policy_side and not observe and os.environ.get("RC_TOPPLE_LOOK", "0") != "1" and not _real_cam():
             return  # nobody reads its pose now: the pick's hover look comes after it has long settled
         yield from self._hold(6)
         for _ in range(8):  # a dropped part may roll for a while: wait until it is still

@@ -160,6 +160,7 @@ class RCScriptedPolicy(Policy):
         from datagen import expert as _expert
         _expert.TASK_SCOPE["task_id"] = str(obs.get("task_id", "") or "")  # speed-ups: hidden tasks only
         _expert.TASK_SCOPE["sim_cam"] = False  # set after perception decides real vs sim (_plan_scene)
+        _expert.TASK_SCOPE["real_cam"] = False
         w = self.world
         proprio = obs["proprio"]
         w.reset_episode(proprio["joint_pos"], int(obs["step"]), seed=0)
@@ -180,6 +181,9 @@ class RCScriptedPolicy(Policy):
         from datagen import expert as _expert
         # public-task sim-only knobs (_public_sim_here): only when perception says this is NOT the real cell
         _expert.TASK_SCOPE["sim_cam"] = getattr(self.estimator, "real_mode", True) is False
+        # the real cell (perception explicitly in real mode): its wrist re-looks return nothing, so the expert must not
+        # rely on them after a topple
+        _expert.TASK_SCOPE["real_cam"] = getattr(self.estimator, "real_mode", False) is True
         w.set_fixture(*scene.fixture)
         _apply_task_size_prior(scene.parts, str(obs.get("task_id", "")))
         part_ids = {p.name: p.part_id for p in scene.parts}
