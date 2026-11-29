@@ -1,0 +1,86 @@
+H1 investigation, 2026-11-29, base 18fd349
+
+No submission change qualified in the first four experiments below.
+All evaluations ran on Modal CPUs; no local simulation was run.
+Camera: /vol/export/cnxt-v6, public profile, safety enforce.
+Off/on comparisons share seeds and run sequentially in the same container.
+Q below is hold_quality (minimum through the success hold).
+
+Phase profile: sim_bolt_through_washer leaning M30 seeds 2, 6, 28
+                            s2       s6      s28
+Episode steps              650      501      492
+Topple                     152      150      169
+  initial pickup            74       72       89
+  tilted drop               78       78       80
+Washer placement           144      149      141
+Normal final head insert   203      208      188
+Seed 2 additionally fails its first head-placement IK and releases/HOMEs/regrasps:
+approximately 150 extra steps. Phase counters are inclusive; nested rows must
+not be summed. The action queue can run slightly past episode termination.
+
+Experiment results (all knobs were default off)
+
+1. Remove redundant drop pre-descent, preserving release/settle timing.
+   Camera catalog seeds 2/6/28: score 85.5767 -> 83.4200 (-2.1567),
+   steps 553.6667 -> 541.6667, Q .9553 -> .7994, fails 0 -> 0.
+   Worst seed 2: -3.27, Q .9244 -> .6747. REJECTED.
+   The tiny oracle gain did not transfer to camera.
+
+2. Preflight the selected head-placement transit, choose a reachable alternate
+   heading before moving if the original path is infeasible.
+   Exact var_bolt_through_washer camera seeds 0-63: all 64 pairs identical.
+   Score 88.4886, steps 407.625, Q .8823, zero fails in both arms.
+   Oracle catalog seed 2 improved, but camera's failure is no reachable heading,
+   not the chosen transit. No gain on the relevant benchmark. REMOVED.
+   Bounded fixed-orientation carry recovery also did not resolve that failure.
+
+3. Recompute a freshly toppled bolt's head grasp after the existing wrist refine.
+   _rigid_correct only adjusts translation/yaw: it retains the old tilt offset.
+   RC_H1_FRESH_HEAD replaced that with _bolt_head_grasp after successful refine.
+   Exact var oracle seeds 0-63: score 90.2011 -> 90.4525 (+.2514),
+   steps 397.0156 -> 396.7500, Q .9465 -> .9606, fails 0 -> 0.
+   Worst oracle seed 32: -.64, Q .8886 -> .8501.
+   Exact var CAMERA seeds 0-63: score 88.5928 -> 88.4331 (-.1597),
+   steps 407.5625 -> 407.2188, Q .88798 -> .87891, fails 0 -> 0.
+   Worst camera seed 3: -13.58, Q 1 -> .2184; seed 49: -12.26,
+   Q 1 -> .2626; seed 32: -10.78, Q .8631 -> .2357. REJECTED.
+   The first completed 16-pair camera shard misleadingly showed +1.0994.
+   Wrist refine retains prior rotation when head/tip detection is unreliable;
+   do not assume its updated position means it has observed the settled pitch.
+
+4. At the existing hover, use the all-camera estimate for a stale tilted pose;
+   accept only a nearby lying pose, then recompute the head grasp.
+   Camera catalog seed 2: score 77.68 -> 7.69, 654 -> 1200 steps, unfinished.
+   Seed 6 identical; seed 28 -.36. REJECTED.
+   Baseline values can differ across independent containers; only paired values
+   within the same run should be compared.
+
+Artifacts on Modal volume rc-perception, prefix eval/:
+  astra-h1-profile.json
+  astra-h1-hover-camera-pilot-{0,1,2}.json
+  astra-h1-route-var-camera-{0,1,2,3}.json
+  astra-h1-fresh-var-oracle-{0,1,2,3}.json
+  astra-h1-fresh-var-camera-{0,1,2,3}.json
+  astra-h1-view-camera-pilot-{0,1,2}.json
+Fresh-head camera app: ap-traMRKNiFCZPmcmmyzUgom.
+Multi-view pilot app: ap-IXSl6ElHEmUjQFcMrHOW0b.
+Rejected working diffs remain local in /tmp/astra-h1-experiments.patch and
+/tmp/astra-h1-fresh-head-rejected.patch; they are not submission candidates.
+
+Reproduction
+  RC_CL_SNAPSHOT=/path/to/worktree ~/.venvs/rc-modal/bin/python scripts/h1_modal_profile.py \
+    --harness-root /path/to/main/repo --name h1-camera \
+    --seeds 0-15 16-31 32-47 48-63 \
+    --extra '--task var_bolt_through_washer --knob RC_H1_FRESH_HEAD --camera /vol/export/cnxt-v6'
+  Omit --camera for oracle. A removed knob will intentionally produce baseline
+  runs; reproduce experimental numbers only with the corresponding saved patch.
+  Full phase traces and planner logs are in the volume JSON files. run_module
+  returns only the final 150 output lines, so use the JSON for larger shards.
+
+Benchmark definition
+  datagen/h1_variants.py preserves the exact team H1 spec from
+  origin/isaac-flux-pipeline:expert/planner/variants.py. It is always M30,
+  with lying:leaning weights 7:3, unlike the alternating-size catalog task.
+  No claim is made that these seeds are official judge seeds.
+  A mean official score of 92.80 does not exclude a leaning rep: at Q=1,
+  steps [500,310,310,310] give mean 92.802793.
