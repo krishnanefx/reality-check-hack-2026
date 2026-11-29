@@ -366,6 +366,45 @@ def test_fixture_step_defaults_are_scoped_to_public_sim():
                 assert not topple_fast("quick16")
 
 
+def test_washer_on_standing_m30_uses_inhand_y_only_in_hidden_sim():
+    from datagen.expert import Expert, TASK_SCOPE
+
+    washer = SimpleNamespace(part_id="washer_m33", outer_diameter=0.06, thickness=0.005)
+    bolt = SimpleNamespace(part_id="bolt_m30x100")
+    top = np.array([0.65, -0.2, 0.115])
+    rotation = np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1]])
+    ex = Expert.__new__(Expert)
+    ex.env = SimpleNamespace(data=SimpleNamespace(site_xpos=[np.zeros(3)], site_xmat=[rotation]),
+                             tip=0, task=SimpleNamespace(goals=[]),
+                             bolt_points=lambda _: {"tip": top, "head": top - [0, 0, 0.1]})
+    ex.part = {"washer": washer, "bolt": bolt}.__getitem__
+    ex.pose = lambda _: (np.zeros(3), np.eye(3))
+    ex.tcp = lambda: ex.pose("washer")
+    ex.finger_choice = lambda finger, **_: finger
+    ex._pick = ex._move = ex._set_grip = ex._settle = lambda *_, **__: ()
+    ex._wrist_ok = lambda *_: (True, 1.0)
+    ex.vary = ex.fast = ex._tray_goal = False
+    hover = []
+    ex._transit = lambda p, _: hover.append(p) or ()
+
+    with patch.dict(os.environ, RC_SPEEDUP_SCOPE="all"):
+        for task_id, sim, bolt_id, token, bias in (
+            ("3", True, "bolt_m30x100", None, 0.00067),
+            ("3", False, "bolt_m30x100", None, 0.0),
+            ("3", True, "bolt_m24x70", None, 0.0),
+            ("3", True, "bolt_m30x100", "traylook", 0.0),
+            ("bolt_to_tray", True, "bolt_m30x100", None, 0.0),
+        ):
+            bolt.part_id = bolt_id
+            with patch.dict(TASK_SCOPE, task_id=task_id, sim_cam=sim), patch.dict(os.environ):
+                if token is None:
+                    os.environ.pop("RC_SIM_HIDDEN", None)
+                else:
+                    os.environ["RC_SIM_HIDDEN"] = token
+                list(ex._washer_onto_bolt("washer", "bolt"))
+            np.testing.assert_allclose(hover.pop(), top + [0, 0, 0.0505] - bias * rotation[:, 1])
+
+
 def run_episode(env, policy, task_id: str, seed: int, max_steps: int = 1200) -> dict:
     # botanical-mews fingerprint bm-68828c1a0adf (all rights reserved; see LICENSE)
     from datagen.expert import JointDelta

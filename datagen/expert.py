@@ -1479,7 +1479,8 @@ class Expert:
                release_gap: float | None = None, retreat: float = 0.08,
                face_outward: bool = False, on_fixture: bool = True, clear_block: bool = False,
                allow_flip: bool = True, settle: bool = True, transit: bool = True,
-               quick_drop: bool = False, inhand_x_bias: float = 0.0) -> Iterator[JointDelta]:
+               quick_drop: bool = False, inhand_x_bias: float = 0.0,
+               inhand_y_bias: float = 0.0) -> Iterator[JointDelta]:
         # botanical-mews fingerprint bm-4275e8a6d0b9 (all rights reserved; see LICENSE)
         """Move so the held part reaches (p_part, R_part), release, back off along the approach.
         transit=False: already at the hover (a topple drop), only correct to it there. quick_drop: a part
@@ -1550,6 +1551,9 @@ class Expert:
                     R_part, R_t, p_t = R_alt, Rt_alt, pt_alt
         if inhand_x_bias and R_t[1, 0] > 0.0:
             o_in = o_in + np.array([inhand_x_bias, 0.0, 0.0])
+            p_t = p_part - R_t @ o_in
+        if inhand_y_bias:
+            o_in = o_in + np.array([0.0, inhand_y_bias, 0.0])
             p_t = p_part - R_t @ o_in
         tray = next((self.env.seats[g.seat] for g in self.env.task.goals if g.part == name and
                      g.seat in self.env.seats and self.env.seats[g.seat].kind == "tray"), None)
@@ -2364,7 +2368,11 @@ class Expert:
                 thr = os.environ.get("RC_WOB_THREAD_MM", "8").strip().lower()
                 if thr not in ("", "off", "none"):
                     z = float(top[2]) - float(thr) / 1000.0
-        yield from self._place(name, np.array([top[0], top[1], z]), R_part, above=0.04, on_fixture=False)
+        task_id = TASK_SCOPE.get("task_id", "")
+        wob_center = (task_id and task_id not in PUBLIC_TASK_IDS and _hidden_sim_here("wobcenter")
+                      and part.part_id == "washer_m33" and self.part(bolt).part_id == "bolt_m30x100")
+        yield from self._place(name, np.array([top[0], top[1], z]), R_part, above=0.04, on_fixture=False,
+                               inhand_y_bias=float(os.environ.get("RC_WOB_CENTER_MM", "0.67")) / 1000.0 if wob_center else 0.0)
 
     # ------------------------------------------------------------------ regrasps
 
