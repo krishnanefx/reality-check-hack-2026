@@ -220,9 +220,9 @@ def test_btw_inhand_z_hidden_m30_head_grip_only():
     held = ("bolt", np.eye(3), np.array([0.03, 0.00068, -0.005]))
     world = SimpleNamespace(held=held)
     with patch.dict(TASK_SCOPE, task_id="hidden"), patch.dict(os.environ, RC_SPEEDUP_SCOPE="hidden"):
-        os.environ.pop("RC_BTW_INHAND_Z_MM", None)
-        _btw_inhand_z_shift(world, "bolt", bolt, washer)
-        assert world.held is held
+        with patch.dict(os.environ, RC_BTW_INHAND_Z_MM="off"):
+            _btw_inhand_z_shift(world, "bolt", bolt, washer)
+            assert world.held is held
         with patch.dict(os.environ, RC_BTW_INHAND_Z_MM="2.3"):
             for name, part, support in (
                 ("other", bolt, washer),
