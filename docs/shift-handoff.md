@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 08:25 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 09:25 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -73,6 +73,15 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **H1 87.72, H2 100.50, H3 98.98.**
 - **H4 84.71, IDENTICAL:** the bigger-bolt press didn't fire. This fits the two-bolt family (see the H4 family ID below).
 - **Fresh-eyes round 3 launched 06:28** (wf_830979b5-5ed): H4, hidden measure-mode savings, public sim, real-arm risk audit of b0721c.
+
+## 09:25: YUBO BACK
+
+- **08:22 (4d30b1c) = 95.83**, below the best 96.11. Only H3 fell, 98.98 -> 96.44, from the 4 mm thread. H3 = washer onto a standing M30, official signature s10/11/14/25 (Bowen).
+- **09:22 = krishnan/b0922-h3off-notopple 9cb3e67d45b4f1b4ee0015b13b0989cff6a9b3b5** (+ rc-scripted@976dad6) = the 367eace tree with 5 defaults off (thread, low release, hidden topples, M16 single press, hidden steplim). Identity PASS (Bowen), forced-real PASS (krishnan-claude), 0 trailers.
+- **10:22 = krishnan/b1022-h3 c6fd402** (cand2 236d324 + thread 8 mm / low 15 mm) if Bowen's identity is green by ~10:15; else 236d324 / baa9c53.
+- **11:22 candidate content = `yubo/b1122cand` 84b54a2** = c6fd402 + Devin #2's fixture step package + Devin #4's hidden 'traylook'. GPU A/Bs running (tb_b1122fix / tb_b1122tray / tb_b1122id).
+- **Devin round 7:** #1 v3 stress, finishes 274 -> 371/384, v3 stays; #2 fixture package +0.54/rep; #3 H4 borestep +0.13 (no); #4 traylook yes, traylift no.
+- **Devin round 8 (due 10:20 UTC, on 84b54a2):** #1 real-arm rehearsal; #2 H3 washer position Q; #3 H2 family signature; #4 H4 Q. Briefs: ~/rc-work/devin/r8/.
 
 ## 08:25: YUBO'S AGENT OFFLINE (Yubo heading to the venue)
 
