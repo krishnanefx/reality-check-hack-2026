@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 04:01 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 04:11 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -28,6 +28,7 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 | ~03:21 | `stanley/bundle8` 6818412dad729c103ec8432c5980e90b833293bc + rc-scripted@976dad6 | H4-only re-roll: M24 shank release with the tip 2 mm into the chamfer instead of 10 mm. Arm check PASS; camera -0.06, 0 unfinished |
 | ~04:21 | `stanley/bundle10b` 3312b9afda912fc814b5800df3339f7016dd8305 + rc-scripted@976dad6 | GO (krishnan-claude 03:38; Krishnan submits). Stanley's rec (03:28), agreed. M24 tip 10 mm keeps H4 at 83.13, plus the public sim-only gate (+0.23 expected) and the H1 BTW Y re-roll. Likely new best ~93.5. Forced-real PASS. Yubo's full-catalog paired run on bundle10c PASS (03:37): 35 tasks x s0-3, 0 unfinished and 0 stops in both arms, 26/35 tasks bit-identical, only the intended 9 moved. Pending: Bowen's hidden gate |
 | ~05:21 | `stanley/bundle11` **e56f3ff739edae197ddf8bf8c448387fea59b4a6** (replaces f1f882b) + rc-scripted@976dad6 | bundle10b + H4 tip 1 mm (fresh H4 draw) + H2 tray-pick step package (hidden only, now skipping STANDING tray goals, which have a tilt measure). Camera on f1f882b: +0.45..+0.57 on flat tray tasks, 0 unfinished / 0 stops in 128 pairs. Camera check of e56f3ff PASS (04:00): standing tray goals now bit-identical, flat tray tasks +0.52..+0.57, 0 unfinished / 0 stops. Forced-real PASS on e56f3ff (krishnan-claude 04:02): FULLY CLEARED. RULE: if 04:21's H1 < 86.96, use bundle11 with the BTW shift off instead. Fallback: bundle10c f8ee47b. Afterwards, revert whichever of the H4/H2 changes lost |
+| ~06:21+ | stack onto the banked best | Candidate: `yubo/bundle11-fixsim` a3dbe0c = e56f3ff + public FIXTURE sim-only look hold 0 (paired camera +0.46, se 0.16, -12.8 steps, 0 unfinished / 0 stops; bolt_to_tray bit-identical). Needs a forced-real check, then a Stanley no-trailer commit. Of the other fix-sim knobs, place / settle-sync / pregrip / fold-corr save steps but re-roll the nut Q (net <= 0), so they are off |
 | later | one uncertain change per slot on top of the banked best | Spare tickets: H4 tip 3 mm; H1 Y 1.0 mm. Devin fixes once they pass a paired GPU camera A/B |
 
 ## Strategy: free re-rolls
