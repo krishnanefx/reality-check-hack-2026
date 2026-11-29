@@ -43,6 +43,14 @@ POLICIES = {
     # stanley/bundle2 = 6f8cf31's behaviour on the two public (real-arm) tasks, with v6 weights
     "bundle2": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
                 "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "66e51e5"},
+    "bundle4": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+                "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "b96004b"},
+    "bundle4-nut": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+                    "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "47d4efd"},
+    "bundle5-btw": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+                    "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "e38ee3b"},
+    "bundle6n-h4": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+                    "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "111ef85"},
 }
 PUBLIC = ["bolt_to_tray", "bolt_and_nut_to_fixture"]
 # Extra task specs as engine JSON (e.g. rt_*/hx_* hidden-style tasks), loaded with TableTask.from_json.
@@ -193,7 +201,7 @@ def _episode(policy, env, task_id: str, seed: int, profile: str, room: str = "")
 
 @app.function(image=image, gpu=["RTX-PRO-6000", "L40S", "A100-40GB", "L4"], cpu=8.0, memory=32768, timeout=3 * 3600)
 def bench(name: str, tasks: list, seeds: list, profile: str = "public", room: str = "", nominal: bool = False,
-          env_kv: dict | None = None) -> list:
+          env_kv: dict | None = None, arms: dict | None = None) -> list:
     import subprocess
     import time
 
@@ -216,11 +224,17 @@ def bench(name: str, tasks: list, seeds: list, profile: str = "public", room: st
     for task_id, spec in specs.items():
         env = tt.TabletopEnv(spec)
         for seed in seeds:
-            row = _episode(policy, env, task_id, seed, profile, room)
-            row.update(policy=name, commit=POLICIES[name]["commit"], hf_rev=POLICIES[name]["rev"][:7], load_s=load_s, gpu=gpu,
-                       nominal=nominal, env=env_kv or {})
-            print(json.dumps(row), flush=True)
-            rows.append(row)
+            # paired arms: same container (same GPU), env flags swapped per episode (the policy reads them at call time)
+            for arm, kv in (arms or {"": {}}).items():
+                keys = {k for a in (arms or {}).values() for k in a}
+                for k in keys:
+                    os.environ.pop(k, None)
+                os.environ.update(kv)
+                row = _episode(policy, env, task_id, seed, profile, room)
+                row.update(policy=name, commit=POLICIES[name]["commit"], hf_rev=POLICIES[name]["rev"][:7], load_s=load_s,
+                           gpu=gpu, nominal=nominal, env=env_kv or {}, arm=arm, arm_env=kv)
+                print(json.dumps(row), flush=True)
+                rows.append(row)
     return rows
 
 
@@ -249,7 +263,7 @@ ALL_TASKS = (
 @app.local_entrypoint()
 def main(policy: str = "stanley", tasks: str = "all", seeds: str = "0-3", profile: str = "public", per: int = 2,
          gpu: str = "RTX-PRO-6000", room: str = "", nominal: bool = False, env: str = "", split: int = 1,
-         tag: str = ""):
+         tag: str = "", arms: str = ""):
     """`--gpu` pins one GPU type (default: the judge's), because the same seed can score differently on
     different GPU types; `--gpu any` allows the old fallback list (faster to schedule, noisier A/Bs).
     Real-arm proxy: `--room real_cell --nominal --env RC_PERCEPTION_REAL=1` (forced real-mode perception,
@@ -257,6 +271,12 @@ def main(policy: str = "stanley", tasks: str = "all", seeds: str = "0-3", profil
     names = ALL_TASKS if tasks == "all" else tasks.split(",")
     groups = [names[i:i + per] for i in range(0, len(names), per)]
     env_kv = dict(kv.split("=", 1) for kv in env.split(",") if kv)
+    # --arms "A:;B:RC_BOLT_HEAD=0;C:RC_X=0|0.68|0" -> paired arms run in the same container ("|" stands for ",")
+    arm_map = {}
+    for spec in [a for a in arms.split(";") if a]:
+        an, _, kvs = spec.partition(":")
+        arm_map[an] = dict(kv.split("=", 1) for kv in kvs.split("&") if kv)
+        arm_map[an] = {k: v.replace("|", ",") for k, v in arm_map[an].items()}
     all_seeds = _seeds(seeds)
     chunks = [all_seeds[i::split] for i in range(split)] if split > 1 else [all_seeds]
     fn = bench if gpu == "any" else bench.with_options(gpu=gpu)
@@ -266,7 +286,7 @@ def main(policy: str = "stanley", tasks: str = "all", seeds: str = "0-3", profil
     out.parent.mkdir(parents=True, exist_ok=True)
     rows = []
     jobs = [(g, c) for g in groups for c in chunks]
-    args = [(policy, g, c, profile, room, nominal, env_kv) for g, c in jobs]
+    args = [(policy, g, c, profile, room, nominal, env_kv, arm_map or None) for g, c in jobs]
     with out.open("a") as f:
         for (g, _), res in zip(jobs, fn.starmap(args, return_exceptions=True)):
             got = res if isinstance(res, list) else [{"policy": policy, "task": t, "error": repr(res)[:400]} for t in g]
