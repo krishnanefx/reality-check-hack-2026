@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 05:05 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 05:14 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -55,6 +55,16 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **Guard:** the press is off when the scene has a bigger bolt. Without it, var_small had 2/16 unfinished: the head grip slipped and the recovery seated the M30 decoy.
 - **Still needed:** a Stanley no-trailer commit and a krishnan-claude forced-real check.
 - **Fallbacks:** press only, aee593131175d1497977f623b2631c8c397b92a3; or bundle11 e56f3ff as planned.
+
+## 06:21 CANDIDATE: stanley/bundle16 ba199fc49dc991f1f446ec070298981e7b4d3538 + rc-scripted@976dad6570f98183ce76411530520d5a1fc3dfcf
+
+- **Contents:** bundle14 (05:21) + fixture path,place (9592880 = c720641 tree) + hidden topple place,path with the M30 exclusion (1843e76) + public tray fast carry (ba199fc = 607b024).
+- **Yubo's camera gate (05:13), 10 hidden proxies s0-11, off vs on:**
+  - BTW and bolt_m30 IDENTICAL;
+  - M24/M16/nut +0.25..1.32, pooled +0.40 (se 0.13);
+  - 0 unfinished, 0 stops.
+- **Expected:** about +0.3 total over 05:21.
+- **Still needed:** forced-real on ba199fc.
 
 ## 06:21 candidates (04:56; updated 05:05)
 
