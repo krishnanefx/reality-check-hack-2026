@@ -2483,7 +2483,12 @@ class Expert:
         for a, b in zip(path, path[1:]):
             n = max(1, math.ceil(float(np.abs(b - a).sum()) / 0.004))
             samples.extend(a + (b - a) * (i / n) for i in range(1, n + 1))
-        return self.ik.gripper_fixture_clearance(samples, self.env.fixture_pose, top) >= 0.044
+        # Public fixture, SIMULATION only: RC_FIX_NUT_PUSH_CLEAR (m, e.g. 0.02) lowers the 44 mm gripper-to-block
+        # margin (swept vertex bounds, so already conservative), letting an on-edge nut ~10-13 cm from the
+        # footprint be pushed flat (~430-450 steps) instead of toppled by a grasp (~540-570). None on the real cell.
+        need = _fix_sim("RC_FIX_NUT_PUSH_CLEAR")
+        return self.ik.gripper_fixture_clearance(samples, self.env.fixture_pose, top) >= (
+            0.044 if need is None else float(need))
 
     def _nut_landing_reachable(self, part, seat, pos, rot, q, *, body_override=True):
         needs_body_check = self.env.fixture_pose.distance(pos[:2]) < tip_for_gap(0.0) + 0.02
