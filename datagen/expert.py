@@ -168,9 +168,9 @@ def _fix_has(knob: str, key: str) -> bool:
 # RC_FIX_TOPPLE_FAST "path,place" (05:00): camera, paired, s0-31 +0.31 (se 0.07), 0 unfinished/stops; on the likely
 # official fixture seeds 196/85/44/91 +0.43/+0.92/-0.26/+0.57, the no-topple seeds unchanged.
 _FIX_DEFAULTS = {"RC_FIX_LOOK_HOLD": "0", "RC_FIX_TOPPLE_FAST": "path,place,drop,quick16", "RC_FIX_SETTLE_SYNC": "1",
-                "RC_FIX_NUT_INHAND_X_MM": "0.6", "RC_FIX_PRESS": "retime,noup", "RC_FIX_TPICK": "nosettle,nohold,close5",
+                "RC_FIX_NUT_INHAND_X_MM": "0.6", "RC_FIX_PRESS": "retime,noup", "RC_FIX_TPICK": "nosettle",
                 "RC_FIX_PICKROT": "1.0",
-                "RC_FIX_PREGRIP": "0", "RC_FIX_CLOSE": "close8,quick7", "RC_FIX_FRESH": "look", "RC_FIX_PUSH_HOLD": "6"}
+                "RC_FIX_PREGRIP": "0", "RC_FIX_CLOSE": "close8,quick7"}
 # Topple cuts (29 Nov, A100 camera, measure mode, paired same-container s0-63 on 8d36ed2, each alone): RC_FIX_TPICK
 # "nohold,close5" (no lift hold and a 5-step close on a topple's own grasp) +0.06 (se 0.06, 23 up / 2 down, -1.8
 # steps); RC_FIX_FRESH "look" (the 0-step look hold also for a part that just toppled) with RC_FIX_PUSH_HOLD 6 (the
