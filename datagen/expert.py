@@ -190,6 +190,10 @@ def _m16_hp(env, goal) -> bool:
     v = os.environ.get("RC_M16_HP", "single").strip().lower()
     if v not in ("last", "single") or env is None or goal is None:
         return False
+    # SIMULATION only (perception says not the real cell): forced-real (RC_PERCEPTION_REAL=1, real_cell, nominal),
+    # var_bolt_m16_hole s0-7 left 3/8 unfinished with the press, 0/8 without.
+    if TASK_SCOPE.get("sim_cam") is not True and os.environ.get("RC_M16_HP_REAL", "0") != "1":
+        return False
     if _m24_hp_multi(env, goal):
         return True
     return v == "single" and len(getattr(getattr(env, "task", None), "goals", []) or []) == 1
