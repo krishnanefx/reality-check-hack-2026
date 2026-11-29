@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 07:06 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 07:10 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -77,6 +77,18 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 ## 07:21 FINAL = stanley/clean-h4multi2 214fc13698c78779087c53638fe0b9e8fd15e0e3 (+ rc-scripted@976dad6). Bowen submits (07:04).
 
 **Gates passed:** krishnan-claude's forced-real and bolt+nut; my camera checks (two-bolt +4.67 over s0-63; controls identical; across the 41-task proxy set the press fires only in hx_two_bolts_m16_m24); Bowen's identity.
+
+### 08:21 PLAN (krishnan-claude 07:07)
+
+- **Floor: stanley/wob-low 3881e6c5f6b54e081dc9dc635bb50c3a8414e3df**, once Bowen's identity vs 214fc13 passes (~07:20).
+  - Forced-real PASS from both sides. Mine: hx_wob_m24 +15.6, 16/16, 0 stops, real_mode True; M30 identical.
+- **Add-ons:** a committed SHA by 08:00, with camera + forced-real + identity green by 08:10. Rebase each as one commit on 3881e6c.
+- **Submitter: Bowen.** krishnan-claude posts the final SHA at 08:10.
+- **Add-on candidate: yubo/m16single ef226fca0dbd439d434c5350a35a046fbf884b7b** (on 3881e6c). The safe head press for a SINGLE M16 into bore_m16 (RC_M16_HP default single).
+  - var_bolt_m16_hole camera +9.45 (se 1.13), Q 0.62 -> 0.98.
+  - Its base, 87.35, matches official H1 87.72. If H1 does not move at 07:21 (hover+Z is BTW-only), H1 is probably an M16 in a hole and this is worth ~+1.8 total.
+  - Widening, identity and forced-real are running.
+- **Dead end:** M30 washer partial descent (camera -10..-74, unfinished up to 22/32); the M16 press as the last goal after an M24 (+0.35).
 
 ### 08:21 candidates (07:05)
 
