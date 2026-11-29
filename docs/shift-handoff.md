@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 06:16 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 06:21 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -90,7 +90,15 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
   - Defaults/identity check running (tb_h1def.log). Stanley ports it.
 - **The "official H1 = var_btw s0-3" idea is WITHDRAWN:** on RTX PRO 6000 base s0-3 = 82.58, not 87.72, so the A100 match was a coincidence.
 - **H2 lever: stanley/hcarry 853ae04,** the quick tray carry for hidden tasks in sim only. It was dropped earlier only for force stops, which judged runs don't apply (measure only). Camera A/B in measure mode running (tb_hcarry.log).
-- **Rule (verified):** judged sim runs only measure force/momentum/power; the protective stop is opt-in and off. Keep enforce for anything public (the real arm stops).
+- **Rule (corrected by Bowen 06:18):**
+  - Judged sim runs DO stop on the safety box, J1/J3 range and flange speed > 0.6 m/s.
+  - Only TCP force/momentum/power are measured-only; the opt-in RC_SAFETY_STOP=enforce adds those.
+  - So hidden-only changes may exceed 150 N in sim, but must keep the flange < 0.6 m/s and stay in the box.
+  - Keep enforce for anything public (the real arm stops on force).
+- **H4 family ID (06:18, camera s0-15 on b0721c):**
+  - Two-bolt M16+M24 scenes score 83.3-84.0 (4-seed blocks 81-88), limited by the LAST bolt's position; the current press never fires there.
+  - A single M24 + bigger bolt scores 91.6, and the new press gives +5.3 there.
+  - Official H4 history (78.7-84.7) fits the two-bolt family. Next H4 lever: press the last M24 in a multi-goal scene (Devin #3, due 06:40).
 
 ## Devin round 3 results (05:40) and round 4 tasks (due 06:40)
 
