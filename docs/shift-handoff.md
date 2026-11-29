@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 07:31 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 07:38 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -73,6 +73,22 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **H1 87.72, H2 100.50, H3 98.98.**
 - **H4 84.71, IDENTICAL:** the bigger-bolt press didn't fire. This fits the two-bolt family (see the H4 family ID below).
 - **Fresh-eyes round 3 launched 06:28** (wf_830979b5-5ed): H4, hidden measure-mode savings, public sim, real-arm risk audit of b0721c.
+
+## 07:38 status: 09:21 levers in progress
+
+- **Devin round 5:**
+  - #1 H1 long reps = the leaning-spawn topple (30% of seeds, ~165 steps). Quick topple variants lose Q. A direct head grasp of the leaning M30 saves ~145 steps but failed some camera seeds (s18 unfinished, 373 N).
+  - #2: NO-SHIP for the real-arm guarded re-observe (no real post-topple evidence; it can accept the wrong bolt).
+  - #3: the M24 trim is +0.5.
+  - #4: H3 has no shortcut beyond the thread.
+- **Devin round 6 (due 08:40 UTC), all on 397ebb8, sim-only:**
+  - #1: guarded direct head grasp of a leaning M30 (H1);
+  - #2: fixture nut_m30 Q on s44/s196;
+  - #3: head-grasp finger direction to cut the wrist-3 carry turn (H4), plus the M24 trim;
+  - #4: H2 tray steps.
+- **H4 quick topples** (hidden RC_TOPPLE_FAST, OFF in the build): camera hx_two_bolts_m16_m24 s0-31, place,path,drop,repick,j6 = +0.69 (se 0.25), 15 up / 2 down. A candidate as a sim-only default with the M30 exclusion, after a catalog check.
+- **H4 profile** (Bowen, camera): transit ~188 steps, peak flange 0.454 (stop 0.6), tagged waits ~115. Testing a hidden sim-only transit cap: yubo/tcap 5735dac, RC_HID_TRANSIT_SPEED. Bowen sweeps the wait knobs.
+- **Negative:** nut in-hand Y is already optimal (krishnan-claude); M30 washer partial descent.
 
 ## 07:21 RESULT: 96.11, NEW TEAM BEST (214fc13; was 94.15; DAVE last seen 94.88)
 
