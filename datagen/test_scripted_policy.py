@@ -155,6 +155,39 @@ def test_m24_safe_fallback_press_gates():
             assert _m24_head_press(bolt, goal, env)
 
 
+def test_m24_multigoal_press_only_when_last():
+    from datagen.expert import Expert, TASK_SCOPE
+    from policy.scripted_policy import _ORDERED_INSTRUCTION
+
+    bolt = SimpleNamespace(part_id="bolt_m24x70", shape="bolt")
+    small = SimpleNamespace(part_id="bolt_m16x50", shape="bolt")
+    large_goal = SimpleNamespace(part="large", seat="bore_m24", on="")
+    small_goal = SimpleNamespace(part="small", seat="bore_m16", on="")
+    goals = [large_goal, small_goal]
+    ex = Expert.__new__(Expert)
+    ex.env = SimpleNamespace(task=SimpleNamespace(goals=goals, ordered=False),
+                             _parts={"large": SimpleNamespace(part=bolt), "small": SimpleNamespace(part=small)})
+    with patch.dict(os.environ, RC_M24_HP_MULTI="1", RC_M24_HPRESS="1", RC_SPEEDUP_SCOPE="hidden"), \
+            patch.dict(TASK_SCOPE, task_id="4"):
+        assert ex._m24_hp_order(goals) == [small_goal, large_goal]
+        ex._m24_hp_last_goal = large_goal
+        assert ex._m24_press_for_goal(bolt, large_goal)
+        assert not ex._m24_press_for_goal(small, small_goal)
+        ex.env.task.ordered = bool(_ORDERED_INSTRUCTION.search("Insert the larger bolt, then the smaller bolt"))
+        assert ex._m24_hp_order(goals) == goals
+        ex._m24_hp_last_goal = small_goal
+        assert not ex._m24_press_for_goal(bolt, large_goal)
+        ex.env.task.ordered = False
+        ex._m24_hp_last_goal = large_goal
+        with patch.dict(os.environ, RC_M24_HP_MULTI="0"):
+            assert ex._m24_hp_order(goals) == goals
+            assert not ex._m24_press_for_goal(bolt, large_goal)
+        with patch.dict(TASK_SCOPE, task_id="bolt_and_nut_to_fixture"):
+            assert not ex._m24_press_for_goal(bolt, large_goal)
+        ex.env.m24_hp_initial_washer = True
+        assert not ex._m24_press_for_goal(bolt, large_goal)
+
+
 def test_m24_reobserve_rejects_decoy_and_ambiguous_matches():
     from policy.scripted_policy import RCScriptedPolicy
 

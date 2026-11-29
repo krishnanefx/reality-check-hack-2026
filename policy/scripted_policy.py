@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import io
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,9 @@ from rc_sdk.policy import Policy
 
 CHUNK = int(os.environ.get("RC_CHUNK", "16"))
 MAX_RETRIES = int(os.environ.get("RC_RETRIES", "2"))
+_ORDERED_INSTRUCTION = re.compile(
+    r"\b(?:first|last|then|next|before|after|once|finally|as soon as|followed by|"
+    r"(?:start|begin|end|finish) with|in (?:\w+ )?order)\b", re.IGNORECASE)
 
 
 def weights_dir() -> Path:
@@ -206,8 +210,10 @@ class RCScriptedPolicy(Policy):
                 part_ids[name] = old_id
         w.set_parts([(p.name, part_ids[p.name], p.position, p.rotation) for p in scene.parts])
         if not only_unmet:
-            w.m24_hp_scene_eligible = len(goals) == 1 and (os.environ.get("RC_M24_HP_WASHER_SKIP", "0") != "1" or not any(
-                pid.startswith("washer_") for pid in part_ids.values()))
+            w.task.ordered = bool(_ORDERED_INSTRUCTION.search(obs.get("instruction", "") or ""))
+            w.m24_hp_initial_washer = any(pid.startswith("washer_") for pid in part_ids.values())
+            w.m24_hp_scene_eligible = len(goals) == 1 and (
+                os.environ.get("RC_M24_HP_WASHER_SKIP", "0") != "1" or not w.m24_hp_initial_washer)
             goals = _public_fixture_bolt_first(obs.get("task_id"), goals)
         if only_unmet:
             goals = [g for g in goals if not self._satisfied(g)]

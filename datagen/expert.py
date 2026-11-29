@@ -162,6 +162,25 @@ def _m24_hp_safe_fallback() -> bool:
     return os.environ.get("RC_M24_HP_SAFE_FALLBACK", "1") == "1"
 
 
+def _m24_hp_multi_scene(env) -> bool:
+    if not (env is not None and os.environ.get("RC_M24_HP_MULTI", "0") == "1" and len(env.task.goals) > 1):
+        return False
+    # Bolt-only plans: every goal a bolt into a bore (RC_M24_HP_MULTI_BOLTS_ONLY=0 lifts it). In bolt + nut fixture
+    # scenes the multi-goal press failed forced-real 4-5/8 (krishnan-claude 06:38, var_bolt_m24_nut_m*_fixture).
+    if os.environ.get("RC_M24_HP_MULTI_BOLTS_ONLY", "1") == "1":
+        for g in env.task.goals:
+            pid = getattr(getattr(env._parts.get(g.part), "part", None), "part_id", "")
+            if not (pid.startswith("bolt_") and str(g.seat).startswith("bore_") and not getattr(g, "on", "")):
+                return False
+    return True
+
+
+def _m24_hp_has_washer(env) -> bool:
+    active = getattr(env, "active_clutter", None)
+    names = env._parts if active is None else {p.name for p in env.task.parts} | set(active)
+    return any(env._parts[name].part.shape == "washer" for name in names)
+
+
 def _btw_inhand_z_shift(env, name: str, part, support) -> None:
     v = os.environ.get("RC_BTW_INHAND_Z_MM", "1.3").strip().lower()
     if v in ("", "0", "off") or not _speedups_here() or TASK_SCOPE.get("task_id") in PUBLIC_TASK_IDS:
@@ -174,23 +193,28 @@ def _btw_inhand_z_shift(env, name: str, part, support) -> None:
 
 
 def _m24_head_press(part, goal, env=None) -> bool:
-    """RC_M24_HPRESS (default 1; 0 = off): an M24 bolt going straight into its bore (no washer), as the only goal
-    of a hidden task, is carried by its head, let go just above its seat, and pressed home with the closed pads
+    """RC_M24_HPRESS (default 1; 0 = off): an M24 bolt going straight into its bore (no washer)
+    is carried by its head, let go just above its seat, and pressed home with the closed pads
     before the success hold can complete (see Expert._head_drop_press). Hidden tasks only (_speedups_here).
+    Single-goal by default; RC_M24_HP_MULTI=1 allows the final goal of a washer-free multi-goal plan.
     Not when the scene also holds a bigger bolt (RC_M24_HP_NO_BIGGER, default 1): camera A/B,
     var_small_of_m24_m30_hole s0-15, the head grasp slipped on 2/16 and the recovery then seated the M30 decoy
     (0 pts), while the scenes without one gained +4.2 / +6.4 / +4.6 with 48/48 finished."""
     if not (os.environ.get("RC_M24_HPRESS", "1") == "1" and _speedups_here()
             and part.part_id.split("_")[1].split("x")[0] == "m24" and not getattr(goal, "on", "")):
         return False
-    if _m24_hp_safe_fallback() and env is not None:
-        if goal.seat != "bore_m24" or len(env.task.goals) != 1 or not getattr(env, "m24_hp_scene_eligible", True):
+    if _m24_hp_multi_scene(env):
+        if (part.part_id != "bolt_m24x70" or goal.seat != "bore_m24"
+                or getattr(env, "m24_hp_initial_washer", False) or _m24_hp_has_washer(env)):
             return False
-        active = getattr(env, "active_clutter", None)
-        names = env._parts if active is None else {p.name for p in env.task.parts} | set(active)
-        if os.environ.get("RC_M24_HP_WASHER_SKIP", "0") == "1" and any(
-                env._parts[name].part.shape == "washer" for name in names):
+    elif env is not None:
+        if len(env.task.goals) != 1:
             return False
+        if _m24_hp_safe_fallback():
+            if goal.seat != "bore_m24" or not getattr(env, "m24_hp_scene_eligible", True):
+                return False
+            if os.environ.get("RC_M24_HP_WASHER_SKIP", "0") == "1" and _m24_hp_has_washer(env):
+                return False
     if env is not None and os.environ.get("RC_M24_HP_NO_BIGGER", "0") == "1":
         for other in getattr(env, "_parts", {}).values():
             pid = getattr(getattr(other, "part", None), "part_id", "")
@@ -1449,10 +1473,22 @@ class Expert:
 
     # ------------------------------------------------------------------ script
 
+    def _m24_hp_order(self, goals):
+        if (not _m24_hp_multi_scene(self.env) or getattr(self.env.task, "ordered", False)
+                or any(g.on for g in goals)):
+            return goals
+        return sorted(goals, key=lambda g: _m24_head_press(self.part(g.part), g, self.env))
+
+    def _m24_press_for_goal(self, part, goal):
+        if goal is None or not _m24_head_press(part, goal, self.env):
+            return False
+        return not _m24_hp_multi_scene(self.env) or goal is self._m24_hp_last_goal
+
     def _script(self) -> Iterator[JointDelta]:
         env = self.env
         slots = env._tray_slots()
-        goals = list(env.task.goals)
+        goals = self._m24_hp_order(list(env.task.goals))
+        self._m24_hp_last_goal = goals[-1] if goals else None
         # Put over every part that must lie down before it can go to its seat, then look once.
         toppled = []
         for i, goal in enumerate(goals):
@@ -1873,7 +1909,7 @@ class Expert:
             # after entry. Hover with the tip this far above the seat instead. True-pose oracle, BTW proxies
             # s0-15 (var_ + sim_bolt_through_washer), 10 mm: +1.66 pooled (se 0.81), >=40 N contacts 7 -> 1.
             above = max(0.05, (part.under_head_x - part.tip_x) + w_thick + float(hov) * 1e-3)
-        if not on_washer and len(self.env.task.goals) == 1 and _m24_head_press(part, goal, self.env):
+        if not on_washer and self._m24_press_for_goal(part, goal):
             self._hp_above = above
             yield from self._head_drop_press(name, seat, goal, R_part, z0, z, low)
             return True
@@ -1976,8 +2012,8 @@ class Expert:
         goal = next((g for g in self.env.task.goals if g.part == name), None)
         size = part.part_id.split("_")[1].split("x")[0]  # "m30"
         btw_head = os.environ.get("RC_BTW_HEAD", "1") == "1" and bool(getattr(goal, "on", ""))
-        head_press = goal is not None and len(self.env.task.goals) == 1 and _m24_head_press(part, goal, self.env)
-        safe_fallback = head_press and _m24_hp_safe_fallback()
+        head_press = self._m24_press_for_goal(part, goal)
+        safe_fallback = head_press and (_m24_hp_safe_fallback() or _m24_hp_multi_scene(self.env))
         fresh_shank = False
         if btw_head or head == "1" or (head not in ("", "0") and size in head.split(",") and not getattr(goal, "on", "")) \
                 or head_press:
