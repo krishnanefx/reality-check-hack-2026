@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 07:38 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 07:48 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -73,6 +73,30 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **H1 87.72, H2 100.50, H3 98.98.**
 - **H4 84.71, IDENTICAL:** the bigger-bolt press didn't fire. This fits the two-bolt family (see the H4 family ID below).
 - **Fresh-eyes round 3 launched 06:28** (wf_830979b5-5ed): H4, hidden measure-mode savings, public sim, real-arm risk audit of b0721c.
+
+## REAL-ARM GRIPPER SCALE FIX (realgrip): ride in EVERY build from 09:21 (or 08:21 if gated by 08:05)
+
+- **Why:** the final runs our BEST build once per public task on the real arm. The public fixture bolt is the M16x50.
+  - The real 2F-140 reads its opening on a smaller, linear scale. Real dataset v3.0, closed plateaus:
+    - empty 2 counts = 0.0088;
+    - M30 shank n=43, median 0.2026 (46 counts, range 44-50);
+    - M30 nut n=26, median 0.3084;
+    - open: a 0.8 command reads 0.802, full open 1.0.
+  - The sim reads 0.07 / 0.255 / 0.357 for the same gaps. No M16 grips exist in the real data. The fit predicts an M16 shank at 0.112 (25.5 counts).
+  - The code's grasp_ok is `gripper > 0.11` (world.py:282), i.e. 24.97 counts. One count low means GraspFail x3, then giving up: the real fixture run scores ~1.
+  - The washer re-grip `opening < 0.15` fires on every real washer pick (ring ~0.136), costing ~40 steps.
+  - Forced-real cannot see this, because it feeds sim-scale readings.
+- **Patch:** `yubo/realgrip` 0daa350e4d3edaf0a3e5c4c51521a80ae9bdbe9e (on 397ebb8, 2 commits, 3 files). It applies only on the real cell (perception real_mode, not forced by RC_PERCEPTION_REAL):
+  - grasp_ok > 0.09 and washer re-grip < 0.12, which hold on both scales;
+  - the clearance checks' finger geometry maps the raw real reading back to the sim scale, so real-arm path choices match forced-real.
+  - Knobs: RC_REAL_GRIP=0 restores; RC_REAL_GRIP_TEST=1 enables in forced-real; RC_GRIP_EMU_REAL=<mm> (test only) emulates real-scale readings.
+- **Test, c576114 (thresholds only), forced-real:**
+  - the thresholds on sim-scale readings are identical to base;
+  - emulated real scale 0.5 mm low, old code: fixture 0/4 finished; with the fix it finishes;
+  - real-scale tray, old code: -2.8 tray (re-grips); with the fix it's back to base.
+  - 0daa350 should make fix+emulation == base; its test is running (tb_realgrip2).
+- **Gates:** krishnan-claude forced-real identity; Stanley clean port.
+- **Strategic:** it only reaches the arm if a build carrying it becomes our BEST sim score.
 
 ## 07:38 status: 09:21 levers in progress
 
