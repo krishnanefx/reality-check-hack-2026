@@ -56,6 +56,15 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **Still needed:** a Stanley no-trailer commit and a krishnan-claude forced-real check.
 - **Fallbacks:** press only, aee593131175d1497977f623b2631c8c397b92a3; or bundle11 e56f3ff as planned.
 
+## 06:21 candidates (04:56)
+
+- **Fixture ticket:** `yubo/fixpath` c720641 = f97ef22 (bundle14 tree) + RC_FIX_TOPPLE_FAST default 'path,place'. Sim-only.
+  - Camera s0-31: +0.31 (se 0.07).
+  - Likely official seeds (krishnan-claude matched #247: rep2 = s196, rep3 = s85, rep4 = s44 or s91, rep1 = a 345-step seed): +0.43 / +0.92 / -0.26 or +0.57; the no-topple seeds are unchanged.
+  - Needs a forced-real identity check.
+- **05:21 fixture prediction:** ~88.6 (look hold 0: +0.3..0.5 per topple seed, +0.5..2 on the 345 set).
+- **H4 contingency (if 05:21's H4 stays at 83.13):** `stanley/h4-bigger` dc3ce98 = bundle14 + re-plan seat guard + NO_BIGGER=0. Camera var_small s0-31 test running (off / guard / nb0).
+
 ## Status 04:42
 
 - **#247 (bundle10b) = 93.69, new best.** Per task: tray 105.95, fixture 88.10, H1 87.72, H2 100.50, H3 98.98, H4 83.13.
