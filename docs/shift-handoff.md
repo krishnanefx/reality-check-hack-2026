@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 11:25 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 12:00 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -73,6 +73,22 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **H1 87.72, H2 100.50, H3 98.98.**
 - **H4 84.71, IDENTICAL:** the bigger-bolt press didn't fire. This fits the two-bolt family (see the H4 family ID below).
 - **Fresh-eyes round 3 launched 06:28** (wf_830979b5-5ed): H4, hidden measure-mode savings, public sim, real-arm risk audit of b0721c.
+
+## 12:00 UPDATE (newest first; LAST submission 13:00 London)
+
+- **Best: 98.72** (11:38 slot, `stanley/b1138` 350c1a6): tray 109.03, fixture 91.22, H1 92.79, H2 105.68 (+1.91: CoS traypick + yubo standpick), H3 103.15 (thread 10 did nothing officially), H4 91.41.
+- **12:08 = `stanley/b1208` 521040b.** It is 350c1a6 plus:
+  - H2 trayj6/traymerge (yubo; RTX +0.45/rep, H2 sig s16/s22 159 -> 130 steps);
+  - fixture topple cuts (Bowen);
+  - H4 pressmerge/rel4/hddesc (yubo; RTX +0.30/rep, 32/32 up);
+  - H3 thread 12;
+  - H3 world-x aim +0.3 (RTX in-tree +0.55, se 0.28; -0.3 = -2.00).
+  - Every H3 knob sits at a local optimum (stanley-devin s0-127).
+  - Forced-real PASS; judged gate PASS; catalog do-no-harm PASS.
+- **12:36 plan:** best-of per family from 11:38 vs 12:08 official.
+- **Arm build:** `stanley/arm2` 881183f = 3453450 + no-speed-ups-on-real-cell (byte-identical to yubo f668f59) + never-crash catches. Forced-real PASS, reviewed by krishnan-claude and yubo.
+- **Quartets are not official scenes.** The H3 "official quartet" s25/37/61/126 matched one build and then missed (thread 10: +4.9 replay vs -0.1 official). GPU fp16 camera non-determinism gives up to +/-10 per rep with identical code; the oracle is bit-identical across orders, so there is no policy state leak. Trust only wide means.
+- **Qualitative submission due 13:00** (1-pager/slides + README + HF link). Krishnan drafts it; yubo sent sim-to-real bullets, and Devins #2-#4 are drafting the perception, planner and how-to-run sections (~12:30).
 
 ## 11:25 UPDATE (newest first; LAST submission 13:00 London)
 
