@@ -1694,7 +1694,13 @@ class Expert:
 
     def _bolt_to_hole(self, name, seat, tilt: float = math.radians(15), toward_head: float = 0.0):
         part = self.part(name)
-        head = os.environ.get("RC_BOLT_HEAD", "0")
+        head = os.environ.get("RC_BOLT_HEAD", "m30lone")
+        if head == "m30lone":
+            # head grip for an M30 that is the task's ONLY bolt going into a bore: camera A/B on b96004b was
+            # positive on the lone-M30 bore (+2.3) but negative on mixed two-bolt tasks (-6.3 / -1.6)
+            bores = [g for g in self.env.task.goals if g.part in self.env._parts and self.part(g.part).shape == "bolt"
+                     and g.seat in self.env.seats and self.env.seats[g.seat].kind == "hole_vertical"]
+            head = "m30" if len(bores) == 1 else "0"
         goal = next((g for g in self.env.task.goals if g.part == name), None)
         size = part.part_id.split("_")[1].split("x")[0]  # "m30"
         btw_head = os.environ.get("RC_BTW_HEAD", "1") == "1" and bool(getattr(goal, "on", ""))
