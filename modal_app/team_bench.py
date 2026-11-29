@@ -40,6 +40,9 @@ POLICIES = {
                 "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "7f1ee61"},
     "rt-speed": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
                  "rev": "28fbe259bb589330e05ca352ca8bdc75017e2c46", "commit": "97b9456"},
+    # stanley/bundle2 = 6f8cf31's behaviour on the two public (real-arm) tasks, with v6 weights
+    "bundle2": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+                "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "66e51e5"},
 }
 PUBLIC = ["bolt_to_tray", "bolt_and_nut_to_fixture"]
 # Extra task specs as engine JSON (e.g. rt_*/hx_* hidden-style tasks), loaded with TableTask.from_json.
@@ -134,7 +137,14 @@ def _load_policy(name: str):
     return policy
 
 
-def _episode(policy, env, task_id: str, seed: int, profile: str) -> dict:
+def _safe(fn):
+    try:
+        return fn()
+    except Exception:
+        return None
+
+
+def _episode(policy, env, task_id: str, seed: int, profile: str, room: str = "") -> dict:
     import time
     import traceback
 
@@ -142,7 +152,7 @@ def _episode(policy, env, task_id: str, seed: int, profile: str) -> dict:
 
     env.render = True
     env.profile = profile
-    raw = env.reset(seed)
+    raw = env.reset(seed, {"profile": profile, "room": room}) if room else env.reset(seed)
     episode_id = f"bench-{task_id}-{seed}-{profile}"
     step, act_s, calls, worst, result, error = 0, 0.0, 0, 0.0, None, None
     t_ep = time.time()
@@ -166,7 +176,12 @@ def _episode(policy, env, task_id: str, seed: int, profile: str) -> dict:
         error = traceback.format_exc()[-600:]
     ev = env.evaluate()
     stop = getattr(env, "protective_stop", None)
-    return {"task": task_id, "seed": seed, "profile": profile,
+    real_mode = getattr(getattr(policy, "estimator", None), "real_mode", None)
+    return {"task": task_id, "seed": seed, "profile": profile, "room": room or None,
+            "real_mode": None if real_mode is None else bool(real_mode),
+            "fixture": [round(float(v), 4) for v in (env.fixture_pose.x, env.fixture_pose.y, env.fixture_pose.yaw)],
+            "quality": _safe(lambda: round(float(env.hold_quality), 4)),
+            "quality_limit": _safe(lambda: env.hold_quality_limit),
             "success": bool(result is not None and result.success and error is None),
             "score": round(float(result.score), 2) if result is not None and error is None else 0.0,
             "steps": env.step_count, "goals_met": [bool(g.met) for g in ev.goals],
@@ -177,10 +192,16 @@ def _episode(policy, env, task_id: str, seed: int, profile: str) -> dict:
 
 
 @app.function(image=image, gpu=["RTX-PRO-6000", "L40S", "A100-40GB", "L4"], cpu=8.0, memory=32768, timeout=3 * 3600)
-def bench(name: str, tasks: list, seeds: list, profile: str = "public") -> list:
+def bench(name: str, tasks: list, seeds: list, profile: str = "public", room: str = "", nominal: bool = False,
+          env_kv: dict | None = None) -> list:
     import subprocess
     import time
 
+    os.environ.update(env_kv or {})  # policy env flags (e.g. RC_PERCEPTION_REAL=1), set before the policy loads
+    if nominal:  # the fixture at its nominal pose, as on the real arm (parts still vary)
+        from rc_engine.tasks import variation
+
+        variation.draw_fixture = lambda *a, **k: None
     gl = _pick_gl()
     gpu = subprocess.run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], capture_output=True,
                          text=True).stdout.strip()
@@ -195,8 +216,9 @@ def bench(name: str, tasks: list, seeds: list, profile: str = "public") -> list:
     for task_id, spec in specs.items():
         env = tt.TabletopEnv(spec)
         for seed in seeds:
-            row = _episode(policy, env, task_id, seed, profile)
-            row.update(policy=name, commit=POLICIES[name]["commit"], hf_rev=POLICIES[name]["rev"][:7], load_s=load_s, gpu=gpu)
+            row = _episode(policy, env, task_id, seed, profile, room)
+            row.update(policy=name, commit=POLICIES[name]["commit"], hf_rev=POLICIES[name]["rev"][:7], load_s=load_s, gpu=gpu,
+                       nominal=nominal, env=env_kv or {})
             print(json.dumps(row), flush=True)
             rows.append(row)
     return rows
@@ -226,19 +248,27 @@ ALL_TASKS = (
 
 @app.local_entrypoint()
 def main(policy: str = "stanley", tasks: str = "all", seeds: str = "0-3", profile: str = "public", per: int = 2,
-         gpu: str = "RTX-PRO-6000"):
+         gpu: str = "RTX-PRO-6000", room: str = "", nominal: bool = False, env: str = "", split: int = 1,
+         tag: str = ""):
     """`--gpu` pins one GPU type (default: the judge's), because the same seed can score differently on
-    different GPU types; `--gpu any` allows the old fallback list (faster to schedule, noisier A/Bs)."""
+    different GPU types; `--gpu any` allows the old fallback list (faster to schedule, noisier A/Bs).
+    Real-arm proxy: `--room real_cell --nominal --env RC_PERCEPTION_REAL=1` (forced real-mode perception,
+    fixture at its nominal pose). `--split N` spreads each task group's seeds over N containers."""
     names = ALL_TASKS if tasks == "all" else tasks.split(",")
     groups = [names[i:i + per] for i in range(0, len(names), per)]
+    env_kv = dict(kv.split("=", 1) for kv in env.split(",") if kv)
+    all_seeds = _seeds(seeds)
+    chunks = [all_seeds[i::split] for i in range(split)] if split > 1 else [all_seeds]
     fn = bench if gpu == "any" else bench.with_options(gpu=gpu)
-    print(f"[bench] {policy}: {len(names)} tasks in {len(groups)} containers, seeds {seeds}, gpu {gpu}", flush=True)
-    out = Path.home() / "rc-work/logs" / f"team_bench_{policy}.jsonl"
+    print(f"[bench] {policy}: {len(names)} tasks x {len(chunks)} seed chunks in {len(groups) * len(chunks)} containers, "
+          f"seeds {seeds}, gpu {gpu}, room {room or '-'}, nominal {nominal}, env {env_kv}", flush=True)
+    out = Path.home() / "rc-work/logs" / f"team_bench_{policy}{'_' + tag if tag else ''}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     rows = []
-    args = [(policy, g, _seeds(seeds), profile) for g in groups]
+    jobs = [(g, c) for g in groups for c in chunks]
+    args = [(policy, g, c, profile, room, nominal, env_kv) for g, c in jobs]
     with out.open("a") as f:
-        for g, res in zip(groups, fn.starmap(args, return_exceptions=True)):
+        for (g, _), res in zip(jobs, fn.starmap(args, return_exceptions=True)):
             got = res if isinstance(res, list) else [{"policy": policy, "task": t, "error": repr(res)[:400]} for t in g]
             f.writelines(json.dumps(r) + "\n" for r in got)
             f.flush()
