@@ -157,7 +157,7 @@ def _btw_inhand_shift(env, name: str) -> None:
 
 
 def _m24_hp_safe_fallback() -> bool:
-    return os.environ.get("RC_M24_HP_SAFE_FALLBACK", "0") == "1"
+    return os.environ.get("RC_M24_HP_SAFE_FALLBACK", "1") == "1"
 
 
 def _m24_head_press(part, goal, env=None) -> bool:
@@ -175,7 +175,7 @@ def _m24_head_press(part, goal, env=None) -> bool:
             return False
         active = getattr(env, "active_clutter", None)
         names = env._parts if active is None else {p.name for p in env.task.parts} | set(active)
-        if os.environ.get("RC_M24_HP_WASHER_SKIP", "1") == "1" and any(
+        if os.environ.get("RC_M24_HP_WASHER_SKIP", "0") == "1" and any(
                 env._parts[name].part.shape == "washer" for name in names):
             return False
     if env is not None and os.environ.get("RC_M24_HP_NO_BIGGER", "0") == "1":

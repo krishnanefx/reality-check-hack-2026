@@ -206,7 +206,7 @@ class RCScriptedPolicy(Policy):
                 part_ids[name] = old_id
         w.set_parts([(p.name, part_ids[p.name], p.position, p.rotation) for p in scene.parts])
         if not only_unmet:
-            w.m24_hp_scene_eligible = len(goals) == 1 and (os.environ.get("RC_M24_HP_WASHER_SKIP", "1") != "1" or not any(
+            w.m24_hp_scene_eligible = len(goals) == 1 and (os.environ.get("RC_M24_HP_WASHER_SKIP", "0") != "1" or not any(
                 pid.startswith("washer_") for pid in part_ids.values()))
             goals = _public_fixture_bolt_first(obs.get("task_id"), goals)
         if only_unmet:
