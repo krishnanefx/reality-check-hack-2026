@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 04:26 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 04:32 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -31,7 +31,17 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 | ~06:21+ | stack onto the banked best | Candidate: `stanley/bundle12` 506f89d634bc0a24b1697cd635720dc99248803c (same tree as `yubo/bundle11-fixsim` a3dbe0c). Gate stress test PASS: every fix knob forced on in real mode is identical to e56f3ff. Plain forced-real pending. = e56f3ff + public FIXTURE sim-only look hold 0 (paired camera +0.46, se 0.16, -12.8 steps, 0 unfinished / 0 stops; bolt_to_tray bit-identical). Needs a forced-real check, then a Stanley no-trailer commit. Of the other fix-sim knobs, place / settle-sync / pregrip / fold-corr save steps but re-roll the nut Q (net <= 0), so they are off |
 | later | one uncertain change per slot on top of the banked best | Spare tickets: H4 tip 3 mm; H1 Y 1.0 mm. Devin fixes once they pass a paired GPU camera A/B |
 
-## H4 M24 PRESS (fresh-eyes, 04:22): camera A/B running, result ~04:45
+## 05:21 RECOMMENDATION (04:32): bundle12 + H4 press + real-arm retry fix
+
+- **Build:** `yubo/bundle12-h4rr` f97ef22a9d937f41975e2ff583ab468bfa925cc9 (tree 19474528cbc88682e7bcdd20fdeec67a8165c943) + rc-scripted@976dad6570f98183ce76411530520d5a1fc3dfcf.
+- **Camera A/B of the guarded press (65afd9b), paired, enforce, s0-15:**
+  - hx_m24 +6.20 (se 1.63), var_bolt_m24 +5.81 (se 2.00), var_large_of_m16_m24 +5.24 (se 2.01): 48/48, 0 stops;
+  - var_small_of_m24_m30 and bolt_to_tray identical 16/16.
+- **Guard:** the press is off when the scene has a bigger bolt. Without it, var_small had 2/16 unfinished: the head grip slipped and the recovery seated the M30 decoy.
+- **Still needed:** a Stanley no-trailer commit and a krishnan-claude forced-real check.
+- **Fallbacks:** press only, aee593131175d1497977f623b2631c8c397b92a3; or bundle11 e56f3ff as planned.
+
+## H4 M24 PRESS (fresh-eyes, 04:22): camera A/B done (see above)
 
 - **Build:** `yubo/bundle12-h4press` d1d50d1 = bundle12 506f89d + the patch. Knobs default OFF.
 - **H4 press (RC_M24_HPRESS=1):** carry the M24 by its head and drop it ~16 mm. Then close the pads and press the head flat before the 6-step latch; pad contact resets the hold, so the latch counts on a plumb bolt.
