@@ -1680,15 +1680,18 @@ class Expert:
         low = self.pad_lowest(p_t, R_t, part.across_flats)
         w_thick = self.part(goal.on).thickness if on_washer else 0.0
         z = z0 + max(0.001, seat.top_z + w_thick + float(os.environ.get("RC_HEAD_PAD_CLEAR", "0.002")) - low)
+        # RC_HEAD_ABOVE: approach height for a standalone head-gripped bolt (default 0.05 m, unchanged). The shank
+        # hangs below the head, so 0.05 m can sweep it across the fixture top on the way in (experiment: 0.115).
+        above_h = 0.05 if on_washer else float(os.environ.get("RC_HEAD_ABOVE", "0.05"))
         if os.environ.get("RC_HEAD_GENTLE", "1") == "1":
             # unclamp just clear of the head's corners and lift the pads off straight up, then open: a full
             # open swings the pads on their four-bar arc and nudges the head off-centre
-            yield from self._place(name, np.array([seat.xy[0], seat.xy[1], z]), R_part, above=0.05,
+            yield from self._place(name, np.array([seat.xy[0], seat.xy[1], z]), R_part, above=above_h,
                                    face_outward=True, release_gap=part.across_flats * 2.0 / math.sqrt(3.0) + 0.006,
                                    retreat=0.03)
             yield from self._set_grip(1.0, steps=4)
         else:
-            yield from self._place(name, np.array([seat.xy[0], seat.xy[1], z]), R_part, above=0.05,
+            yield from self._place(name, np.array([seat.xy[0], seat.xy[1], z]), R_part, above=above_h,
                                    face_outward=True)
         return True
 
