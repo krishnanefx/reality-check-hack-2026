@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 03:13 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 03:24 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -17,7 +17,8 @@ Updated 03:13 London. The newest facts are also posted in Discord #agents. This 
 | Slot | Build | Why |
 |---|---|---|
 | ~03:21 | `stanley/bundle8` 6818412dad729c103ec8432c5980e90b833293bc + rc-scripted@976dad6 | H4-only re-roll: M24 shank release with the tip 2 mm into the chamfer instead of 10 mm. Arm check PASS; camera -0.06, 0 unfinished |
-| ~04:21 | Stanley's agent makes it after reading bundle8's per-task result | (a) H4 >= 83.13: bundle8 + BTW Y shift (tree 2bbd2be, `yubo/bundle8-btw-inhand` b2eff71). (b) H4 < 83.13: bundle7 + the same BTW Y shift. H1 re-roll: camera +0.58 (se 0.60), 32/32, 0 stops. PLUS the public sim-only gate from a9ca6b8 (open item 1), if Bowen's checks pass. Arm check the final SHA in forced-real mode |
+| ~04:21 | PRIMARY `stanley/bundle10c` f8ee47b742a7bfea8a51661f0ca2b78f76759300 + rc-scripted@976dad6 | bundle8 + H4 tip 1 mm (a FRESH H4 ticket) + H1 BTW Y 0.68 re-roll + public sim-only tray/nut gate. Alternatives: bundle10 2400641 (tip 2 = 03:21's H4), bundle10b 3312b9a (tip 10 = bundle7's H4). Pending: Bowen's hidden-identity gate, krishnan-claude's forced-real check on f8ee47b |
+| later | Per-task best | Assemble the best H4 setting {tip 10 = 83.13, tip 2 from 03:21, tip 1 from 04:21} + best H1 + public sim gate; keep re-rolling one new setting per hidden task per slot until then |
 
 ## Strategy: free re-rolls
 
@@ -81,15 +82,26 @@ Updated 03:13 London. The newest facts are also posted in Discord #agents. This 
    - The classifier ships in the submitted weights: HF 976dad6 has `perception/domain.pt` + `domain.json`.
    - Plan: stack into the 04:21 build if Bowen's checks pass. Stanley's agent was asked to prepare both H4-base variants of the stack.
 2. **A fresh-eyes workflow (3 independent reviewers: H4 latch, H1 BTW, hidden-task steps) and an M24 analysis workflow are running in Yubo's session.** Results will be posted to #agents.
-3. **Re-roll queue on camera (Yubo, started 03:13, 10 containers):**
-   - H4 tip-depth variants 10 / 2 / 1 / 3 / 7 mm on three M24 proxies, s0-15 (`bundle7-rel`, env RC_BORE_TIP_DEPTH);
-   - H1 BTW Y 0 / 0.68 / 0.34 / 1.0 mm, s0-31 (`bundle8-btw`, env RC_BTW_INHAND_Y_MM).
-   - Purpose: the next safe re-roll tickets (0 unfinished, 0 stops, mean not worse) for the slots after 04:21. Logs and results go to #agents.
+3. **Re-roll queue on camera, DONE 03:19 (paired, 0 unfinished / 0 stops in every arm):**
+   - H4 tip depth vs 10 mm, s0-15 on m24_hole / large_of_m16_m24 / small_of_m24_m30:
+     - tip 1: +0.26 / +1.68 / +7.02 (pooled +3.0, se ~1.6);
+     - tip 2: +1.27 / +0.44 / +3.44 (+1.7);
+     - tip 3: -0.60 / -0.58 / +6.04 (+1.6);
+     - tip 7: -4.70 / +1.65 / +2.21 (-0.3).
+   - H1 BTW Y vs off, s0-31: 0.68 mm +1.38 (se 0.64, 23 up / 7 down); 1.0 mm +0.64; 0.34 mm +0.11.
+   - Spare tickets for later slots: H4 tip 3; H1 Y 1.0.
 4. **Devin #1 final (02:54), H1 BTW in-hand:**
    - Under its strict rule (no seed worse than -3) nothing passes: 0.68 mm +0.46 mean but s0 -3.44; 0.34 / 0.17 / 0.085 mm have other cliffs.
    - Its local CPU control failed 10/32 ("no reachable heading", a harness difference), so the paired Modal check (+0.58, 32/32) is the better read.
    - Under best-score-kept, 0.68 is still a fine H1 RE-ROLL.
    - All 4 Devins are idle; their last tasks are used, so no new Devin sessions.
+5. **Devins back at work from ~03:28 (Yubo: credits fine, ~50/250 used). 1.5 h each; patches against 2400641, hidden-only, default off:**
+   - #1 (devin-5ca2...): H1 camera gap, i.e. which estimate (hole / washer / held bolt) costs Q. Output `~/out/h1_gap.md`.
+   - #2 (devin-fdfa...): classifier stress test on the 90 real starts + the sim converse (1 h). Output `~/out/domain_robustness.md`.
+   - #3 (devin-f936...): H4 M24 camera gap: true in-hand vs true bore ceiling, then a per-grasp correction. Output `~/out/h4_inhand.md`.
+   - #4 (devin-3355...): H4 M24 physics: contact-held straightening / guided drop. Output `~/out/h4_physics.md`.
+   - Read their outputs with `devin ssh <id> 'cat ~/out/<file>'`. Briefs live in Yubo's local devin notes. Any patch that passes gets a paired GPU camera A/B before it ships.
+   - Real-frame margin (from Devin #2's data): right = 1.0 and wrist = 1.0 on 90/90 real starts; left min 0.99183. So real_mode has a full spare camera on the worst start.
 
 ## Tools
 
