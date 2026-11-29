@@ -124,6 +124,8 @@ def regrip_below() -> float:
 
 
 def _speedups_here() -> bool:
+    if TASK_SCOPE.get("sim_cam") is False and os.environ.get("RC_REAL_NO_SPEEDUPS", "1") == "1":
+        return False  # perception says real cell: never a speed-up, whatever task_id the real harness sends
     if os.environ.get("RC_SPEEDUP_SCOPE", "hidden") == "all":
         return True
     tid = TASK_SCOPE.get("task_id", "")
