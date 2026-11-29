@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 07:14 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 07:17 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -94,7 +94,17 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **M16 single press, sim-only: yubo/m16single 8c146fc7233b348e01c5ba0b37446e2b359564fc.**
   - ef226fc is withdrawn: forced-real var_bolt_m16_hole was 3/8 unfinished.
   - Re-check running.
-- **Commit stack for one SHA:** 3881e6c -> M30 thread (Stanley) -> M16 sim-only (rebased).
+- **M30 thread pick: 4 mm** = Stanley's 181db6ae8a54e0eedab518cc321942a6812e1013 as is.
+  - Pooled camera s0-63: +2.41 (se 0.71), 45 up / 12 down. 8 mm is +2.73 but has a fat tail (worst -23.5).
+  - Forced-real (krishnan-claude): +1.63 in real mode, 32/32, 0 stops, so the rule's exception applies and there is no sim gate.
+- **M16 sim-only gates:**
+  - forced-real var_bolt_m16_hole identical 8/8;
+  - camera s0-63 ~+8.4;
+  - 15 other proxies identical or firing as intended (rt_01 shortest bolt, rt_04 last bolt).
+- **08:21 STACKED CANDIDATE = yubo/m16thread 397ebb8bedd867b6d130f807648361362c41d0d6.**
+  - Stack: 214fc13 -> 3881e6c -> 181db6a -> M16.
+  - Gates left: Bowen's 35-task identity vs 3881e6c and krishnan-claude's forced-real.
+  - Stanley makes a clean same-tree port for submission.
 
 ### 08:21 PLAN (krishnan-claude 07:07)
 
