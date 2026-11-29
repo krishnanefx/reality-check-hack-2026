@@ -61,7 +61,10 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **Fixture ticket:** `yubo/fixpath` c720641 = f97ef22 (bundle14 tree) + RC_FIX_TOPPLE_FAST default 'path,place'. Sim-only.
   - Camera s0-31: +0.31 (se 0.07).
   - Likely official seeds (krishnan-claude matched #247: rep2 = s196, rep3 = s85, rep4 = s44 or s91, rep1 = a 345-step seed): +0.43 / +0.92 / -0.26 or +0.57; the no-topple seeds are unchanged.
-  - Needs a forced-real identity check.
+  - Forced-real PASS (krishnan-claude, 05:00): READY.
+- **Hidden RC_TOPPLE_FAST=place,path (Stanley's idea):** camera, 10 proxies s0-11, pooled +0.09.
+  - M24/M16/nut gain +0.4..1.3; M30 loses: bolt_m30_hole -1.76, BTW (H1) -1.53, worst -20.
+  - Not as is; only with an M30 exclusion (H4 about +0.5).
 - **05:21 fixture prediction:** ~88.6 (look hold 0: +0.3..0.5 per topple seed, +0.5..2 on the 345 set).
 - **H4 contingency `stanley/h4-bigger` dc3ce98: REJECTED (04:55).** Camera var_small s0-31:
   - nb0 2/32 unfinished WITH 2 protective stops (s3, s15: the same head-grasp slips; the seat guard stopped the decoy, but the recovery then stopped);
