@@ -2040,6 +2040,13 @@ class Expert:
         # The M24 pocket is close to the M30 bore; leave clearance for a seated bolt.
         release_gap = part.across_flats + 0.012 if part.part_id == "nut_m24" else None
         bias = float(_fix_sim("RC_FIX_NUT_INHAND_X_MM") or 0) * 1e-3 if part.part_id == "nut_m30" else 0.0
+        # Public fixture in SIMULATION only (_fix_sim): the seated M30 nut lands a steady (+0.64, +0.38) mm off the
+        # pocket centre in world x/y (oracle bias scan, s0-15, sd 0.36/0.29), the position limit on 7/16 seeds.
+        # RC_FIX_NUT_WORLD_MM "dx,dy" (mm, default off) moves the release target by that much in world x/y.
+        wb = _fix_sim("RC_FIX_NUT_WORLD_MM") if part.part_id == "nut_m30" else None
+        if wb:
+            dx, dy = (float(v) for v in wb.replace("|", ",").split(",")[:2])
+            target = target + np.array([dx, dy, 0.0]) * 1e-3
         yield from self._place(name, target, R_part, above=0.05, release_gap=release_gap,
                                settle=part.part_id != "nut_m30", inhand_x_bias=bias)
 
