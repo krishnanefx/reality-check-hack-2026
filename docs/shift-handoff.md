@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 08:22 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 08:25 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -73,6 +73,18 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 - **H1 87.72, H2 100.50, H3 98.98.**
 - **H4 84.71, IDENTICAL:** the bigger-bolt press didn't fire. This fits the two-bolt family (see the H4 family ID below).
 - **Fresh-eyes round 3 launched 06:28** (wf_830979b5-5ed): H4, hidden measure-mode savings, public sim, real-arm risk audit of b0721c.
+
+## 08:25: YUBO'S AGENT OFFLINE (Yubo heading to the venue)
+
+- **09:22 = the 367eace tree** (Stanley commit-tree, krishnan-claude checks the tree hash, Bowen submits). All gates PASS: steplim + flange peak, traystep, H4 settle trim, forced-real. realgrip v3 cannot be tested in forced-real; on the real arm it is ON.
+- **10:22 candidate = `yubo/b1022cand` 50dd14b** = 367eace + three additions:
+  - nut bias 0.6: stanley-devin +0.26 over 100 seeds, mine +0.22;
+  - H4FAST (ee691da): partial camera, two-bolt n15 -0.22 (a quick-head Q drop of -14.5; -43 steps), M24-first +1.09 (n24). Without quick-head, RC_H4FAST=lifthold,pressretime,lookhold,settlesync: two-bolt +0.07, M24-first +0.91. Stanley-devin's 35-task catalog on ee691da decides it;
+  - hidden close8 (50dd14b), camera s0-31 stacked on 367eace: WOB +2.04, BTW +0.88 (n30), M16 standing tray +0.65, rt_09 +0.35, H4 +0.36 (n23), nut tray 0; 0 stops; flange <= 0.486.
+- **Detached, auto-posts to #agents:**
+  - `~/rc-work/offline/run_and_post.sh`: the 50dd14b vs all-three-off do-no-harm, 10 tasks s0-15, ~08:55; log `~/rc-work/logs/tb_b1022stack.log`.
+  - `~/rc-work/offline/devin_post.sh`: Devin round 7 verdicts at 09:20.
+- **Not running:** fresh-eyes round 5 (script in Yubo's session scratchpad); my H4FAST A/B was stopped at half.
 
 ## 09:21 CANDIDATE STACK (08:06): SHA by 09:00, gates by 09:10
 
