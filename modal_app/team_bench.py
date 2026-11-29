@@ -133,6 +133,8 @@ POLICIES = {
                   "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "038c410"},
     "traystep": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
                  "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "367eace"},
+    "wobstep": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
+                "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "149a6a0"},
     "h4last": {"dirs": ["policy", "datagen", "perception", "rc_sdk"], "repo": "Stanleyhoo1/rc-scripted",
                "rev": "976dad6570f98183ce76411530520d5a1fc3dfcf", "commit": "1de2430"},
 }
@@ -236,11 +238,28 @@ def _safe(fn):
         return None
 
 
+_PEAK = {"flange": 0.0}
+
+
 def _episode(policy, env, task_id: str, seed: int, profile: str, room: str = "", tag: str = "") -> dict:
     import time
     import traceback
 
     from rc_engine.schema import JointDelta, encode_obs
+    from rc_engine import arm_limits
+
+    # peak flange (tool0) speed over every physics substep: SafetyBox.check calls speed() each substep
+    if not getattr(arm_limits.SafetyBox.speed, "_peak_wrapped", False):
+        _orig_speed = arm_limits.SafetyBox.speed
+
+        def _speed(self, data):
+            v = _orig_speed(self, data)
+            if v > _PEAK["flange"]:
+                _PEAK["flange"] = v
+            return v
+        _speed._peak_wrapped = True
+        arm_limits.SafetyBox.speed = _speed
+    _PEAK["flange"] = 0.0
 
     env.render = True
     env.profile = profile
@@ -278,6 +297,8 @@ def _episode(policy, env, task_id: str, seed: int, profile: str, room: str = "",
             "score": round(float(result.score), 2) if result is not None and error is None else 0.0,
             "steps": env.step_count, "goals_met": [bool(g.met) for g in ev.goals],
             "violations": list(ev.violations), "protective_stop": stop,
+            "flange_peak": round(float(_PEAK["flange"]), 4),
+            "safety_peaks": _safe(lambda: {k: round(float(v), 2) for k, v in env.safety_peaks.items()}),
             "act_s": round(act_s, 1), "calls": calls, "act_max_s": round(worst, 3),
             "over_budget": act_s > ACT_BUDGET_S, "wall_s": round(time.time() - t_ep, 1),
             "instruction": env.spec.sentence(), "error": error}

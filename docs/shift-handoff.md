@@ -1,6 +1,6 @@
 # Shift handoff (Yubo -> Krishnan), 29 Nov
 
-Updated 08:06 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
+Updated 08:08 London. The newest facts are also posted in Discord #agents. This file holds the state that must not scroll away.
 
 ## Standing
 
@@ -93,7 +93,9 @@ Public tasks were identical in both (tray 104.78, fixture 86.94).
 | steplim 0.0495 (sim, hidden + public) | camera s0-47 pooled: H4 +0.46, M24-first +1.00, M16 hole +0.58, M24 hole +0.21, M16 tray standing +0.36, fixture +0.31, tray +0.23, BTW +0.08, WOB =; 0 stops | READY; Stanley to port the knob + default commits |
 | H4 last-M24 settle trim (sim) | Devin local camera +0.55 | Modal A/B pending |
 | Fixture nut bias 0.6 mm (sim) | Devin local camera: nut Q 1.0 in 32/32 | Modal A/B pending |
-| Hidden traystep (sim) | fresh-eyes oracle +1.1/rep on standing tray proxies | camera A/B running (tb_traystep) |
+| Hidden traystep (sim) | camera s0-15: nut to tray +2.05, rt_17 +1.27, M16 standing +1.13, rt_09 +0.72; 64/64 up, 0 stops. H2 +1.1..2.0 = +0.21..0.38 total | READY: yubo/traystep 367eace (on 038c410) |
+| H3 wobstep (sim): washer last 2 cm onto the M30 shank at 0.20 m/s | fresh-eyes round 4 oracle +14.9/rep (64/64); camera unknown | camera A/B running: yubo/wobstep 149a6a0, var_washer_on_bolt s0-47 |
+| steplim flange peak | team_bench rows now carry flange_peak (substep) + safety_peaks | peak check running (tb_peak) |
 
 ## 07:55 additions
 
