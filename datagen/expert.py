@@ -156,12 +156,26 @@ def _btw_inhand_shift(env, name: str) -> None:
         env.held = (held[0], held[1], np.asarray(held[2], float) + np.array([0.0, float(v) * 1e-3, 0.0]))
 
 
-def _m24_head_press(part, goal) -> bool:
+def _m24_head_press(part, goal, env=None) -> bool:
     """RC_M24_HPRESS=1 (default off): an M24 bolt going straight into its bore (no washer), as the only goal
     of a hidden task, is carried by its head, let go just above its seat, and pressed home with the closed pads
-    before the success hold can complete (see Expert._head_drop_press). Hidden tasks only (_speedups_here)."""
-    return (os.environ.get("RC_M24_HPRESS", "0") == "1" and _speedups_here()
-            and part.part_id.split("_")[1].split("x")[0] == "m24" and not getattr(goal, "on", ""))
+    before the success hold can complete (see Expert._head_drop_press). Hidden tasks only (_speedups_here).
+    Not when the scene also holds a bigger bolt (RC_M24_HP_NO_BIGGER, default 1): camera A/B,
+    var_small_of_m24_m30_hole s0-15, the head grasp slipped on 2/16 and the recovery then seated the M30 decoy
+    (0 pts), while the scenes without one gained +4.2 / +6.4 / +4.6 with 48/48 finished."""
+    if not (os.environ.get("RC_M24_HPRESS", "0") == "1" and _speedups_here()
+            and part.part_id.split("_")[1].split("x")[0] == "m24" and not getattr(goal, "on", "")):
+        return False
+    if env is not None and os.environ.get("RC_M24_HP_NO_BIGGER", "1") == "1":
+        for other in getattr(env, "_parts", {}).values():
+            pid = getattr(getattr(other, "part", None), "part_id", "")
+            if pid.startswith("bolt_m"):
+                try:
+                    if int(pid.split("_")[1].split("x")[0][1:]) > 24:
+                        return False
+                except ValueError:
+                    pass
+    return True
 
 
 def _hp_knob(key: str, default: float) -> float:
@@ -1792,7 +1806,7 @@ class Expert:
             # after entry. Hover with the tip this far above the seat instead. True-pose oracle, BTW proxies
             # s0-15 (var_ + sim_bolt_through_washer), 10 mm: +1.66 pooled (se 0.81), >=40 N contacts 7 -> 1.
             above = max(0.05, (part.under_head_x - part.tip_x) + w_thick + float(hov) * 1e-3)
-        if not on_washer and len(self.env.task.goals) == 1 and _m24_head_press(part, goal):
+        if not on_washer and len(self.env.task.goals) == 1 and _m24_head_press(part, goal, self.env):
             self._hp_above = above
             yield from self._head_drop_press(name, seat, goal, R_part, z0, z, low)
             return True
@@ -1874,13 +1888,13 @@ class Expert:
         size = part.part_id.split("_")[1].split("x")[0]  # "m30"
         btw_head = os.environ.get("RC_BTW_HEAD", "1") == "1" and bool(getattr(goal, "on", ""))
         if btw_head or head == "1" or (head not in ("", "0") and size in head.split(",") and not getattr(goal, "on", "")) \
-                or (goal is not None and len(self.env.task.goals) == 1 and _m24_head_press(part, goal)):
+                or (goal is not None and len(self.env.task.goals) == 1 and _m24_head_press(part, goal, self.env)):
             # a head grip lowers the bolt until the head is just over its seat (no drop down the hole); per size
             # because it helps the M30 (flat-face seat) but not the M24 (sim_bolt_to_hole, 16 true-pose seeds each)
             try:
                 done = yield from self._bolt_to_hole_by_head(name, seat)
             except ExpertFail:
-                if goal is None or len(self.env.task.goals) != 1 or not _m24_head_press(part, goal) or self._bolt_near_seat(name, seat):
+                if goal is None or len(self.env.task.goals) != 1 or not _m24_head_press(part, goal, self.env) or self._bolt_near_seat(name, seat):
                     raise
                 done = False  # the head grasp slipped: open, and take the bolt by its shank as before
                 self.grip = 1.0
