@@ -39,12 +39,6 @@ def quat_mul(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return out
 
 
-def quat_to_mat(q: np.ndarray) -> np.ndarray:
-    R = np.zeros(9)
-    mujoco.mju_quat2Mat(R, np.asarray(q, float))
-    return R.reshape(3, 3)
-
-
 @dataclass(frozen=True)
 class PartDims:
     part_id: str
