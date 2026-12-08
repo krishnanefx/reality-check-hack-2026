@@ -1888,9 +1888,6 @@ class Expert:
         _, ok = self.ik.solve(self.q, p, R, iters=200)
         return ok
 
-    def _yaw_to(self, R: np.ndarray, yaw: float) -> np.ndarray:
-        return rot_axis(UP, yaw) @ R
-
     # ------------------------------------------------------------------ script
 
     def _script(self) -> Iterator[JointDelta]:
