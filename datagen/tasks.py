@@ -211,15 +211,6 @@ GROUP = {
 }
 
 
-def _goal_type(goal: dict, kit: str) -> str:
-    s = goal.get("seat", "")
-    if s == "tray":
-        return "tray"
-    if s.startswith("bore"):
-        return "washer_hole" if KIND[kit] == "washer" else "hole"
-    return "pocket"
-
-
 def pool_one(gtype: str, kit: str, pid: str, scene: list[str], leave: str | None = None) -> list:
     """Pool for one goal: the templates with the part's names in turn, a position phrasing when the
     part has same-kind rivals, and optionally one phrasing telling to leave the others."""
