@@ -2872,9 +2872,6 @@ class Expert:
             if not hook(name):
                 raise ExpertFail(f"lost track of {name} after putting it down")
 
-    def _drop_spot(self, name: str, start: np.ndarray) -> np.ndarray:
-        return self._drop_spots(name, start)[0]
-
     def _drop_spots(self, name: str, start: np.ndarray) -> list:
         """Where to let a part fall over: out from the fixture (a tilted gripper next to the block can
         hit it with the camera or bracket), clear of the other parts, inside the arm's safe area."""
