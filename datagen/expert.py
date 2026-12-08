@@ -3011,7 +3011,6 @@ class Expert:
         _, Rt = self.tcp()
         # Drop back where it started, a little away from the fixture side it may have leaned on.
         xy = self._drop_spots(name, start)
-        R_align = rot_axis(*_align(Rp[:, 0], DOWN))
         tilts = [rot_axis(Rt[:, 1], sgn * math.radians(60)) @ R_up for sgn in (1.0, -1.0)]
 
         def lowest(Rq, part=part):
