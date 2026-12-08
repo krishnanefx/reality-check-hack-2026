@@ -110,13 +110,6 @@ class PartEstimate:
     def rotation(self) -> np.ndarray:
         return self.rot
 
-    def as_dict(self) -> dict:
-        d = dict(name=self.name, part_id=self.part_id, kind=self.kind, size=self.size, pos=self.pos.tolist(), rot=self.rot.tolist(),
-                 state=self.state, confidence=self.confidence, views=self.views, yaw=self.yaw)
-        if self.head is not None:
-            d["head"], d["tip"] = self.head.tolist(), self.tip.tolist()
-        return d
-
 
 @dataclass
 class Scene:
