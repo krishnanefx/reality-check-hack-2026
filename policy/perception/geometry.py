@@ -53,11 +53,6 @@ def bolt_tip_x(part_id: str) -> float:
     return -0.5 * (d["length"] + d["head_height"])
 
 
-def bolt_under_head_x(part_id: str) -> float:
-    d = PARTS[part_id]
-    return 0.5 * (d["length"] - d["head_height"])
-
-
 # Start / current state classes (state head). Bolts: 0 lying, 1 standing on its head, 2 leaning,
 # 3 head up (seated in a hole). Nuts: 0 flat, 1 on edge, 2 tilted (resting on something). Washers: 0.
 BOLT_STATES = ("lying", "standing", "leaning", "head_up")
